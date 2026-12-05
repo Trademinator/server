@@ -254,6 +254,7 @@ final class IntelligenceTrainer
 
             $artifact = [
                 'validation_version' => self::VERSION,
+                'training_implementation' => TrainingImplementation::metadata(),
                 'generation_key' => $generation,
                 'dataset_id' => $dataset,
                 'exchange' => $manifest['exchange'],
@@ -358,7 +359,7 @@ final class IntelligenceTrainer
                 'build_performance' => $buildPerformance,
             ];
 
-            $publicationGuard = function () use ($finalizationDeadline, $deadline, $lock): void {
+            $publicationGuard = function () use ($finalizationDeadline, $deadline, $lock, $beforePublish): void {
                 TrainingRuntime::heartbeat(true);
                 if (! $lock->isOwnedByCurrentProcess()) {
                     throw new RuntimeException('Intelligence training lock ownership was lost before publication.');
@@ -367,9 +368,9 @@ final class IntelligenceTrainer
                 if (microtime(true) > $deadline) {
                     throw new RuntimeException('Intelligence build exceeded its aggregate job timeout before publication.');
                 }
+                $beforePublish?->__invoke();
             };
             $publicationGuard();
-            $beforePublish?->__invoke();
 
             return $this->models->save($artifact, beforeCommit: $publicationGuard);
         } finally {

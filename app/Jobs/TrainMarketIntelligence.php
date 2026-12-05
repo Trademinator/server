@@ -9,6 +9,7 @@ use App\Domain\Intelligence\KnowledgeRequestJournal;
 use App\Domain\Intelligence\KnowledgeWindow;
 use App\Domain\Intelligence\MarketIntelligence;
 use App\Domain\Intelligence\ModelStore;
+use App\Domain\Intelligence\TrainingImplementation;
 use App\Domain\Intelligence\TrainingRuntime;
 use App\Domain\Operations\ActionLog;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -35,9 +36,13 @@ final class TrainMarketIntelligence implements ShouldBeUnique, ShouldQueue
 
     public ?string $snapshotDataset = null;
 
+    /** Legacy queued jobs retain their original unique-lock identity. */
+    public ?string $trainingImplementationFingerprint = null;
+
     public function __construct(public string $exchange, public string $symbol, public string $period, public string $week, ?string $schema = null)
     {
         $this->schema = $schema ?? (string) config('intelligence.schema');
+        $this->trainingImplementationFingerprint = TrainingImplementation::fingerprint();
         $this->timeout = TrainingRuntime::jobTimeout();
     }
 
@@ -45,7 +50,10 @@ final class TrainMarketIntelligence implements ShouldBeUnique, ShouldQueue
     {
         $schema = $this->schema ?? (string) config('intelligence.schema');
 
-        return ModelStore::marketKey($this->exchange, $this->symbol, $this->period).':'.$this->week.':'.$schema.':'.IntelligenceTrainer::VERSION.':'.KnnSchemaFallback::VERSION.':'.KnowledgeWindow::TRAINING_POLICY;
+        $identity = ModelStore::marketKey($this->exchange, $this->symbol, $this->period).':'.$this->week.':'.$schema.':'.IntelligenceTrainer::VERSION.':'.KnnSchemaFallback::VERSION.':'.KnowledgeWindow::TRAINING_POLICY;
+
+        return $this->trainingImplementationFingerprint === null
+            ? $identity : $identity.':implementation:'.$this->trainingImplementationFingerprint;
     }
 
     public function displayName(): string
