@@ -37,7 +37,7 @@ final class MarketIntelligence
     public function build(string $exchange, string $symbol, string $period, ?string $dataset = null,
         string $schema = 'core', ?int $fromMs = null, ?int $toMs = null, ?int $asOfMs = null,
         ?string $generation = null, array $buildPerformance = [], ?string $featureLockOwner = null, ?string $contextFallback = null,
-        ?Closure $beforePublish = null): array
+        ?Closure $beforePublish = null, ?Closure $afterSnapshot = null): array
     {
         if ($contextFallback !== null && ! in_array($contextFallback, ['none', 'technical'], true)) {
             throw new InvalidArgumentException('Deprecated context fallback must be none or technical.');
@@ -57,7 +57,8 @@ final class MarketIntelligence
         ];
         if ($generation !== null) {
             $generation = hash('sha256', $generation.'|'.FeatureSchema::VERSION.'|'.KnnSchemaFallback::VERSION
-                .'|'.IntelligenceTrainer::VERSION.'|'.KnowledgeWindow::TRAINING_POLICY.'|rubix:'.\Rubix\ML\VERSION);
+                .'|'.IntelligenceTrainer::VERSION.'|'.KnowledgeWindow::TRAINING_POLICY.'|rubix:'.\Rubix\ML\VERSION
+                .'|implementation:'.TrainingImplementation::fingerprint());
         }
         $buildPerformance['started_at'] ??= now()->toIso8601String();
         $buildPerformance['started_monotonic_ns'] = hrtime(true);
@@ -129,6 +130,8 @@ final class MarketIntelligence
 
             $buildPerformance['stages']['dataset_ms'] = (int) ($buildPerformance['stages']['dataset_ms'] ?? 0)
                 + (int) round((hrtime(true) - $datasetStarted) / 1_000_000);
+
+            $afterSnapshot?->__invoke();
 
             return $this->trainer->train($dataset, $deadline, $generation, $buildPerformance, $schemaSelection,
                 beforePublish: function () use ($lock, $beforePublish): void {

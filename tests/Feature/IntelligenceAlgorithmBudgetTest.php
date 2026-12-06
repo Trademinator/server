@@ -118,7 +118,8 @@ it('rolls back persisted files and model rows when the allowance expires before 
     })->toThrow(RuntimeException::class, 'Intelligence model finalization time budget exceeded.');
 
     expect($inserted)->toBeTrue();
-    expect($publicationChecks)->toBe(1);
+    // The caller guard runs before persistence and at transaction entry; expiry rejects the final check.
+    expect($publicationChecks)->toBe(2);
     expect(app(ModelStore::class)->currentReport('kraken', 'BTC/USD', '1m')['model_id'] ?? null)
         ->toBe($reference['model_id'] ?? null);
     expect(array_map(fn (SplFileInfo $file): string => $file->getFilename(), File::files(config('intelligence.path'))))

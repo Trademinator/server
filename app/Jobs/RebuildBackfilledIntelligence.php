@@ -196,14 +196,25 @@ final class RebuildBackfilledIntelligence implements ShouldQueue
                     schema: $state->recovery_schema ?? $this->schema ?? (string) config('intelligence.schema'),
                     generation: hash('sha256', 'history:'.$this->historyId.':'.$revision),
                     buildPerformance: $performance, featureLockOwner: $featureLock->owner(),
-                    beforePublish: function () use ($builds, $lock, $featureLock, $revision): void {
-                        $this->assertOwnership($builds, $lock, $featureLock);
-                        if (! $builds->owned($this->historyId, $this->leaseToken)
-                            ->where('build_revision', $revision)->where('history_revision', $revision)->exists()) {
+                    beforePublish: function () use ($builds, $lock, $revision): void {
+                        $this->assertOwnership($builds, $lock);
+                        // ModelStore also runs this guard inside its publication
+                        // transaction, fencing repairs until the model commits.
+                        if ($builds->owned($this->historyId, $this->leaseToken)
+                            ->where('build_revision', $revision)->where('history_revision', $revision)
+                            ->lockForUpdate()->first() === null) {
                             throw new RuntimeException('Backfill history changed before model publication.');
                         }
+                    },
+                    afterSnapshot: function () use ($builds, $lock, $featureLock, &$featureLockAcquired): void {
+                        $this->assertOwnership($builds, $lock, $featureLock);
+                        // Training reads the immutable snapshot; live features can
+                        // advance while the history lease still guards publication.
+                        TrainingRuntime::unregisterLock($featureLock);
+                        $featureLock->release();
+                        $featureLockAcquired = false;
                     });
-                $this->assertOwnership($builds, $lock, $featureLock);
+                $this->assertOwnership($builds, $lock);
                 $builds->release($this->historyId, $this->leaseToken, [
                     'trained_revision' => $revision, 'build_stage' => null, 'build_revision' => null,
                     'build_failures' => 0, 'build_error' => null, 'recovery_schema' => null, 'model_id' => $report['model_id'], 'last_trained_at' => now(),

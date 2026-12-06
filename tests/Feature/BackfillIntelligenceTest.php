@@ -7,6 +7,7 @@ use App\Domain\Intelligence\KnnSchemaFallback;
 use App\Domain\Intelligence\KnowledgeWindow;
 use App\Domain\Intelligence\MarketIntelligence;
 use App\Domain\Intelligence\ModelStore;
+use App\Domain\Intelligence\TrainingImplementation;
 use App\Domain\MarketData\ExchangeMetadata;
 use App\Domain\MarketData\MarketHistoryBackfill;
 use App\Domain\Research\DatasetSnapshotBuilder;
@@ -25,6 +26,7 @@ use App\Repositories\TickerRepository;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 
@@ -35,7 +37,8 @@ function backfillExpectedGeneration(string $id, int $revision): string
         .'|'.KnnSchemaFallback::VERSION
         .'|'.IntelligenceTrainer::VERSION
         .'|'.KnowledgeWindow::TRAINING_POLICY
-        .'|rubix:'.\Rubix\ML\VERSION);
+        .'|rubix:'.\Rubix\ML\VERSION
+        .'|implementation:'.TrainingImplementation::fingerprint());
 }
 
 function backfillTrainingCandle(int $timestamp): array
@@ -525,6 +528,143 @@ it('rechecks the revision after acquiring the feature lock before making a datas
     $lock = Cache::lock('trademinator:features:'.ModelStore::marketKey('kraken', 'BTC/USD', '1h'), 720);
     try {
         expect($lock->get())->toBeTrue();
+    } finally {
+        $lock->release();
+    }
+});
+
+it('releases the feature lock before training from its completed backfill snapshot', function () {
+    $this->travelTo('2024-01-10 00:00:00 UTC');
+    backfillTrainingFeed();
+    Bus::fake([BackfillMarketHistory::class, RebuildBackfilledIntelligence::class]);
+    $id = importTrainingHistory();
+    runBackfillTrainingStep($id);
+    $name = 'trademinator:features:'.ModelStore::marketKey('kraken', 'BTC/USD', '1h');
+    $contender = Cache::lock($name, 720);
+    $protectedDuringSnapshot = null;
+    $availableAtTrainingStart = null;
+    DB::listen(function ($query) use ($contender, &$protectedDuringSnapshot, &$availableAtTrainingStart): void {
+        if (! str_contains($query->sql, 'research_datasets')) {
+            return;
+        }
+        $sql = strtolower(ltrim($query->sql));
+        if (str_starts_with($sql, 'insert')) {
+            $protectedDuringSnapshot = ! $contender->get();
+            if (! $protectedDuringSnapshot) {
+                $contender->release();
+            }
+        } elseif ($protectedDuringSnapshot !== null && $availableAtTrainingStart === null
+            && str_starts_with($sql, 'select')) {
+            $availableAtTrainingStart = $contender->get();
+        }
+    });
+
+    try {
+        runBackfillTrainingStep($id);
+
+        expect($protectedDuringSnapshot)->toBeTrue();
+        expect($availableAtTrainingStart)->toBeTrue();
+        expect($contender->isOwnedByCurrentProcess())->toBeTrue();
+        $this->assertDatabaseCount('research_datasets', 1);
+        $this->assertDatabaseCount('intelligence_models', 1);
+        $this->assertDatabaseHas('market_history_backfills', [
+            'history_id' => $id, 'trained_revision' => 1, 'build_stage' => null, 'build_failures' => 0,
+        ]);
+        Bus::assertDispatchedTimes(RebuildBackfilledIntelligence::class, 2);
+    } finally {
+        $contender->release();
+    }
+});
+
+it('rejects history changed after validation but before model persistence', function () {
+    $this->travelTo('2024-01-10 00:00:00 UTC');
+    backfillTrainingFeed();
+    Bus::fake([BackfillMarketHistory::class, RebuildBackfilledIntelligence::class]);
+    Exceptions::fake([RuntimeException::class]);
+    $id = importTrainingHistory();
+    runBackfillTrainingStep($id);
+    $changed = false;
+    DB::listen(function ($query) use ($id, &$changed): void {
+        if (! $changed && str_starts_with(strtolower(ltrim($query->sql)), 'select')
+            && str_contains($query->sql, 'market_history_backfills')
+            && str_contains($query->sql, 'build_revision') && str_contains($query->sql, 'history_revision')) {
+            // This result has already been read. A repair commits after the
+            // first publication check and before ModelStore starts its write.
+            $changed = true;
+            DB::table('market_history_backfills')->where('history_id', $id)->increment('history_revision');
+        }
+    });
+
+    runBackfillTrainingStep($id);
+
+    expect($changed)->toBeTrue();
+    $this->assertDatabaseCount('research_datasets', 1);
+    $this->assertDatabaseEmpty('intelligence_models');
+    $this->assertDatabaseEmpty('intelligence_heads');
+    $this->assertDatabaseHas('market_history_backfills', [
+        'history_id' => $id, 'history_revision' => 2, 'trained_revision' => 0,
+        'build_stage' => 'features', 'build_failures' => 1,
+        'build_error' => 'Backfill history changed before model publication.',
+    ]);
+    Exceptions::assertReported(fn (RuntimeException $error): bool => $error->getMessage() === 'Backfill history changed before model publication.');
+    Bus::assertDispatchedTimes(RebuildBackfilledIntelligence::class, 2);
+});
+
+it('releases the backfill feature lock when snapshot publication fails', function () {
+    $this->travelTo('2024-01-10 00:00:00 UTC');
+    backfillTrainingFeed();
+    Bus::fake([BackfillMarketHistory::class, RebuildBackfilledIntelligence::class]);
+    Exceptions::fake([RuntimeException::class]);
+    $id = importTrainingHistory();
+    runBackfillTrainingStep($id);
+    DB::listen(function ($query): void {
+        if (str_starts_with(strtolower(ltrim($query->sql)), 'insert')
+            && str_contains($query->sql, 'research_datasets')) {
+            throw new RuntimeException('Snapshot publication interrupted.');
+        }
+    });
+
+    runBackfillTrainingStep($id);
+
+    $lock = Cache::lock('trademinator:features:'.ModelStore::marketKey('kraken', 'BTC/USD', '1h'), 720);
+    try {
+        expect($lock->get())->toBeTrue();
+        $this->assertDatabaseEmpty('research_datasets');
+        $this->assertDatabaseEmpty('intelligence_models');
+        $this->assertDatabaseHas('market_history_backfills', [
+            'history_id' => $id, 'trained_revision' => 0, 'build_stage' => 'features', 'build_failures' => 1,
+            'build_error' => 'Snapshot publication interrupted.',
+        ]);
+        Exceptions::assertReported(fn (RuntimeException $error): bool => $error->getMessage() === 'Snapshot publication interrupted.');
+        Bus::assertDispatchedTimes(RebuildBackfilledIntelligence::class, 2);
+    } finally {
+        $lock->release();
+    }
+});
+
+it('releases the feature lock when recovering an already published backfill generation', function () {
+    $this->travelTo('2024-01-10 00:00:00 UTC');
+    backfillTrainingFeed();
+    Bus::fake([BackfillMarketHistory::class, RebuildBackfilledIntelligence::class]);
+    $id = importTrainingHistory();
+    runBackfillTrainingStep($id);
+    runBackfillTrainingStep($id);
+    DB::table('market_history_backfills')->where('history_id', $id)->update([
+        'trained_revision' => 0, 'build_stage' => 'knn', 'build_revision' => 1,
+        'build_lease_token' => (string) Str::uuid7(), 'build_lease_until' => null,
+    ]);
+
+    runBackfillTrainingStep($id);
+
+    $lock = Cache::lock('trademinator:features:'.ModelStore::marketKey('kraken', 'BTC/USD', '1h'), 720);
+    try {
+        expect($lock->get())->toBeTrue();
+        $this->assertDatabaseCount('research_datasets', 1);
+        $this->assertDatabaseCount('intelligence_models', 1);
+        $this->assertDatabaseHas('market_history_backfills', [
+            'history_id' => $id, 'trained_revision' => 1, 'build_stage' => null, 'build_failures' => 0,
+        ]);
+        Bus::assertDispatchedTimes(RebuildBackfilledIntelligence::class, 2);
     } finally {
         $lock->release();
     }

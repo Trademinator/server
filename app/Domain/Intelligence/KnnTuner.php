@@ -8,6 +8,9 @@ use InvalidArgumentException;
 
 final class KnnTuner
 {
+    // Bump when candidate enumeration or selection semantics change.
+    public const POLICY_VERSION = 'action-exhaustive-k-v1';
+
     private const TUNING_TIMEOUT = 'K tuning time budget exceeded; reduce INTELLIGENCE_MAX_MODEL_AGE_DAYS or increase the build time budget.';
 
     public function __construct(private WeightedKnn $knn, private ?Closure $clock = null) {}

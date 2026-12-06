@@ -8,6 +8,9 @@ use Closure;
 
 final class OutcomeKnnTuner
 {
+    // Bump when candidate enumeration or selection semantics change.
+    public const POLICY_VERSION = 'outcome-exhaustive-k-v1';
+
     private const TUNING_TIMEOUT = 'Outcome K tuning time budget exceeded.';
 
     public function __construct(private WeightedKnn $neighbors, private OutcomeKnn $outcomes, private ?Closure $clock = null) {}
