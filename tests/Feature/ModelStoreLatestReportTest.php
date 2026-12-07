@@ -46,6 +46,47 @@ it('reads the latest failed attempt without replacing the published report or lo
     $this->assertDatabaseHas('intelligence_heads', ['market_key' => $key, 'model_id' => $published]);
 });
 
+it('projects readiness in SQL without hydrating large report diagnostics', function () {
+    $key = ModelStore::marketKey('bitso', 'BTC/MXN', '4h');
+    $id = (string) Str::uuid7();
+    $report = [
+        'model_id' => $id, 'status' => 'abstaining', 'reason' => 'no_eligible_k',
+        'feature_version' => 'example', 'validation_version' => 'example',
+        'rubix_ml_major' => 'example', 'trained_as_of_ms' => 1234567890000,
+        'keys' => ['candle.direction'],
+        'outcome' => [
+            'schema' => 'custom', 'status' => 'abstaining', 'reason' => 'no_eligible_k',
+            'algorithmic' => ['status' => 'abstaining'], 'human' => ['status' => 'validated'],
+        ],
+        'action' => [
+            'status' => 'ready', 'reason' => 'validated',
+            'algorithmic' => ['status' => 'ready'], 'human' => ['status' => 'abstaining'],
+        ],
+        'diagnostic_payload' => str_repeat('x', 1500000),
+    ];
+    latestReportFixture($key, $id, '2026-11-26 00:12:40', $report);
+
+    $compact = app(ModelStore::class)->latestReports([$key], readinessOnly: true)->get($key);
+
+    expect($compact['model_id'])->toBe($id)
+        ->and($compact['status'])->toBe('abstaining')
+        ->and($compact['outcome']['reason'])->toBe('no_eligible_k')
+        ->and($compact['outcome']['human']['status'])->toBe('validated')
+        ->and($compact['action']['status'])->toBe('ready')
+        ->and($compact['keys'])->toBe(['candle.direction'])
+        ->and($compact['trained_as_of_ms'])->toBe(1234567890000)
+        ->and(array_key_exists('diagnostic_payload', $compact))->toBeFalse()
+        ->and(strlen(json_encode($compact, JSON_THROW_ON_ERROR)))->toBeLessThan(4000);
+
+    expect(app(ModelStore::class)->latestReports([$key])->get($key)['diagnostic_payload'])
+        ->toHaveLength(1500000);
+
+    $published = DB::table('intelligence_models as models')
+        ->selectRaw(ModelStore::readinessReportSql('models.report').' as report')
+        ->where('models.model_id', $id)->value('report');
+    expect(json_decode($published, true, flags: JSON_THROW_ON_ERROR)['action']['status'])->toBe('ready');
+});
+
 it('selects one deterministic latest attempt per requested market and period in one query', function () {
     $fourHourKey = ModelStore::marketKey('bitso', 'BTC/MXN', '4h');
     $hourKey = ModelStore::marketKey('bitso', 'BTC/MXN', '1h');

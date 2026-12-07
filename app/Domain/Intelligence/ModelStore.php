@@ -376,16 +376,73 @@ final class ModelStore
         return $this->latestReports([$key])->get($key);
     }
 
+    /**
+     * Project only fields needed by dashboard cards and readiness totals.
+     *
+     * Do this in SQL: fetching a complete JSON report and then removing fields
+     * in PHP still allocates the potentially multi-megabyte decoded structure.
+     * The full report remains stored and available to detail/diagnostic callers.
+     */
+    public static function readinessReportSql(string $column): string
+    {
+        // Only internal, trusted column expressions are passed by callers.
+        $sql = <<<'SQL'
+JSON_OBJECT(
+    'model_id', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.model_id')),
+    'dataset_id', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.dataset_id')),
+    'status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.status')),
+    'reason', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.reason')),
+    'feature_version', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.feature_version')),
+    'validation_version', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.validation_version')),
+    'rubix_ml_major', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.rubix_ml_major')),
+    'trained_as_of_ms', JSON_EXTRACT(__REPORT__, '$.trained_as_of_ms'),
+    'keys', JSON_EXTRACT(__REPORT__, '$.keys'),
+    'training_data', JSON_OBJECT('schema', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.training_data.schema'))),
+    'outcome', JSON_OBJECT(
+        'schema', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.schema')),
+        'status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.status')),
+        'reason', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.reason')),
+        'algorithmic', JSON_OBJECT('status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.algorithmic.status'))),
+        'human', JSON_OBJECT('status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.human.status')))
+    ),
+    'action', JSON_OBJECT(
+        'status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.action.status')),
+        'reason', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.action.reason')),
+        'algorithmic', JSON_OBJECT('status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.action.algorithmic.status'))),
+        'human', JSON_OBJECT('status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.action.human.status')))
+    )
+)
+SQL;
+
+        // SQLite returns unquoted scalars from JSON_EXTRACT and requires
+        // JSON() to embed array values into JSON_OBJECT.
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            $sql = preg_replace('/JSON_UNQUOTE\((JSON_EXTRACT\([^)]*\))\)/', '$1', $sql);
+            $sql = str_replace(
+                "'keys', JSON_EXTRACT(__REPORT__, '$.keys')",
+                "'keys', JSON(JSON_EXTRACT(__REPORT__, '$.keys'))",
+                $sql
+            );
+        }
+
+        return str_replace('__REPORT__', $column, $sql);
+    }
+
     /** @return Collection<string, array> Latest completed reports, including candidates that were not promoted. */
-    public function latestReports(array $marketKeys): Collection
+    public function latestReports(array $marketKeys, bool $readinessOnly = false): Collection
     {
         $reports = collect();
         foreach (array_chunk(array_values(array_unique($marketKeys)), 100) as $keys) {
             $query = null;
             foreach ($keys as $key) {
                 // Stop at the first indexed row instead of comparing every historical model.
-                $latest = DB::table('intelligence_models')->select('market_key', 'model_id', 'created_at', 'report')
+                $latest = DB::table('intelligence_models')->select('market_key', 'model_id', 'created_at')
                     ->where('market_key', $key)->orderByDesc('created_at')->orderByDesc('model_id')->limit(1);
+                if ($readinessOnly) {
+                    $latest->selectRaw(self::readinessReportSql('report').' as report');
+                } else {
+                    $latest->addSelect('report');
+                }
                 $branch = DB::query()->fromSub($latest, 'latest_model');
                 $query = $query === null ? $branch : $query->unionAll($branch);
             }

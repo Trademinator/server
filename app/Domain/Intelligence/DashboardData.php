@@ -54,7 +54,7 @@ final class DashboardData
             ->paginate(max(1, min(24, (int) config('dashboard.page_size'))))->withQueryString();
         $keys = $subscriptions->getCollection()->map(fn ($item) => $this->key($item->market))->all();
         $reports = $this->reports($keys);
-        $trainingReports = $this->models->latestReports($keys);
+        $trainingReports = $this->models->latestReports($keys, readinessOnly: true);
         $contexts = $this->contextReadiness->forMarkets($subscriptions->getCollection()->pluck('market'));
         try {
             $metadata = app(ExchangeMetadata::class)->all();
@@ -125,7 +125,8 @@ final class DashboardData
     private function reports(array $keys): Collection
     {
         return DB::table('intelligence_heads as heads')->join('intelligence_models as models', 'models.model_id', '=', 'heads.model_id')
-            ->whereIn('heads.market_key', array_unique($keys))->get(['heads.market_key', 'models.report'])
+            ->whereIn('heads.market_key', array_unique($keys))
+            ->select('heads.market_key')->selectRaw(ModelStore::readinessReportSql('models.report').' as report')->get()
             ->mapWithKeys(fn ($row) => [$row->market_key => json_decode($row->report, true, flags: JSON_THROW_ON_ERROR)]);
     }
 
@@ -142,17 +143,18 @@ final class DashboardData
         $trainingReports = $cards->mapWithKeys(fn (array $card): array => [$this->key($card['subscription']->market) => $card['training_report']]);
         if ($selected !== null) {
             $selectedKey = $this->key($selected->market);
-            if (! $trainingReports->has($selectedKey)) {
-                $reports->put($selectedKey, $this->reports([$selectedKey])->get($selectedKey));
-                $trainingReports->put($selectedKey, $this->models->latestReports([$selectedKey])->get($selectedKey));
-            }
+            // Full diagnostics are needed only for the selected detail panel;
+            // cards and all-market totals retain their compact projections.
+            $reports->put($selectedKey, $this->models->currentReport($selected->market->exchange->class,
+                $selected->market->symbol, $selected->market->feed?->selected_period ?? ''));
+            $trainingReports->put($selectedKey, $this->models->latestReports([$selectedKey])->get($selectedKey));
         }
         $trainingStates = $trainingReports->map(fn (?array $report): array => ModelStore::knnReadiness($report));
         $totals = ['followed' => 0, 'outcome' => 0, 'action' => 0, 'coingecko' => 0];
         $this->scopedSubscriptions($user, $scope, false)->setEagerLoads([])->with('market.exchange', 'market.feed')
             ->chunkById(100, function ($items) use (&$totals, $trainingStates): void {
                 $keys = $items->map(fn ($item) => $this->key($item->market))->unique()->diff($trainingStates->keys());
-                $latestReports = $this->models->latestReports($keys->values()->all());
+                $latestReports = $this->models->latestReports($keys->values()->all(), readinessOnly: true);
                 foreach ($keys as $key) {
                     $trainingStates->put($key, ModelStore::knnReadiness($latestReports->get($key)));
                 }
