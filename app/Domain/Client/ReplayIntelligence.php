@@ -3,23 +3,21 @@
 namespace App\Domain\Client;
 
 use App\Domain\Features\FeatureEngine;
+use App\Domain\Intelligence\AlgorithmRegistry;
 use App\Domain\Intelligence\IntelligenceTrainer;
 use App\Domain\Intelligence\KnowledgeWindow;
 use App\Domain\Intelligence\MarketIntelligence;
 use App\Domain\Intelligence\ModelStore;
 use App\Domain\Intelligence\ModelUnavailable;
 use App\Domain\Intelligence\NormalizedVector;
-use App\Domain\Intelligence\OutcomeKnn;
 use App\Domain\Intelligence\PatternCatalog;
 use App\Domain\Intelligence\ResearchTournament;
+use App\Domain\Intelligence\ShadowArtifactCompatibility;
 use App\Domain\Intelligence\SignalAbstention;
-use App\Domain\Intelligence\WeightedKnn;
 use App\Domain\MarketData\CandleTimeframe;
 use App\Domain\Research\FeatureSchema;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Rubix\ML\Datasets\Unlabeled;
-use RuntimeException;
 
 final class ReplayIntelligence
 {
@@ -98,12 +96,27 @@ final class ReplayIntelligence
             if ($record->version !== ResearchTournament::VERSION) {
                 throw ValidationException::withMessages(['model_id' => 'Shadow evaluator version mismatch.']);
             }
-            $path = rtrim(config('intelligence.path'), '/').'/shadow-'.$data['model_id'].'.model';
-            $bytes = is_file($path) ? file_get_contents($path) : false;
-            if ($bytes === false || ! hash_equals($record->sha256, hash('sha256', $bytes))) {
-                throw new RuntimeException('Replay artifact integrity failure.');
+            try {
+                $definition = AlgorithmRegistry::current()->research($record->algorithm, $record->task);
+            } catch (\InvalidArgumentException) {
+                throw new ModelUnavailable($data['model_id'], 'unsupported_shadow_algorithm');
             }
-            $model = unserialize($bytes, ['allowed_classes' => true]);
+            $path = rtrim(config('intelligence.path'), '/').'/shadow-'.$data['model_id'].'.model';
+            $bytes = is_readable($path) ? @file_get_contents($path) : false;
+            if ($bytes === false) {
+                throw new ModelUnavailable($data['model_id'], 'model_artifact_missing');
+            }
+            if (! hash_equals($record->sha256, hash('sha256', $bytes))) {
+                throw new ModelUnavailable($data['model_id'], 'model_checksum_mismatch');
+            }
+            try {
+                $model = unserialize($bytes, ['allowed_classes' => true]);
+            } catch (\Throwable) {
+                throw new ModelUnavailable($data['model_id'], 'shadow_artifact_incompatible');
+            }
+            if (! is_array($model) || ! ShadowArtifactCompatibility::matches($model, $record->algorithm, $record->task, $definition)) {
+                throw new ModelUnavailable($data['model_id'], 'shadow_artifact_incompatible');
+            }
             $trained = (int) $record->trained_until_ms;
             if ($historical && $trained >= $at) {
                 throw ValidationException::withMessages(['model_id' => 'The historical model training must precede the decision.']);
@@ -113,18 +126,10 @@ final class ReplayIntelligence
                 $result = SignalAbstention::action('missing_selected_features');
             } else {
                 $vector = NormalizedVector::from($vector, $model['keys']);
-                if ($record->algorithm === 'weighted_knn') {
-                    $knn = new WeightedKnn;
-                    $neighbors = $knn->neighbors($model['training'], $vector, $model['k'], $inferenceAt);
-                    $result = $record->task === 'action' ? $knn->vote($neighbors, $model['k']) : (new OutcomeKnn(config('intelligence.knn')))->vote($neighbors, $model['k']);
-                } else {
-                    $probabilities = $model['estimator']->proba(new Unlabeled([$vector]))[0] ?? [];
-                    arsort($probabilities);
-                    $confidence = (float) (reset($probabilities) ?: 0);
-                    $supported = $confidence >= 0.6;
-                    $result = ['action' => $record->task === 'action' && $supported ? array_key_first($probabilities) : 'hodl',
-                        'outcome' => $record->task === 'outcome' && $supported ? array_key_first($probabilities) : 'neutral',
-                        'confidence' => $confidence, 'reason' => $supported ? 'supported' : 'weak_consensus', 'votes' => $probabilities];
+                $result = $definition->replayPrediction($model, $vector, $inferenceAt, $record->task);
+                $classes = $record->task === 'action' ? ['buy', 'hodl', 'sell'] : ['super_bear', 'bear', 'neutral', 'bull', 'super_bull'];
+                if (($result['reason'] ?? null) === 'supported' && ! in_array($result[$record->task] ?? null, $classes, true)) {
+                    $result = SignalAbstention::action('invalid_prediction_class');
                 }
                 // An Outcome classifier alone is not an Action decision.
                 if ($record->task === 'outcome') {

@@ -206,3 +206,23 @@ it('includes the retained head beyond the recent catalog page with its current e
     'usable retained head' => ['2024-01-01 06:00:00 UTC', true, null],
     'expired retained head' => ['2024-01-16 06:00:00 UTC', false, 'stale_model'],
 ]);
+
+
+it('keeps large historical diagnostics out of the replay model catalogue while retaining the current head', function () {
+    [$token, $path] = m4AvailabilityAccount();
+    $report = m4AvailabilityModel();
+    $cutoff = $report['trained_as_of_ms'];
+    $payload = json_encode(['trained_as_of_ms' => $cutoff, 'selection' => ['candidates' => array_fill(0, 3000, ['trace' => str_repeat('x', 80)])]], JSON_THROW_ON_ERROR);
+    for ($i = 1; $i <= 101; $i++) {
+        DB::table('intelligence_models')->insert([
+            'model_id' => (string) Str::uuid7(), 'dataset_id' => $report['dataset_id'],
+            'market_key' => ModelStore::marketKey('kraken', 'BTC/USD', '1m'),
+            'status' => 'abstaining', 'sha256' => str_repeat('0', 64),
+            'report' => $payload, 'created_at' => now()->addMinutes($i),
+        ]);
+    }
+    $this->withToken($token)->getJson($path.'/models?model_exchange=kraken&period=1m')->assertOk()
+        ->assertJsonCount(101, 'models')->assertJsonPath('models.0.trained_until_ms', $cutoff)
+        ->assertJsonPath('models.100.model_id', $report['model_id'])->assertJsonPath('models.100.current', true);
+    $this->assertDatabaseCount('intelligence_models', 102);
+});

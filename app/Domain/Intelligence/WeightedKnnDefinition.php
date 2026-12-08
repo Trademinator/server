@@ -82,17 +82,23 @@ final class WeightedKnnDefinition implements ProductionLearnerDefinition, Resear
 
     public function shadowPrediction(array $state, array $vector, int $decisionAt, string $target): array
     {
+        $result = $this->replayPrediction($state, $vector, $decisionAt, $target);
+
+        return ['probabilities' => $result['votes'] ?? [], 'supported' => ($result['reason'] ?? '') === 'supported',
+            'reason' => $result['reason'] ?? 'insufficient_evidence'];
+    }
+
+    public function replayPrediction(array $state, array $vector, int $decisionAt, string $target): array
+    {
         // Retain the historic shadow policy; production uses frozen settings.
         if (! is_array($state['training'] ?? null) || ! is_int($state['k'] ?? null) || $state['k'] < 1) {
             throw new RuntimeException('Invalid shadow KNN state.');
         }
         $knn = new WeightedKnn;
         $neighbors = $knn->neighbors($state['training'], $vector, $state['k'], $decisionAt);
-        $result = $target === 'action' ? $knn->vote($neighbors, $state['k'])
-            : (new OutcomeKnn(config('intelligence.knn')))->vote($neighbors, $state['k']);
 
-        return ['probabilities' => $result['votes'] ?? [], 'supported' => ($result['reason'] ?? '') === 'supported',
-            'reason' => $result['reason'] ?? 'insufficient_evidence'];
+        return $target === 'action' ? $knn->vote($neighbors, $state['k'])
+            : (new OutcomeKnn(config('intelligence.knn')))->vote($neighbors, $state['k']);
     }
 
     public function productionPolicy(string $target): string

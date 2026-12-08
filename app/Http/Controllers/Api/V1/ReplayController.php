@@ -84,9 +84,20 @@ final class ReplayController extends Controller
         $key = ModelStore::marketKey($data['model_exchange'], $item->market->symbol, $data['period']);
         $models = [];
         $head = DB::table('intelligence_heads')->where('market_key', $key)->value('model_id');
-        $records = DB::table('intelligence_models')->where('market_key', $key)->orderByDesc('created_at')->orderBy('model_id')->limit(100)->get();
+        // Historical entries need only their cutoff. Project readiness for the
+        // published head, rather than hydrating up to 100 complete reports.
+        $history = DB::table('intelligence_models')->where('market_key', $key)
+            ->select('model_id', 'sha256', 'status', 'created_at');
+        $cutoffSql = "JSON_OBJECT('trained_as_of_ms', JSON_EXTRACT(report, '$.trained_as_of_ms'))";
+        if ($head === null) {
+            $history->selectRaw($cutoffSql.' as report');
+        } else {
+            $history->selectRaw('CASE WHEN model_id = ? THEN '.ModelStore::readinessReportSql('report')
+                .' ELSE '.$cutoffSql.' END as report', [$head]);
+        }
+        $records = (clone $history)->orderByDesc('created_at')->orderBy('model_id')->limit(100)->get();
         if ($head !== null && ! $records->contains('model_id', $head)) {
-            $retainedHead = DB::table('intelligence_models')->where('market_key', $key)->where('model_id', $head)->first();
+            $retainedHead = (clone $history)->where('model_id', $head)->first();
             if ($retainedHead !== null) {
                 $records->push($retainedHead);
             }
@@ -100,7 +111,7 @@ final class ReplayController extends Controller
                 'published_at_ms' => strtotime($m->created_at) * 1000,
                 'trained_until_ms' => $report['trained_as_of_ms'] ?? null, 'sha256' => $m->sha256, 'status' => $m->status];
         }
-        foreach (DB::table('tournament_shadow_models')->where('market_key', $key)->orderByDesc('published_at_ms')->orderBy('shadow_model_id')->limit(100)->get() as $m) {
+        foreach (DB::table('tournament_shadow_models')->where('market_key', $key)->orderByDesc('published_at_ms')->orderBy('shadow_model_id')->limit(100)->get(['shadow_model_id', 'algorithm', 'task', 'published_at_ms', 'trained_until_ms', 'sha256']) as $m) {
             $models[] = ['model_id' => $m->shadow_model_id, 'family' => 'shadow', 'algorithm' => $m->algorithm, 'task' => $m->task,
                 'published_at_ms' => (int) $m->published_at_ms, 'trained_until_ms' => (int) $m->trained_until_ms, 'sha256' => $m->sha256];
         }

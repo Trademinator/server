@@ -67,6 +67,21 @@ abstract class RubixResearchDefinition implements ResearchLearnerDefinition
         return ['probabilities' => $probs, 'supported' => $supported, 'reason' => $supported ? 'supported' : 'weak_consensus'];
     }
 
+    public function replayPrediction(array $state, array $vector, int $decisionAt, string $target): array
+    {
+        $prediction = $this->shadowPrediction($state, $vector, $decisionAt, $target);
+        $votes = $prediction['probabilities'];
+        arsort($votes);
+        $confidence = (float) (reset($votes) ?: 0);
+        $supported = $prediction['supported'];
+
+        return [
+            'action' => $target === 'action' && $supported ? array_key_first($votes) : 'hodl',
+            'outcome' => $target === 'outcome' && $supported ? array_key_first($votes) : 'neutral',
+            'confidence' => $confidence, 'reason' => $prediction['reason'], 'votes' => $votes,
+        ];
+    }
+
     protected function treeParameters(): array
     {
         $parameter = AlgorithmDiagnostics::parameter(...);
