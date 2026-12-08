@@ -149,7 +149,8 @@ class ReportController extends Controller
         $sort = $filters['sort'] = $filters['sort'] ?? 'created_at';
         $direction = $filters['direction'] = $filters['direction'] ?? ($sort === 'created_at' ? 'desc' : 'asc');
         $query = DB::table('intelligence_models as models')->leftJoin('intelligence_heads as heads', 'heads.model_id', '=', 'models.model_id')
-            ->select('models.model_id', 'models.market_key', 'models.dataset_id', 'models.status', 'models.created_at', 'models.report', 'heads.model_id as current_id')
+            ->select('models.model_id', 'models.market_key', 'models.dataset_id', 'models.status', 'models.created_at', 'heads.model_id as current_id')
+            ->selectRaw(ModelStore::listingReportSql('models.report').' as report')
             ->when(! ($filters['history'] ?? false), function ($query): void {
                 $query->whereNotNull('heads.model_id')
                     ->whereExists(function ($active): void {
@@ -202,7 +203,7 @@ class ReportController extends Controller
         }
         $models = $query->orderBy('models.model_id')->paginate(25)->appends($filters);
         $models->through(function ($row) {
-            $row->summary = array_replace(json_decode($row->report, true, flags: JSON_THROW_ON_ERROR), [
+            $row->summary = array_replace(ModelStore::decodeListingReport($row->report), [
                 'model_id' => $row->model_id, 'dataset_id' => $row->dataset_id, 'created_at' => $row->created_at,
             ]);
             unset($row->report);
@@ -210,7 +211,7 @@ class ReportController extends Controller
             return $row;
         });
         $latestReports = ($filters['history'] ?? false) ? collect()
-            : $store->latestReports($models->getCollection()->pluck('market_key')->all());
+            : $store->latestReports($models->getCollection()->pluck('market_key')->all(), readinessOnly: true);
         $contexts = $contextReadiness->forStreams($models->getCollection()->pluck('summary'));
         $models->through(function ($row) use ($contexts, $latestReports) {
             $row->training_summary = $latestReports->get($row->market_key);
@@ -259,7 +260,7 @@ class ReportController extends Controller
                 $keys = $batch->map(fn ($feed) => ModelStore::marketKey($feed->market->exchange->class,
                     $feed->market->symbol, $feed->selected_period))->all();
                 $published = DB::table('intelligence_heads')->whereIn('market_key', $keys)->pluck('market_key')->flip();
-                $latestReports = $store->latestReports($keys);
+                $latestReports = $store->latestReports($keys, readinessOnly: true);
                 $contexts = $contextReadiness->forStreams($latestReports);
                 foreach ($batch as $feed) {
                     $exchange = $feed->market->exchange->class;

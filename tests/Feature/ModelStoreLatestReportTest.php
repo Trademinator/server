@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Intelligence\AlgorithmDiagnostics;
 use App\Domain\Intelligence\ModelStore;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -178,4 +179,37 @@ it('sees newer builds and newly built markets when reusing the same store', func
 
     expect($reports->map(fn (array $report): string => $report['model_id'])->all())
         ->toEqual([$key => $newer, $unbuilt => $newlyBuilt]);
+});
+
+it('projects list diagnostics without candidate arrays or traces while preserving metadata and explicit null K', function () {
+    $key = ModelStore::marketKey('bitso', 'BTC/MXN', '4h');
+    $id = (string) Str::uuid7();
+    $large = str_repeat('x', 500000);
+    $report = [
+        'status' => 'ready', 'exchange' => 'bitso', 'symbol' => 'BTC/MXN', 'period' => '4h',
+        'k' => 15,
+        'outcome' => ['algorithmic' => ['algorithm' => 'weighted_knn', 'k' => null,
+            'selection' => ['k_min' => 4, 'k_max' => 50, 'candidates' => [$large], 'folds' => [$large]],
+            'holdout' => ['macro_f1' => 0.75, 'trace' => [$large]]]],
+        'action' => ['algorithmic' => ['algorithm' => 'random_forest',
+            'diagnostics' => AlgorithmDiagnostics::snapshot('random_forest', 'action', 'production', 'recorded',
+                ['trees' => ['type' => 'integer', 'value' => 12, 'label' => 'Trees', 'mode' => 'fixed']],
+                ['strategy' => 'fixed_parameters'], ['status' => 'evaluated', 'metrics' => ['precision' => ['value' => null]]])]],
+        'diagnostic_payload' => $large,
+    ];
+    latestReportFixture($key, $id, '2026-11-26 00:12:40', $report);
+
+    $raw = DB::table('intelligence_models')->where('model_id', $id)
+        ->selectRaw(ModelStore::listingReportSql('report').' as report')->value('report');
+    $summary = ModelStore::decodeListingReport($raw);
+
+    expect(strlen($raw))->toBeLessThan(10000)
+        ->and($summary['outcome']['algorithmic']['selection'])->toBe(['k_min' => 4, 'k_max' => 50])
+        ->and($summary['outcome']['algorithmic']['holdout'])->toBe(['macro_f1' => 0.75])
+        ->and($summary['outcome']['algorithmic'])->toHaveKey('k')
+        ->and($summary['outcome']['algorithmic']['k'])->toBeNull()
+        ->and($summary)->not->toHaveKey('action_k')
+        ->and($summary['action']['algorithmic']['diagnostics'])->toBe($report['action']['algorithmic']['diagnostics'])
+        ->and($summary)->not->toHaveKey('diagnostic_payload');
+    expect(app(ModelStore::class)->report($id)['outcome']['algorithmic']['selection']['candidates'][0])->toHaveLength(500000);
 });

@@ -18,6 +18,7 @@ use Throwable;
 final class ModelStore
 {
     public function __construct(private ProductionModelStorage $payloads) {}
+
     public static function marketKey(string $exchange, string $symbol, string $period): string
     {
         return hash('sha256', "$exchange|$symbol|$period");
@@ -361,6 +362,9 @@ final class ModelStore
         $sql = <<<'SQL'
 JSON_OBJECT(
     'model_id', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.model_id')),
+    'exchange', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.exchange')),
+    'symbol', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.symbol')),
+    'period', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.period')),
     'dataset_id', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.dataset_id')),
     'status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.status')),
     'reason', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.reason')),
@@ -375,14 +379,14 @@ JSON_OBJECT(
         'status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.status')),
         'reason', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.reason')),
         'algorithmic', JSON_OBJECT('status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.algorithmic.status')),
-            'algorithm', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.algorithmic.algorithm'))),
+            'algorithm', JSON_EXTRACT(__REPORT__, '$.outcome.algorithmic.algorithm')),
         'human', JSON_OBJECT('status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.human.status')))
     ),
     'action', JSON_OBJECT(
         'status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.action.status')),
         'reason', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.action.reason')),
         'algorithmic', JSON_OBJECT('status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.action.algorithmic.status')),
-            'algorithm', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.action.algorithmic.algorithm'))),
+            'algorithm', JSON_EXTRACT(__REPORT__, '$.action.algorithmic.algorithm')),
         'human', JSON_OBJECT('status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.action.human.status')))
     )
 )
@@ -400,6 +404,70 @@ SQL;
         }
 
         return str_replace('__REPORT__', $column, $sql);
+    }
+
+    /**
+     * The owner and evaluation lists need more than readiness, but never
+     * candidate/fold arrays, traces, knowledge, or other large report sections.
+     * Project only the stored metadata and small summaries used by these views.
+     * Individual model details still load the original immutable report.
+     */
+    public static function listingReportSql(string $column): string
+    {
+        $paths = [
+            'model_id', 'dataset_id', 'exchange', 'symbol', 'period', 'status', 'reason',
+            'feature_version', 'validation_version', 'rubix_ml_major', 'trained_as_of_ms',
+            'keys', 'knowledge_rows', 'k', 'action_k', 'settings', 'action_label_analysis',
+            'training_data', 'build_performance', 'outcome.schema',
+        ];
+        foreach (['outcome', 'action'] as $target) {
+            foreach (['status', 'reason', 'algorithmic.status', 'algorithmic.reason',
+                'algorithmic.algorithm', 'algorithmic.k', 'algorithmic.diagnostics',
+                'human.status', 'human.reason'] as $field) {
+                $paths[] = $target.'.'.$field;
+            }
+        }
+        $pairs = array_map(static fn (string $path): string => "'$path', JSON_EXTRACT($column, '$.$path')", $paths);
+        // These bounded report sections have a stable schema. Strip their
+        // large candidate, fold and trace arrays in one pass per section,
+        // rather than scanning the original JSON separately for every metric.
+        $sections = [
+            'selection', 'action_selection', 'outcome.algorithmic.selection', 'action.algorithmic.selection',
+            'holdout', 'action_holdout', 'outcome.algorithmic.holdout', 'action.algorithmic.holdout',
+            'action.human.holdout',
+        ];
+        foreach ($sections as $path) {
+            $pairs[] = "'$path', JSON_REMOVE(JSON_EXTRACT($column, '$.$path'), '$.candidates', '$.folds', '$.trace', '$.confusion', '$.per_class', '$.baseline.per_class', '$.ordinal')";
+        }
+        // A missing K in a legacy report is different from an explicitly null
+        // selected K. Preserve this distinction without loading selection arrays.
+        foreach (['k', 'action_k', 'outcome.algorithmic.k', 'action.algorithmic.k'] as $path) {
+            $exists = DB::connection()->getDriverName() === 'sqlite'
+                ? "JSON_TYPE($column, '$.$path') IS NOT NULL"
+                : "JSON_CONTAINS_PATH($column, 'one', '$.$path')";
+            $pairs[] = "'__present.$path', $exists";
+        }
+
+        // Chunk the flat projection into small objects on both drivers.
+        // JSON_ARRAY preserves nested typed fields and explicit nulls.
+        $parts = array_map(static fn (array $chunk): string => 'JSON_OBJECT('.implode(', ', $chunk).')',
+            array_chunk($pairs, 40));
+
+        return 'JSON_ARRAY('.implode(', ', $parts).')';
+    }
+
+    public static function decodeListingReport(string $json): array
+    {
+        $fields = array_merge(...json_decode($json, true, flags: JSON_THROW_ON_ERROR));
+        $report = [];
+        foreach ($fields as $path => $value) {
+            if (str_starts_with($path, '__present.') || ($value === null && ! ($fields['__present.'.$path] ?? false))) {
+                continue;
+            }
+            data_set($report, $path, $value);
+        }
+
+        return $report;
     }
 
     /** @return Collection<string, array> Latest completed reports, including candidates that were not promoted. */

@@ -1,9 +1,10 @@
 <?php
 
+use App\Domain\Features\FeatureEngine;
 use App\Domain\Intelligence\IntelligenceTrainer;
-use App\Domain\Research\FeatureSchema;
 use App\Domain\Intelligence\ModelStore;
 use App\Domain\MarketData\ExchangeMetadata;
+use App\Domain\Research\FeatureSchema;
 use App\Models\Exchange;
 use App\Models\Market;
 use App\Models\MarketFeed;
@@ -131,4 +132,56 @@ it('groups subscriptions in independent collapsible exchanges and links each pai
         expect($toggle->getAttribute('aria-controls'))->toBe($id);
         expect($toggle->getAttribute('aria-expanded'))->toBe('false');
     }
+});
+
+it('keeps large published and latest training reports out of subscription list memory', function () {
+    $this->freezeTime();
+    $user = User::factory()->create();
+    $exchange = Exchange::query()->create(['name' => 'Kraken', 'class' => 'kraken', 'config' => '{}']);
+    $large = array_fill(0, 2000, ['evaluation' => str_repeat('x', 250)]);
+    foreach (range(1, 12) as $number) {
+        $symbol = 'COIN'.$number.'/USD';
+        $market = Market::query()->create(['exchange_id' => $exchange->exchange_id, 'symbol' => $symbol, 'tick_size' => '0.01']);
+        MarketFeed::query()->create(['market_id' => $market->market_id, 'selected_period' => '15m']);
+        $subscription = MarketSubscription::query()->create(['user_id' => $user->user_id, 'market_id' => $market->market_id, 'active' => true]);
+        $key = ModelStore::marketKey('kraken', $symbol, '15m');
+        $base = [
+            'exchange' => 'kraken', 'symbol' => $symbol, 'period' => '15m',
+            'feature_version' => FeatureEngine::VERSION,
+            'validation_version' => IntelligenceTrainer::VERSION, 'rubix_ml_major' => \Rubix\ML\VERSION,
+            'trained_as_of_ms' => now()->getTimestampMs(), 'keys' => FeatureSchema::keys('core'),
+            'training_data' => ['schema' => 'core'],
+            'outcome' => ['schema' => 'core', 'status' => 'ready', 'reason' => 'validated',
+                'algorithmic' => ['algorithm' => 'weighted_knn', 'status' => 'ready']],
+            'action' => ['status' => 'ready', 'reason' => 'validated',
+                'algorithmic' => ['algorithm' => 'weighted_knn', 'status' => 'ready']],
+            'diagnostic_payload' => $large,
+        ];
+        foreach ([true, false] as $published) {
+            $dataset = (string) Str::uuid7();
+            $model = (string) Str::uuid7();
+            $created = $published ? now()->subMinute() : now();
+            $report = [...$base, 'model_id' => $model, 'dataset_id' => $dataset, 'status' => $published ? 'ready' : 'abstaining'];
+            if (! $published) {
+                $report['outcome']['status'] = 'abstaining';
+                $report['outcome']['reason'] = 'holdout_failed';
+                $report['outcome']['algorithmic']['status'] = 'abstaining';
+            }
+            DB::table('research_datasets')->insert(['dataset_id' => $dataset, 'manifest' => '{}', 'created_at' => $created]);
+            DB::table('intelligence_models')->insert(['model_id' => $model, 'dataset_id' => $dataset, 'market_key' => $key,
+                'status' => $report['status'], 'sha256' => str_repeat('0', 64), 'report' => json_encode($report, JSON_THROW_ON_ERROR), 'created_at' => $created]);
+            if ($published) {
+                DB::table('intelligence_heads')->insert(['market_key' => $key, 'model_id' => $model, 'updated_at' => $created]);
+            }
+        }
+    }
+    unset($base, $large, $report);
+    $response = $this->actingAs($user)->get(route('markets.index'))->assertOk();
+    foreach (['subscriptionReports', 'subscriptionTrainingReports'] as $variable) {
+        $response->assertViewHas($variable, fn ($reports) => $reports->count() === 12
+            && $reports->every(fn (array $report) => ! array_key_exists('diagnostic_payload', $report) && strlen(json_encode($report)) < 4000));
+    }
+    expect(substr_count($response->getContent(), 'Production: Available'))->toBe(12);
+    expect(substr_count($response->getContent(), 'Outcome KNN: Not ready — Holdout validation has not passed'))->toBe(24);
+    $response->assertSee('Action KNN: Ready');
 });
