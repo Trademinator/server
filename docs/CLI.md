@@ -810,6 +810,13 @@ php artisan trademinator:dispatch-lead-lag
 
 Implementation: [`DispatchLeadLagIntelligence.php`](../app/Console/Commands/DispatchLeadLagIntelligence.php).
 
+## trademinator:algorithms
+
+Read-only registry inspection. The table lists each registered learner, target capability, research availability and production-approved targets. JSON adds learner policy versions, parameter metadata, validation thresholds and artifact storage requirements. Weighted KNN is the only production-approved learner; the three other built-in learners remain research-only. Registration of an additional code-owned definition in intelligence.algorithm_definitions discovers it for its declared research targets without changing the tournament engine. A definition implementing the production contract is still not authorized unless explicitly approved in code and compatible with the implemented production storage format. Bump the learner policy version when fitting or prediction behavior changes. Do not use tournament rank or a configuration override as production authorization.
+
+    php artisan trademinator:algorithms
+    php artisan trademinator:algorithms --json
+
 ## trademinator:tournament
 
 Signature: `trademinator:tournament {dataset? : Frozen research dataset UUID, omitted with --all} {--max-rows=2400 : Maximum candles within the latest 30 dataset days (100 to 4000)} {--all : Queue each currently published market dataset}`

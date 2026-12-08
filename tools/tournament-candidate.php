@@ -18,7 +18,7 @@ try {
         throw new InvalidArgumentException('Invalid candidate dataset.');
     }
     $result = app(\App\Domain\Intelligence\ResearchTournament::class)->evaluateCandidatePublic(
-        $args['train'], $args['test'], $args['task'], $args['classes'], $args['name']);
+        $args['train'], $args['test'], $args['task'], $args['classes'], $args['name'], $args['settings'] ?? null, $args['policy'] ?? null);
     echo json_encode($result, JSON_THROW_ON_ERROR);
 } catch (Throwable $error) {
     fwrite(STDERR, get_class($error).': '.$error->getMessage());

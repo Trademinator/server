@@ -44,7 +44,7 @@ final class TrainingRuntime
             'lead_lag' => ($leadLag['enabled'] ?? true)
                 ? max(1, max(0, (int) ($leadLag['max_peers'] ?? 8))
                     * (3 + max(0, (int) ($leadLag['max_lag'] ?? 6)) * 6)) : 0,
-            ...WeightedKnnAlgorithm::runCounts($intelligence),
+            ...AlgorithmRegistry::productionRunCounts($intelligence),
             'human_outcome' => $humanEnabled && ($humanTraining['trend_enabled'] ?? false) ? 1 : 0,
             'human_action' => $humanEnabled && ($humanTraining['candle_enabled'] ?? true) ? 5 : 0,
             'coingecko_insight' => ($intelligence['coingecko_insight']['enabled'] ?? false) ? 1 : 0,

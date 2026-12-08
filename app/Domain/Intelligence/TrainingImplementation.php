@@ -9,8 +9,8 @@ final class TrainingImplementation
     public static function fingerprint(?array $targets = null): string
     {
         // Loaded policy identifiers remain accurate when a worker outlives a deployment.
-        $parts = [self::VERSION, OutcomeKnnTuner::POLICY_VERSION, KnnTuner::POLICY_VERSION];
         $targets ??= ProductionTargetSelector::configurationIdentity((array) config('intelligence', []));
+        $parts = [self::VERSION, self::policy($targets, 'outcome'), self::policy($targets, 'action')];
         if ($targets !== []) {
             $parts[] = json_encode($targets, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
         }
@@ -20,11 +20,18 @@ final class TrainingImplementation
 
     public static function metadata(?array $targets = null): array
     {
+        $targets ??= ProductionTargetSelector::configurationIdentity((array) config('intelligence', []));
+
         return [
             'version' => self::VERSION,
-            'outcome_policy' => OutcomeKnnTuner::POLICY_VERSION,
-            'action_policy' => KnnTuner::POLICY_VERSION,
+            'outcome_policy' => self::policy($targets, 'outcome'),
+            'action_policy' => self::policy($targets, 'action'),
             'fingerprint' => self::fingerprint($targets),
         ];
+    }
+
+    private static function policy(array $targets, string $target): string
+    {
+        return AlgorithmRegistry::current()->production($target, $targets[$target]['algorithm'] ?? WeightedKnnAlgorithm::ID)->productionPolicy($target);
     }
 }
