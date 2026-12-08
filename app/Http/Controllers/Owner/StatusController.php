@@ -129,6 +129,8 @@ class StatusController extends Controller
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('intelligence_models')->whereColumn('intelligence_models.dataset_id', 'datasets.dataset_id'))
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('research_backtests')->whereColumn('research_backtests.dataset_id', 'datasets.dataset_id'))
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('human_training_snapshots')->whereColumn('human_training_snapshots.dataset_id', 'datasets.dataset_id'))
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('tournament_comparison_cohorts')->whereColumn('tournament_comparison_cohorts.dataset_id', 'datasets.dataset_id'))
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('intelligence_tournament_runs')->whereColumn('intelligence_tournament_runs.dataset_id', 'datasets.dataset_id'))
             ->pluck('datasets.dataset_id');
         $deleted = DB::table('research_datasets')->whereIn('dataset_id', $ids)->delete();
         foreach ($ids as $id) {

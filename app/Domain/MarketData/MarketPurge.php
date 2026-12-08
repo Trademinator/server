@@ -111,6 +111,8 @@ final class MarketPurge
             $this->collectRelated('intelligence_models', 'model_id', $modelIds, $datasetIds, $marketKeys);
             $unusedIds = null;
             $this->collectRelated('intelligence_tournaments', null, $unusedIds, $datasetIds, $marketKeys);
+            $this->collectRelated('intelligence_tournament_runs', null, $unusedIds, $datasetIds, $marketKeys);
+            $this->collectRelated('tournament_comparison_cohorts', null, $unusedIds, $datasetIds, $marketKeys);
             $this->collectRelated('tournament_shadow_models', 'shadow_model_id', $shadowIds, $datasetIds, $marketKeys);
             $this->collectRelated('human_training_snapshots', 'snapshot_id', $snapshotIds, $datasetIds, $marketKeys);
             if (Schema::hasTable('market_action_label_analyses')) {
@@ -247,6 +249,16 @@ final class MarketPurge
             $delete('human_training_snapshots', fn ($q) => $in($q, 'snapshot_id', $plan['snapshot_ids']));
 
             $delete('intelligence_heads', fn ($q) => $in($q, 'market_key', $plan['market_keys']));
+            foreach (['intelligence_tournament_runs', 'tournament_comparison_cohorts'] as $table) {
+                $delete($table, function ($q) use ($in, $plan): void {
+                    $q->where(function ($nested) use ($in, $plan): void {
+                        $in($nested, 'dataset_id', $plan['dataset_ids']);
+                        if ($plan['market_keys'] !== []) {
+                            $nested->orWhereIn('market_key', $plan['market_keys']);
+                        }
+                    });
+                });
+            }
             $delete('intelligence_tournaments', function ($q) use ($in, $plan): void {
                 $q->where(function ($nested) use ($in, $plan): void {
                     $in($nested, 'dataset_id', $plan['dataset_ids']);
@@ -535,6 +547,7 @@ final class MarketPurge
             ['research_datasets', 'dataset_id', $datasetIds, 'manifest'],
             ['intelligence_models', 'model_id', $modelIds, 'report'],
             ['intelligence_tournaments', 'dataset_id', $datasetIds, 'report'],
+            ['intelligence_tournament_runs', 'dataset_id', $datasetIds, 'manifest'],
             ['tournament_shadow_models', 'shadow_model_id', $shadowIds, 'metadata'],
         ] as [$table, $column, $ids, $json]) {
             if (! Schema::hasTable($table) || $ids === []) {
@@ -688,6 +701,8 @@ final class MarketPurge
             'intelligence_heads' => ['market_key', $plan['market_keys']],
             'intelligence_models' => ['model_id', $plan['model_ids']],
             'intelligence_tournaments' => ['dataset_id', $plan['dataset_ids']],
+            'intelligence_tournament_runs' => ['dataset_id', $plan['dataset_ids']],
+            'tournament_comparison_cohorts' => ['dataset_id', $plan['dataset_ids']],
             'tournament_shadow_models' => ['shadow_model_id', $plan['shadow_model_ids']],
             'human_training_snapshots' => ['snapshot_id', $plan['snapshot_ids']],
             'research_datasets' => ['dataset_id', $plan['dataset_ids']],

@@ -817,13 +817,29 @@ Read-only registry inspection. The table lists each registered learner, target c
     php artisan trademinator:algorithms
     php artisan trademinator:algorithms --json
 
+## trademinator:tournament-cohort
+
+Freeze an immutable, verified research comparison without training. The command prints the content SHA-256, source identity, sample count, label exclusions, target membership counts and chronological split digests (not the full row data). Repeated freezing of an identical source/sample reuses the same stored cohort.
+
+    php -d memory_limit=128M artisan trademinator:tournament-cohort DATASET_UUID --max-rows=2400
+    php -d memory_limit=128M artisan trademinator:tournament-cohort --inspect=COHORT_SHA256
+
+The inspect form is read-only. A saved cohort remains inspectable after the source files are pruned. The full source checksum is required before creating a new cohort; missing/corrupt source files are errors, not failed scores. The existing tournament command automatically freezes a cohort before evaluation; using an existing cohort directly in a queued job is deferred to distributed scheduling. The database retains exact normalized rows and split indexes for future comparison.
+
+## trademinator:tournament-run
+
+    php artisan trademinator:tournament-run RUN_UUID
+    php artisan trademinator:tournament-run RUN_UUID --report
+
+Read and checksum-verify the immutable run manifest; the optional report flag verifies and returns the stored result. Each new tournament has its own run UUID even when the cohort is reused. Existing latest reports are copied into the history as legacy snapshots before replacement. Legacy snapshots have no frozen cohort and are not comparable production qualification evidence. Attempt states are running, completed, failed, or legacy; hard-kill recovery is planned in M5.4.4.
+
 ## trademinator:tournament
 
 Signature: `trademinator:tournament {dataset? : Frozen research dataset UUID, omitted with --all} {--max-rows=2400 : Maximum candles within the latest 30 dataset days (100 to 4000)} {--all : Queue each currently published market dataset}`
 
 Description: Queue research-only Rubix Outcome and Action tournaments on the dedicated tournament queue
 
-Dispatch one unique queue job per dataset to the dedicated tournament queue. Each worker runs Rubix weighted KNN, Classification Tree, Random Forest and Multilayer Perceptron sequentially for Outcome and Action. Evaluation uses the latest 30 dataset days, with at most 2400 candles by default; `--max-rows` accepts 100 to 4000. This evaluation limit does not cap production training history. Results are research-only and do not affect production signals. Use a separate one-worker tournament queue consumer under a 512 MB PHP limit. Use:
+Dispatch one unique queue job per dataset to the dedicated tournament queue. The worker freezes the exact bounded sample and candidate-policy manifest, then appends its result to immutable run history while updating the legacy latest-report projection. Each worker runs Rubix weighted KNN, Classification Tree, Random Forest and Multilayer Perceptron sequentially for Outcome and Action. Evaluation uses the latest 30 dataset days, with at most 2400 candles by default; `--max-rows` accepts 100 to 4000. This evaluation limit does not cap production training history. Results are research-only and do not affect production signals. Use a separate one-worker tournament queue consumer under a 512 MB PHP limit. Use:
 
     php -d memory_limit=512M artisan trademinator:tournament DATASET_UUID --max-rows=2400
     php -d memory_limit=512M artisan trademinator:tournament --all --max-rows=2400

@@ -75,6 +75,14 @@ it('isolates candidate training into bounded PHP subprocesses without changing p
     $report = app(ResearchTournament::class)->run($manifest['dataset_id'], 110, isolate: true);
     expect($report['tasks']['action']['candidates']['decision_tree']['status'])->toBe('evaluated', json_encode($report['tasks']['action']['candidates']['decision_tree']));
     expect($report['tasks']['action']['candidates']['decision_tree']['diagnostics']['source'])->toBe('recorded');
+    foreach (['outcome', 'action'] as $target) {
+        foreach (ResearchTournament::CANDIDATES as $algorithm) {
+            $candidate = $report['tasks'][$target]['candidates'][$algorithm];
+            expect($candidate['status'])->toBe('evaluated', $target.' '.$algorithm.' '.($candidate['reason'] ?? ''))
+                ->and($candidate['split_sha256'])->toBe($report['tasks'][$target]['holdout_split_sha256'])
+                ->and($candidate['diagnostics']['evaluator_version'])->toBe(ResearchTournament::VERSION);
+        }
+    }
     $this->assertDatabaseCount('intelligence_heads', 0);
 });
 
