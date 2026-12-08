@@ -2,10 +2,7 @@
 
 namespace App\Domain\Intelligence;
 
-use App\Domain\Research\DatasetStore;
-use App\Domain\Research\FeatureSchema;
 use Composer\InstalledVersions;
-use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Symfony\Component\Process\Process;
 use Throwable;
@@ -25,125 +22,114 @@ final class ResearchTournament
     /** Historic built-in candidate list. Discovery uses AlgorithmRegistry. */
     public const CANDIDATES = ['weighted_knn', 'decision_tree', 'random_forest', 'neural_network'];
 
-    public function __construct(private DatasetStore $datasets) {}
+    public function __construct(private TournamentComparison $comparisons, private TournamentRunStore $runs) {}
 
     public function run(string $datasetId, int $maxRows = self::DEFAULT_MAX_ROWS, bool $isolate = false): array
     {
-        if ($maxRows < 100 || $maxRows > 4000) {
-            throw new InvalidArgumentException('Tournament sample cap must be between 100 and 4000.');
-        }
-        [$manifest, $dataset] = $this->datasets->open($datasetId);
-        if (! FeatureSchema::modelCompatible(['keys' => $manifest['keys'],
-            'outcome' => ['schema' => $manifest['schema']]])) {
-            throw new InvalidArgumentException('Tournament requires a current feature schema.');
-        }
-        // A bounded, chronologically spaced sample spans the available 30-day history.
-        // Taking only the newest maxRows would shrink a 1m tournament to ~40h.
-        $asOfMs = (int) $manifest['as_of_ms'];
-        $fromMs = max(0, $asOfMs - self::HISTORY_DAYS * 86_400_000);
-        $eligibleCount = 0;
-        foreach ($dataset->slice(0, count($dataset)) as $row) {
-            $decisionAt = (int) $row['decision_at_ms'];
-            if ($decisionAt >= $fromMs && $decisionAt <= $asOfMs) {
-                $eligibleCount++;
-            }
-        }
-        $sampleCount = min($maxRows, $eligibleCount);
-        $selected = [];
-        $position = 0;
-        foreach ($dataset->slice(0, count($dataset)) as $row) {
-            $decisionAt = (int) $row['decision_at_ms'];
-            if ($decisionAt < $fromMs || $decisionAt > $asOfMs) {
-                continue;
-            }
-            if ($sampleCount > 0
-                && intdiv($position * $sampleCount, $eligibleCount)
-                    !== intdiv(($position + 1) * $sampleCount, $eligibleCount)) {
-                $selected[] = $row;
-            }
-            $position++;
-        }
-        $rows = [];
-        foreach ($selected as $row) {
-            $vector = NormalizedVector::from($row['vector'], $manifest['keys']);
-            $rows[] = ['feature_weights' => $row['feature_weights'] ?? [], 'decision_at_ms' => $row['decision_at_ms'],
-                'label_available_at_ms' => $row['label_available_at_ms'],
-                'action_label_available_at_ms' => $row['action_label_available_at_ms'] ?? $row['label_available_at_ms'],
-                'vector' => $vector,
-                'outcome' => $row['label'] ?? null,
-                'action' => $row['action_label'] ?? null];
-        }
-        $tasks = [];
-        foreach (['outcome' => ['super_bear', 'bear', 'neutral', 'bull', 'super_bull'],
-            'action' => ['buy', 'hodl', 'sell']] as $task => $classes) {
-            $tasks[$task] = $this->evaluateTask($rows, $task, $classes, $isolate);
-        }
-        $report = [
-            'version' => self::VERSION, 'rubix_version' => InstalledVersions::getPrettyVersion('rubix/ml'),
-            'status' => 'research_only', 'dataset_id' => $datasetId,
-            'exchange' => $manifest['exchange'], 'symbol' => $manifest['symbol'], 'period' => $manifest['period'],
-            'schema' => $manifest['schema'], 'feature_keys' => $manifest['keys'], 'source_rows' => count($dataset),
-            'sampled_rows' => count($rows), 'sample_limit' => $maxRows,
-            'history_days' => self::HISTORY_DAYS, 'history_from_ms' => $fromMs, 'history_as_of_ms' => $asOfMs,
-            'sample_policy' => 'uniform_30_day_history_same_for_all_candidates',
-            'selection' => 'research_ranking_only_no_production_promotion',
-            'tasks' => $tasks, 'generated_at' => now()->toIso8601String(),
-        ];
-        DB::table('intelligence_tournaments')->updateOrInsert(
-            ['dataset_id' => $datasetId],
-            ['market_key' => ModelStore::marketKey($manifest['exchange'], $manifest['symbol'], $manifest['period']),
-                'report' => json_encode($report, JSON_THROW_ON_ERROR),
-                'created_at' => now(), 'updated_at' => now()]
-        );
-
-        return $report;
+        return $this->runCohort($this->comparisons->freeze($datasetId, $maxRows), $isolate);
     }
 
-    private function evaluateTask(array $rows, string $task, array $classes, bool $isolate): array
+    /** Evaluate an exact persisted cohort; the original dataset files need not still exist. */
+    public function runCohort(string $cohortHash, bool $isolate = false): array
     {
-        $timeKey = $task === 'action' ? 'action_label_available_at_ms' : 'label_available_at_ms';
-        $rows = array_values(array_filter($rows, static fn (array $row): bool => in_array($row[$task], $classes, true) &&
-            $row[$timeKey] > $row['decision_at_ms']));
-        $count = count($rows);
-        $cut = (int) floor($count * 0.8);
-        $test = array_slice($rows, $cut);
-        $cutoff = $test[0]['decision_at_ms'] ?? PHP_INT_MAX;
-        $train = array_values(array_filter(array_slice($rows, 0, $cut),
-            static fn (array $row): bool => $row[$timeKey] < $cutoff));
+        $cohort = $this->comparisons->load($cohortHash);
+        $registry = AlgorithmRegistry::current();
+        $candidates = [];
+        $thresholds = [];
+        foreach (TournamentComparison::TARGETS as $target => $classes) {
+            $thresholds[$target] = ResearchAlgorithmParameters::validationThresholds($target);
+            foreach ($registry->researchIds($target) as $name) {
+                $definition = $registry->research($name, $target);
+                $settings = $definition->researchSettings((array) config('intelligence', []));
+                $splits = [...$cohort['targets'][$target]['folds'], $cohort['targets'][$target]['holdout']];
+                $parameters = [];
+                foreach ($splits as $split) {
+                    $parameters[$split['split_sha256']] = $definition->parameters(count($split['train']), $settings);
+                }
+                $candidates[$target][$name] = [
+                    'policy' => $definition->researchPolicy(), 'shadow_format' => $definition->shadowFormat(),
+                    'evaluator_version' => self::VERSION, 'rubix_version' => InstalledVersions::getPrettyVersion('rubix/ml'),
+                    'settings' => $settings, 'parameters_by_split' => $parameters,
+                ];
+            }
+        }
+        $manifest = [
+            'version' => TournamentRunStore::VERSION,
+            'cohort_sha256' => $cohortHash,
+            'dataset_id' => $cohort['dataset_id'], 'exchange' => $cohort['exchange'],
+            'symbol' => $cohort['symbol'], 'period' => $cohort['period'],
+            'source_rows_sha256' => $cohort['source_rows_sha256'],
+            'source_manifest_sha256' => $cohort['source_manifest_sha256'],
+            'sample_sha256' => $cohort['sample_sha256'],
+            'evaluator_version' => self::VERSION, 'rubix_version' => InstalledVersions::getPrettyVersion('rubix/ml'),
+            'candidates' => $candidates, 'thresholds' => $thresholds,
+            'execution_mode' => $isolate ? 'isolated' : 'inline',
+            'randomness_policy' => 'learner_default_not_deterministically_seeded',
+            'qualification' => 'research_only_not_production_evidence',
+        ];
+        $runId = $this->runs->begin($cohortHash, $cohort, $manifest);
+        try {
+            $tasks = [];
+            foreach (TournamentComparison::TARGETS as $task => $classes) {
+                $tasks[$task] = $this->evaluateTask($cohort['rows'], $cohort['targets'][$task], $task, $classes,
+                    $candidates[$task] ?? [], $thresholds[$task], $isolate);
+            }
+            $report = [
+                'version' => self::VERSION, 'rubix_version' => $manifest['rubix_version'],
+                'status' => 'research_only', 'dataset_id' => $cohort['dataset_id'],
+                'run_id' => $runId, 'cohort_sha256' => $cohortHash,
+                'run_manifest_sha256' => ComparisonDigest::hash($manifest),
+                'comparison_version' => TournamentComparison::VERSION,
+                'exchange' => $cohort['exchange'], 'symbol' => $cohort['symbol'], 'period' => $cohort['period'],
+                'schema' => $cohort['schema'], 'feature_keys' => $cohort['feature_keys'], 'source_rows' => $cohort['source_rows'],
+                'source_rows_sha256' => $cohort['source_rows_sha256'], 'sample_sha256' => $cohort['sample_sha256'],
+                'sampled_rows' => $cohort['sampled_rows'], 'sample_limit' => $cohort['sample_limit'],
+                'history_days' => $cohort['history_days'], 'history_from_ms' => $cohort['history_from_ms'],
+                'history_as_of_ms' => $cohort['history_as_of_ms'], 'sample_policy' => $cohort['sample_policy'],
+                'selection' => 'research_ranking_only_no_production_promotion',
+                'qualification' => $manifest['qualification'],
+                'tasks' => $tasks, 'generated_at' => now()->toIso8601String(),
+            ];
+            $this->runs->complete($runId, $cohort, $report);
+
+            return $report;
+        } catch (Throwable $error) {
+            $this->runs->fail($runId, $error);
+            throw $error;
+        }
+    }
+
+    private function evaluateTask(array $rows, array $target, string $task, array $classes, array $candidates,
+        array $thresholds, bool $isolate): array
+    {
+        $holdoutSplit = $target['holdout'];
+        $train = TournamentComparison::materialize($rows, $holdoutSplit['train']);
+        $test = TournamentComparison::materialize($rows, $holdoutSplit['test']);
         $output = ['train_rows' => count($train), 'holdout_rows' => count($test),
-            'holdout_from_ms' => $test[0]['decision_at_ms'] ?? null, 'candidates' => []];
-        // Each fold's reference is fitted only to labels available before that fold.
-        $baseline = $this->baseline($train, $task, $classes);
-        $output['baseline'] = $baseline;
+            'holdout_from_ms' => $holdoutSplit['test_from_ms'], 'candidates' => [],
+            'target_sha256' => $target['target_sha256'], 'holdout_split_sha256' => $holdoutSplit['split_sha256'],
+            'excluded' => $target['excluded'], 'legacy_action_times' => $target['legacy_action_times']];
+        $output['baseline'] = $this->baseline($train, $task, $classes);
         $foldBaselines = [];
         $foldDefinitions = [];
-        $warmup = (int) floor(count($train) * 0.4);
-        $step = max(1, (int) floor((count($train) - $warmup) / 3));
-        for ($i = 0; $i < 3; $i++) {
-            $foldEnd = $warmup + $step * $i;
-            $foldTest = array_slice($train, $foldEnd, $step);
-            if ($foldTest === []) {
-                continue;
-            }
-            $foldCutoff = $foldTest[0]['decision_at_ms'];
-            $foldTraining = array_values(array_filter(array_slice($train, 0, $foldEnd),
-                static fn (array $row): bool => $row[$timeKey] < $foldCutoff));
-            $foldDefinitions[] = [$foldTraining, $foldTest];
+        foreach ($target['folds'] as $split) {
+            $foldTraining = TournamentComparison::materialize($rows, $split['train']);
+            $foldTest = TournamentComparison::materialize($rows, $split['test']);
+            $foldDefinitions[] = [$foldTraining, $foldTest, $split['split_sha256']];
             $foldBaselines[] = $this->evaluateBaseline($foldTraining, $foldTest, $task, $classes);
         }
         $output['fold_baselines'] = $foldBaselines;
-        $thresholds = ResearchAlgorithmParameters::validationThresholds($task);
-        foreach (AlgorithmRegistry::current()->researchIds($task) as $name) {
+        foreach ($candidates as $name => $candidateManifest) {
             $folds = [];
             // Expanding training windows; all candidates evaluated on identical chronological segments.
             // Final 20% holdout is never used in fold selection or candidate qualification.
-            foreach ($foldDefinitions as [$foldTraining, $foldTest]) {
-                $result = $this->evaluateCandidate($foldTraining, $foldTest, $task, $classes, $name, $isolate);
+            foreach ($foldDefinitions as [$foldTraining, $foldTest, $splitHash]) {
+                $result = $this->evaluateCandidate($foldTraining, $foldTest, $task, $classes, $name, $isolate, $candidateManifest, $splitHash);
                 $result['diagnostics'] ??= AlgorithmDiagnostics::research($result, $name, $task, 'unrecorded');
                 unset($result['confusion']);
                 $folds[] = $result;
             }
-            $holdout = $this->evaluateCandidate($train, $test, $task, $classes, $name, $isolate);
+            $holdout = $this->evaluateCandidate($train, $test, $task, $classes, $name, $isolate, $candidateManifest, $holdoutSplit['split_sha256']);
             $holdout['diagnostics'] ??= AlgorithmDiagnostics::research($holdout, $name, $task, 'unrecorded');
             $evaluated = array_values(array_filter($folds,
                 static fn (array $r): bool => $r['status'] === 'evaluated'));
@@ -350,18 +336,27 @@ final class ResearchTournament
     }
 
     private function evaluateCandidate(array $train, array $test, string $task, array $classes,
-        string $name, bool $isolate): array
+        string $name, bool $isolate, array $manifest, string $splitHash): array
     {
+        $settings = $manifest['settings'];
+        $policy = $manifest['policy'];
+        $expected = $manifest['parameters_by_split'][$splitHash];
+        $failure = static fn (string $reason): array => [
+            'status' => 'failed', 'reason' => $reason, 'score' => null, 'coverage' => 0, 'trace' => [],
+            'split_sha256' => $splitHash,
+        ];
         if (! $isolate) {
-            return $this->candidate($train, $test, $task, $classes, $name);
+            try {
+                $result = $this->evaluateCandidatePublic($train, $test, $task, $classes, $name, $settings, $policy);
+
+                return $this->verifyComparisonResult($result, $task, $name, $manifest, $expected, $splitHash);
+            } catch (Throwable $error) {
+                return $failure('candidate_error: '.get_class($error));
+            }
         }
-        $definition = AlgorithmRegistry::current()->research($name, $task);
-        $settings = $definition->researchSettings((array) config('intelligence', []));
-        $policy = $definition->researchPolicy();
         $file = tempnam(sys_get_temp_dir(), 'tm-candidate-');
         if ($file === false) {
-            return ['status' => 'failed', 'reason' => 'temporary_file_unavailable',
-                'score' => null, 'coverage' => 0, 'trace' => []];
+            return $failure('temporary_file_unavailable');
         }
         try {
             chmod($file, 0600);
@@ -376,22 +371,34 @@ final class ResearchTournament
             ], base_path(), null, null, 140);
             $process->run();
             if (! $process->isSuccessful()) {
-                return ['status' => 'failed', 'reason' => 'subprocess_failed: '.$process->getExitCode(),
-                    'score' => null, 'coverage' => 0, 'trace' => []];
+                return $failure('subprocess_failed: '.$process->getExitCode());
             }
             $result = json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
-            if (! is_array($result) || ! isset($result['status']) || ($result['diagnostics']['learner_policy'] ?? null) !== $policy
-                || ($result['diagnostics']['algorithm'] ?? null) !== $name || ($result['diagnostics']['target'] ?? null) !== $task) {
+            if (! is_array($result)) {
                 throw new \RuntimeException('Invalid isolated candidate output.');
             }
 
-            return $result;
+            return $this->verifyComparisonResult($result, $task, $name, $manifest, $expected, $splitHash);
         } catch (Throwable $error) {
-            return ['status' => 'failed', 'reason' => 'subprocess_error: '.get_class($error),
-                'score' => null, 'coverage' => 0, 'trace' => []];
+            return $failure('subprocess_error: '.get_class($error));
         } finally {
             @unlink($file);
         }
+    }
+
+    private function verifyComparisonResult(array $result, string $target, string $name, array $manifest, array $expected, string $splitHash): array
+    {
+        $diagnostics = $result['diagnostics'] ?? [];
+        if (! isset($result['status']) || ($diagnostics['learner_policy'] ?? null) !== $manifest['policy']
+            || ($diagnostics['shadow_format'] ?? null) !== $manifest['shadow_format']
+            || ($diagnostics['evaluator_version'] ?? null) !== $manifest['evaluator_version']
+            || ($diagnostics['rubix_version'] ?? null) !== $manifest['rubix_version']
+            || ($diagnostics['algorithm'] ?? null) !== $name || ($diagnostics['target'] ?? null) !== $target
+            || ComparisonDigest::hash($diagnostics['parameters'] ?? []) !== ComparisonDigest::hash($expected)) {
+            throw new \RuntimeException('Candidate result differs from frozen learner policy or parameters.');
+        }
+
+        return [...$result, 'split_sha256' => $splitHash];
     }
 
     private function candidate(array $train, array $test, string $task, array $classes, string $name, ?array $settings = null): array
@@ -408,6 +415,7 @@ final class ResearchTournament
                     ['strategy' => 'fixed_parameters', 'ranges' => []],
                     AlgorithmDiagnostics::researchValidation($task, $result), $statistics),
                 'learner_policy' => $definition->researchPolicy(), 'shadow_format' => $definition->shadowFormat(),
+                'evaluator_version' => self::VERSION, 'rubix_version' => InstalledVersions::getPrettyVersion('rubix/ml'),
             ],
         ];
         try {
