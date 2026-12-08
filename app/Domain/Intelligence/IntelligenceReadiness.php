@@ -19,7 +19,7 @@ final class IntelligenceReadiness
 {
     private const HISTORY_SAMPLE_SIZE = 2000;
 
-    public function __construct(private CandleTimeframe $timeframe, private ProductionAlgorithm $algorithm) {}
+    public function __construct(private CandleTimeframe $timeframe, private ProductionAlgorithm $algorithm, private ProductionTargetSelector $targets) {}
 
     public function describe(string $exchange, string $symbol, ?string $period, ?MarketFeed $feed, ?array $report, array $signal,
         ?string $trainingReason = null): array
@@ -31,10 +31,18 @@ final class IntelligenceReadiness
             unset($settings['outcome']);
         }
         $horizon = (int) ($report['label_definition']['horizon'] ?? config('intelligence.horizon'));
-        $minimum = $this->algorithm->minimumRows($settings, $horizon);
+        try {
+            $selectedTargets = $report !== null && $supported
+                ? $this->targets->forModel($report, $settings)
+                : ($supported ? $this->targets->forTraining() : null);
+        } catch (InvalidArgumentException) {
+            $selectedTargets = null;
+            $supported = false;
+        }
+        $minimum = $selectedTargets?->minimumRows($horizon) ?? $this->algorithm->minimumRows($settings, $horizon);
         $data = [
-            'requirements_available' => $supported,
-            'minimum' => $minimum, 'full_fold_minimum' => $this->algorithm->minimumRows($settings, $horizon, true),
+            'requirements_available' => $supported, 'target_requirements' => [],
+            'minimum' => $minimum, 'full_fold_minimum' => $selectedTargets?->minimumRows($horizon, true) ?? $this->algorithm->minimumRows($settings, $horizon, true),
             'settings' => $settings, 'horizon' => $horizon, 'history' => null,
             'eta' => null, 'eta_note' => 'ETA unavailable until a candle period and recent complete features are available.',
             'issues' => [], 'tuning' => null, 'holdout' => null, 'next_training' => $this->nextTraining(),
@@ -44,6 +52,16 @@ final class IntelligenceReadiness
             'action' => $this->action($trainingReason ?? $signal['reason']),
             'pattern_minimum' => $report['pattern_settings']['min_samples'] ?? config('intelligence.patterns.min_samples'),
         ];
+        if ($selectedTargets !== null) {
+            foreach (['outcome', 'action'] as $target) {
+                $learner = $selectedTargets->forTarget($target);
+                $data['target_requirements'][$target] = [
+                    'algorithm' => $learner->id(),
+                    'minimum' => $learner->minimumRows($horizon),
+                    'full_fold_minimum' => $learner->minimumRows($horizon, true),
+                ];
+            }
+        }
         $data['schema'] = $data['source']['schema'] ?? (string) config('intelligence.schema');
         if (! $supported) {
             $data['issues'][] = 'The model uses an unsupported production algorithm.';
@@ -61,7 +79,7 @@ final class IntelligenceReadiness
             $data['issues'][] = 'The collector reported an error. Check collection logs and exchange connectivity.';
         }
         if ($report !== null && $supported) {
-            $data = array_replace($data, $this->algorithm->readinessDiagnostics($report, $settings, $outcomeSettings));
+            $data = array_replace($data, $selectedTargets->outcome->readinessDiagnostics($report, $outcomeSettings));
         }
         if ($period === null) {
             return $data;

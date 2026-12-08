@@ -15,6 +15,13 @@ $settings = [
     ],
     'tournament' => ['queue' => env('INTELLIGENCE_TOURNAMENT_QUEUE', 'tournament')],
     'schema' => env('INTELLIGENCE_SCHEMA', 'core'),
+    // Independent production target slots. Only the qualified weighted KNN
+    // implementation is enabled until the learner registry and tournament gates.
+    // Optional settings override only the target's local evidence/K-search parameters.
+    'targets' => [
+        'outcome' => ['algorithm' => env('INTELLIGENCE_OUTCOME_ALGORITHM', 'weighted_knn'), 'settings' => []],
+        'action' => ['algorithm' => env('INTELLIGENCE_ACTION_ALGORITHM', 'weighted_knn'), 'settings' => []],
+    ],
     // Previous full-context fallback is retired: CoinGecko never enters Core/Technical KNN.
     'context_fallback' => 'none',
     'technical_fallback' => (bool) env('INTELLIGENCE_TECHNICAL_FALLBACK', true),

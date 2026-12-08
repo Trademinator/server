@@ -27,6 +27,7 @@ final class MarketIntelligence
         private PatternTrainer $patterns,
         private LeadLagIntelligence $leadLag,
         private ProductionAlgorithm $algorithm,
+        private ProductionTargetSelector $targets,
         private HumanCandleKnn $candleKnn,
         private HumanGuidance $humanOutcome,
         private CoinGeckoInsight $coinGeckoInsight,
@@ -43,6 +44,7 @@ final class MarketIntelligence
         if ($contextFallback !== null && ! in_array($contextFallback, ['none', 'technical'], true)) {
             throw new InvalidArgumentException('Deprecated context fallback must be none or technical.');
         }
+        $selectedTargets = $this->targets->forTraining();
         // Validate input profile before computing a generation or reading features.
         // Enhanced and Full use OHLCV-only KNN vectors; CoinGecko is an advisor.
         FeatureSchema::keys($schema);
@@ -58,7 +60,7 @@ final class MarketIntelligence
         if ($generation !== null) {
             $generation = hash('sha256', $generation.'|'.FeatureSchema::VERSION.'|'.$this->algorithm->schemaFallbackVersion()
                 .'|'.IntelligenceTrainer::VERSION.'|'.KnowledgeWindow::TRAINING_POLICY.'|rubix:'.\Rubix\ML\VERSION
-                .'|implementation:'.TrainingImplementation::fingerprint());
+                .'|implementation:'.TrainingImplementation::fingerprint($selectedTargets->configurationIdentity));
         }
         $buildPerformance['started_at'] ??= now()->toIso8601String();
         $buildPerformance['started_monotonic_ns'] = hrtime(true);
@@ -139,7 +141,7 @@ final class MarketIntelligence
                         throw new RuntimeException('Knowledge build lock ownership was lost before publication.');
                     }
                     $beforePublish?->__invoke();
-                });
+                }, selectedTargets: $selectedTargets);
         } finally {
             TrainingRuntime::unregisterLock($lock);
             $lock->release();
@@ -259,13 +261,19 @@ final class MarketIntelligence
         }
         $prepared = $this->predictionVector($model, $payload, $history, $inferenceAt, $context);
         $settings = $model['settings'];
-        $sourceFusion = new TrainingSourceFusion((float) $settings['min_confidence']);
-        $outcomeAlgorithmic = $this->algorithm->predictOutcome($model, $prepared, $inferenceAt);
+        $selectedTargets = $this->targets->forModel($model);
+        // The common fusion floor is retained. Target-local thresholds may be stricter,
+        // but cannot weaken the common safeguard for the final supported source.
+        $outcomeMinimum = max((float) $settings['min_confidence'], $selectedTargets->outcome->minimumConfidence());
+        $actionMinimum = max((float) $settings['min_confidence'], $selectedTargets->action->minimumConfidence());
+        $outcomeFusion = new TrainingSourceFusion($outcomeMinimum);
+        $actionFusion = new TrainingSourceFusion($actionMinimum);
+        $outcomeAlgorithmic = $selectedTargets->outcome->predict($model, $prepared, $inferenceAt);
         $outcomeHuman = $this->humanOutcome->predict(
             $model['outcome']['human'] ?? [], $payload, $inferenceAt,
             $this->models->humanKnowledge($model, 'outcome')
         );
-        $outcome = $sourceFusion->combine(
+        $outcome = $outcomeFusion->combine(
             $outcomeAlgorithmic, $outcomeHuman, SemanticLabels::OUTCOMES, 'outcome',
             (int) ($model['outcome']['human']['samples'] ?? 0)
         );
@@ -283,16 +291,16 @@ final class MarketIntelligence
                 'outcome' => 'neutral', 'votes' => array_fill_keys(SemanticLabels::OUTCOMES, 0.0)];
         }
         $fusion = $this->coinGeckoFusion->combine(
-            $outcome, $insight, $model['coingecko_insight'] ?? [], (float) $settings['min_confidence']
+            $outcome, $insight, $model['coingecko_insight'] ?? [], $outcomeMinimum
         );
         $outcome = $fusion['outcome'];
 
-        $actionAlgorithmic = $this->algorithm->predictAction($model, $prepared, $inferenceAt);
+        $actionAlgorithmic = $selectedTargets->action->predict($model, $prepared, $inferenceAt);
         $actionHuman = $this->candleKnn->predict(
             $model['action']['human'] ?? [], $payload, $inferenceAt,
             $this->models->humanKnowledge($model, 'action')
         );
-        $action = $sourceFusion->combine(
+        $action = $actionFusion->combine(
             $actionAlgorithmic, $actionHuman, ['buy', 'hodl', 'sell'], 'action',
             (int) ($model['action']['human']['samples'] ?? 0)
         );
@@ -327,7 +335,7 @@ final class MarketIntelligence
                 'resolved_action' => $decision['action'] === 'hodl' ? 'hold' : $decision['action'],
             ],
             ...$context,
-            ...$this->algorithm->signalMetadata($model, $outcome, $action),
+            ...$selectedTargets->signalMetadata($model, $outcome, $action),
         ];
     }
 
