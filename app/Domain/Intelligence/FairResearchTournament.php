@@ -2,9 +2,12 @@
 
 namespace App\Domain\Intelligence;
 
+use Closure;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use RuntimeException;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
@@ -40,15 +43,19 @@ final class FairResearchTournament
             throw new RuntimeException('A fair evaluation is already running for this market.');
         }
         try {
+            if (DB::table('tournament_distributed_runs')->where('active_market_key', TournamentComparison::marketKey($cohort))->exists()) {
+                throw new RuntimeException('A distributed fair evaluation is already active for this market.');
+            }
+
             return $this->evaluate($cohortHash, $cohort, $budgetSeconds, $isolate);
         } finally {
             $lock->release();
         }
     }
 
-    private function evaluate(string $hash, array $cohort, int $budget, bool $isolate): array
+    /** Freeze all candidate parameters before either foreground or distributed evaluation. */
+    public function manifest(string $hash, array $cohort, ?int $budget, string $mode): array
     {
-        $deadline = hrtime(true) + $budget * 1_000_000_000;
         $registry = AlgorithmRegistry::current();
         $runtime = FairCandidateEvaluator::runtime();
         $plans = [];
@@ -88,32 +95,36 @@ final class FairResearchTournament
             }
         }
         $pin = $this->incumbent->pin($cohort);
-        $manifest = [
+
+        return [
             'version' => TournamentRunStore::VERSION, 'evaluator_version' => self::VERSION,
             'metrics_version' => FairTournamentMetrics::VERSION, 'cohort_sha256' => $hash,
             'dataset_id' => $cohort['dataset_id'], 'exchange' => $cohort['exchange'], 'symbol' => $cohort['symbol'], 'period' => $cohort['period'],
             'source_rows_sha256' => $cohort['source_rows_sha256'], 'source_manifest_sha256' => $cohort['source_manifest_sha256'],
             'sample_sha256' => $cohort['sample_sha256'], 'runtime' => $runtime, 'candidates' => $plans, 'thresholds' => $thresholds,
-            'execution_mode' => $isolate ? 'isolated' : 'inline_test', 'maximum_variants_per_algorithm' => self::MAX_VARIANTS,
+            'execution_mode' => $mode, 'maximum_variants_per_algorithm' => self::MAX_VARIANTS,
             'candidate_seconds' => self::CANDIDATE_SECONDS, 'evaluation_budget_seconds' => $budget,
             'seed_policy' => 'mt19937_fixed_by_version_target_split_role_independent_of_holdout_labels_php_tensor_only',
             'selection_policy' => 'folds_only_variant_and_algorithm_selection_single_selected_variant_holdout_no_fallback',
             'incumbent' => $pin, 'qualification' => 'research_only_not_production_evidence',
         ];
+    }
+
+    private function evaluate(string $hash, array $cohort, int $budget, bool $isolate): array
+    {
+        $deadline = hrtime(true) + $budget * 1_000_000_000;
+        $manifest = $this->manifest($hash, $cohort, $budget, $isolate ? 'isolated' : 'inline_test');
+        $plans = $manifest['candidates'];
+        $thresholds = $manifest['thresholds'];
+        $runtime = $manifest['runtime'];
+        $pin = $manifest['incumbent'];
         $id = $this->runs->begin($hash, $cohort, $manifest);
         try {
             $tasks = [];
             foreach (TournamentComparison::TARGETS as $target => $classes) {
                 $tasks[$target] = $this->evaluateTarget($cohort, $target, $classes, $plans[$target], $thresholds[$target], $runtime, $deadline, $isolate, $pin);
             }
-            $report = [
-                'version' => self::VERSION, 'status' => 'research_only', 'run_id' => $id,
-                'run_manifest_sha256' => ComparisonDigest::hash($manifest), 'cohort_sha256' => $hash,
-                'dataset_id' => $cohort['dataset_id'], 'source_rows_sha256' => $cohort['source_rows_sha256'], 'sample_sha256' => $cohort['sample_sha256'],
-                'exchange' => $cohort['exchange'], 'symbol' => $cohort['symbol'], 'period' => $cohort['period'],
-                'runtime' => $runtime, 'qualification' => $manifest['qualification'],
-                'incumbent' => $pin, 'tasks' => $tasks, 'generated_at' => now()->toIso8601String(),
-            ];
+            $report = $this->report($id, $cohort, $manifest, $tasks);
             // Fair runs have a different evaluator contract and cannot be
             // consumed by the old automatic shadow-refit path.
             $this->runs->complete($id, $cohort, $report, publishLatest: false);
@@ -125,8 +136,34 @@ final class FairResearchTournament
         }
     }
 
+    public function report(string $id, array $cohort, array $manifest, array $tasks): array
+    {
+        $hash = $manifest['cohort_sha256'];
+
+        return [
+            'version' => self::VERSION, 'status' => 'research_only', 'run_id' => $id,
+            'run_manifest_sha256' => ComparisonDigest::hash($manifest), 'cohort_sha256' => $hash,
+            'dataset_id' => $cohort['dataset_id'], 'source_rows_sha256' => $cohort['source_rows_sha256'], 'sample_sha256' => $cohort['sample_sha256'],
+            'exchange' => $cohort['exchange'], 'symbol' => $cohort['symbol'], 'period' => $cohort['period'],
+            'runtime' => $manifest['runtime'], 'qualification' => $manifest['qualification'],
+            'incumbent' => $manifest['incumbent'], 'tasks' => $tasks, 'generated_at' => now()->toIso8601String(),
+        ];
+    }
+
     private function evaluateTarget(array $cohort, string $target, array $classes, array $plans, array $thresholds,
         array $runtime, int $deadline, bool $isolate, array $pin): array
+    {
+        $selection = $this->selectTarget($cohort, $target, $classes, $plans, $thresholds,
+            fn (string $algorithm, string $variant, array $plan, array $split): array => $this->evaluateSplit($cohort['rows'], $target, $algorithm, $variant, $plan, $split, $thresholds, $runtime, $deadline, $isolate, false));
+
+        return $this->finishTarget($cohort, $target, $selection, $thresholds,
+            fn (string $algorithm, string $variant): array => $this->evaluateSplit($cohort['rows'], $target, $algorithm, $variant,
+                $plans[$algorithm][$variant], $cohort['targets'][$target]['holdout'], $thresholds, $runtime, $deadline, $isolate, true),
+            fn (): array => $this->incumbent->evaluate($pin, $cohort, $target, $thresholds['minimum_prediction_probability'], $deadline));
+    }
+
+    /** Selection consumes validation results only, regardless of the execution mode. */
+    public function selectTarget(array $cohort, string $target, array $classes, array $plans, array $thresholds, Closure $evaluate): array
     {
         $rows = $cohort['rows'];
         $task = $cohort['targets'][$target];
@@ -147,7 +184,7 @@ final class FairResearchTournament
             foreach ($variants as $variant => $plan) {
                 $evaluations = [];
                 foreach ($folds as $split) {
-                    $evaluations[] = $this->evaluateSplit($rows, $target, $algorithm, $variant, $plan, $split, $thresholds, $runtime, $deadline, $isolate, false);
+                    $evaluations[] = $evaluate($algorithm, $variant, $plan, $split);
                 }
                 $validation = FairTournamentRanking::validate($evaluations, $baselines, $target, $thresholds);
                 $allComplete = $allComplete && $validation['complete'];
@@ -168,13 +205,28 @@ final class FairResearchTournament
             $validationLeader = null;
         }
 
+        return [
+            'target_sha256' => $task['target_sha256'], 'holdout_split_sha256' => $holdout['split_sha256'],
+            'excluded' => $task['excluded'], 'legacy_action_times' => $task['legacy_action_times'],
+            'complete_search' => $allComplete, 'fold_baselines' => $baselines,
+            'validation_rank' => array_keys($ranked), 'validation_leader' => $validationLeader, 'candidates' => $candidates,
+        ];
+    }
+
+    /** The previously selected variants are immutable before holdouts are dispatched. */
+    public function finishTarget(array $cohort, string $target, array $selection, array $thresholds, Closure $evaluate, Closure $evaluateIncumbent): array
+    {
+        $holdout = $cohort['targets'][$target]['holdout'];
+        $candidates = $selection['candidates'];
+        $allComplete = $selection['complete_search'];
+        $validationLeader = $selection['validation_leader'];
         // Exactly one selected configuration per algorithm reaches holdout;
         // it cannot change either selection, even if another scores higher.
         $allHoldoutsComplete = $candidates !== [];
         foreach ($candidates as $algorithm => &$candidate) {
             $variant = $candidate['selected_variant'];
             $result = $candidate['validation']['complete']
-                ? $this->evaluateSplit($rows, $target, $algorithm, $variant, $plans[$algorithm][$variant], $holdout, $thresholds, $runtime, $deadline, $isolate, true)
+                ? $evaluate($algorithm, $variant)
                 : ['status' => 'unavailable', 'reason' => 'validation_incomplete', 'score' => null, 'split_sha256' => $holdout['split_sha256']];
             $candidate['holdout'] = $result;
             $allHoldoutsComplete = $allHoldoutsComplete && ($result['status'] ?? null) === 'evaluated';
@@ -187,7 +239,7 @@ final class FairResearchTournament
         }
         unset($candidate);
         $leader = $allHoldoutsComplete && $validationLeader !== null && $candidates[$validationLeader]['holdout_confirmed'] ? $validationLeader : null;
-        $incumbent = $this->incumbent->evaluate($pin, $cohort, $target, $thresholds['minimum_prediction_probability'], $deadline);
+        $incumbent = $evaluateIncumbent();
         $comparison = ['status' => 'unavailable', 'reason' => $incumbent['reason'] ?? 'no_confirmed_research_leader'];
         if (($incumbent['status'] ?? null) === 'evaluated' && $leader !== null) {
             $challenger = $candidates[$leader]['holdout'];
@@ -222,17 +274,15 @@ final class FairResearchTournament
         }
 
         return [
-            'target_sha256' => $task['target_sha256'], 'holdout_split_sha256' => $holdout['split_sha256'],
-            'excluded' => $task['excluded'], 'legacy_action_times' => $task['legacy_action_times'],
-            'complete_search' => $allComplete, 'complete_holdouts' => $allHoldoutsComplete,
-            'complete_evaluation' => $allComplete && $allHoldoutsComplete, 'fold_baselines' => $baselines,
-            'validation_rank' => array_keys($ranked), 'validation_leader' => $validationLeader, 'research_leader' => $leader,
+            ...$selection,
+            'complete_holdouts' => $allHoldoutsComplete,
+            'complete_evaluation' => $allComplete && $allHoldoutsComplete, 'research_leader' => $leader,
             'candidates' => $candidates, 'incumbent_holdout' => $incumbent, 'incumbent_comparison' => $comparison,
             'production_eligible' => false,
         ];
     }
 
-    private function evaluateSplit(array $rows, string $target, string $algorithm, string $variant, array $plan,
+    public function evaluateSplit(array $rows, string $target, string $algorithm, string $variant, array $plan,
         array $split, array $thresholds, array $runtime, int $deadline, bool $isolate, bool $retain): array
     {
         $splitHash = $split['split_sha256'];
@@ -285,6 +335,8 @@ final class FairResearchTournament
             }
 
             return $result;
+        } catch (ProcessTimedOutException) {
+            return $failure('candidate_timeout');
         } catch (Throwable $error) {
             return $failure('candidate_error: '.$error::class);
         } finally {

@@ -65,6 +65,15 @@ LUA, 2, $key, $driver->controlKey($queue, 'cancel_cursor'));
             }
         });
 
+        if ($row['name'] === 'EvaluateTournamentStep' && isset($properties['runId'], $properties['stepId'], $properties['leaseToken'])) {
+            app(\App\Domain\Intelligence\DistributedTournament::class)->cancel($properties['runId'], $properties['stepId'], $properties['leaseToken']);
+        }
+        if ($row['name'] === 'PublishTournamentShadow' && isset($properties['datasetId'], $properties['dispatchLockOwner'])) {
+            Cache::restoreLock(\App\Jobs\PublishTournamentShadow::lockKey($properties['datasetId']), $properties['dispatchLockOwner'])->release();
+        }
+        if ($row['name'] === 'RunTournamentShadow' && isset($properties['modelId'], $properties['mode'], $properties['dispatchLockOwner'])) {
+            Cache::restoreLock(\App\Jobs\RunTournamentShadow::lockKey($properties['modelId'], $properties['mode']), $properties['dispatchLockOwner'])->release();
+        }
         if ($ownsUnique && $row['name'] === 'TrainIntelligenceTournament' && isset($properties['datasetId'])) {
             Cache::put('trademinator:tournament:status:'.$properties['datasetId'],
                 ['status' => 'cancelled', 'finished_at' => now()->toIso8601String()], now()->addDays(2));

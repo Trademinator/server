@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Intelligence\DistributedTournament;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -11,7 +12,9 @@ use Throwable;
 final class InspectTournamentRun extends Command
 {
     protected $signature = 'trademinator:tournament-run {run : Immutable run UUID}
-        {--report : Include the full saved result, if available}';
+        {--report : Include the full saved result, if available}
+        {--steps : Include up to 100 durable step summaries and attempts}
+        {--step-page=1 : Step details page}';
 
     protected $description = 'Read and verify a saved tournament attempt and its immutable manifest';
 
@@ -33,6 +36,14 @@ final class InspectTournamentRun extends Command
             }
             $result = (array) $row;
             $result['manifest'] = json_decode($row->manifest, true, flags: JSON_THROW_ON_ERROR);
+            $page = filter_var($this->option('step-page'), FILTER_VALIDATE_INT);
+            if ($page === false || $page < 1 || $page > 10000) {
+                throw new RuntimeException('Invalid step page.');
+            }
+            $progress = app(DistributedTournament::class)->progress($id, (bool) $this->option('steps'), $page);
+            if ($progress !== null) {
+                $result['distributed_progress'] = $progress;
+            }
             if ($this->option('report') && $row->report !== null) {
                 if (! is_string($row->report_sha256) || ! hash_equals($row->report_sha256, hash('sha256', $row->report))) {
                     throw new RuntimeException('Tournament run report checksum mismatch.');

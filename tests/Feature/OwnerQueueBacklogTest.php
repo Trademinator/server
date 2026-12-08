@@ -276,3 +276,38 @@ it('discovers Beanstalkd tubes using queue metrics without reserving jobs', func
     expect($snapshot['rows'][0])->toMatchArray(['queue' => 'custom-tube', 'waiting' => 1, 'delayed' => 2, 'reserved' => 3, 'total' => 6]);
     expect($snapshot['errors'])->toBe([]);
 });
+
+
+it('counts each physical Redis queue once and prefers its configured tournament or signal alias', function () {
+    $connections = ['training' => 'intelligence', 'realtime' => 'signals', 'research' => 'tournament'];
+    config([
+        'queue.default' => 'training',
+        'operations.queue_backlog_connections' => array_keys($connections),
+        'intelligence.signals.connection' => 'realtime', 'intelligence.signals.queue' => 'signals',
+        'intelligence.tournament.connection' => 'research', 'intelligence.tournament.queue' => 'tournament',
+        'queue.connections' => collect($connections)->map(fn ($queue): array => [
+            'driver' => 'redis', 'connection' => 'queue-store', 'queue' => $queue,
+        ])->all(),
+    ]);
+    foreach (array_keys($connections) as $name) {
+        $client = Mockery::mock();
+        $client->shouldReceive('getOptions')->andReturn((object) ['prefix' => 'tm:']);
+        $client->shouldReceive('executeRaw')->with(['SCAN', 0, 'MATCH', 'tm:queues:*', 'COUNT', 1000])
+            ->once()->andReturn(['0', ['tm:queues:intelligence', 'tm:queues:signals', 'tm:queues:tournament', 'tm:queues:custom:urgent:delayed']]);
+        foreach (['intelligence', 'signals', 'tournament', 'custom:urgent'] as $queueName) {
+            $client->shouldReceive('llen')->with('queues:'.$queueName)->once()->andReturn(0);
+            $client->shouldReceive('zcard')->with('queues:'.$queueName.':delayed')->once()->andReturn(2);
+            $client->shouldReceive('zcard')->with('queues:'.$queueName.':reserved')->once()->andReturn(0);
+        }
+        $factory = Mockery::mock(Factory::class);
+        $factory->shouldReceive('connection')->with('queue-store')->andReturn(new PredisConnection($client));
+        $queue = new RedisQueue($factory, 'default', 'queue-store');
+        $queue->setContainer(app());
+        $queue->setConnectionName($name);
+        Queue::shouldReceive('connection')->with($name)->once()->andReturn($queue);
+    }
+    $snapshot = app(QueueBacklog::class)->snapshot();
+    expect($snapshot['errors'])->toBe([])
+        ->and(array_map(fn (array $row): string => $row['connection'].'/'.$row['queue'], $snapshot['rows']))
+        ->toBe(['realtime/signals', 'research/tournament', 'training/custom:urgent', 'training/intelligence']);
+});

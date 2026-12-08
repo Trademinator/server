@@ -28,6 +28,7 @@ final class TrainIntelligenceTournament implements ShouldBeUnique, ShouldQueue
 
     public function __construct(public string $datasetId, public int $maxRows = ResearchTournament::DEFAULT_MAX_ROWS)
     {
+        $this->onConnection(config('intelligence.tournament.connection') ?: null);
         $this->onQueue((string) config('intelligence.tournament.queue', 'tournament'));
     }
 

@@ -20,7 +20,7 @@ final class QueuePayload
 
     private const JOBS = [
         'CollectMarketFeed', 'BuildMarketFeatures', 'BuildOwnerDatasetSnapshot',
-        'TrainMarketIntelligence', 'TrainIntelligenceTournament', 'RunTournamentShadow',
+        'TrainMarketIntelligence', 'TrainIntelligenceTournament', 'RunTournamentShadow', 'EvaluateTournamentStep', 'PublishTournamentShadow',
         'AnalyzeMarketAutoLabels', 'BackfillMarketHistory', 'RebuildBackfilledIntelligence',
         'RecoverMarketHistory', 'RepairMissingCandles', 'SyncMarketCandles', 'RecordMarketSignal',
         'ExportPortableArchivePart', 'ImportPortableArchivePart', 'VerifyPortableArchivePart',
@@ -29,7 +29,7 @@ final class QueuePayload
     private const STRINGS = [
         'exchange', 'symbol', 'period', 'marketId', 'historyId', 'gapId', 'requestId',
         'datasetId', 'modelId', 'snapshotDataset', 'schema', 'week', 'generation', 'mode', 'source',
-        'leaseToken', 'cacheKey', 'transferId', 'uniqueLockOwner', 'dispatchLockOwner',
+        'leaseToken', 'cacheKey', 'transferId', 'uniqueLockOwner', 'dispatchLockOwner', 'runId', 'stepId',
     ];
 
     private const NUMBERS = [
@@ -140,7 +140,7 @@ final class QueuePayload
         $options = array_intersect_key($properties, array_flip([
             'from', 'to', 'fromMs', 'toMs', 'asOfMs', 'requestedAsOfMs', 'maxRows', 'sequence',
             'replayFromMs', 'replayCutoffMs', 'chunkCandles', 'datasetId', 'modelId',
-            'snapshotDataset', 'schema', 'mode', 'source',
+            'snapshotDataset', 'schema', 'mode', 'source', 'runId', 'stepId',
         ]));
 
         return [

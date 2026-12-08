@@ -31,7 +31,8 @@ final class MarketQueuePurge
             ['connection' => $default, 'queue' => (string) config('intelligence.queue', 'intelligence')],
             ['connection' => (string) (config('intelligence.signals.connection') ?: $default),
                 'queue' => (string) config('intelligence.signals.queue', 'signals')],
-            ['connection' => $default, 'queue' => (string) config('intelligence.tournament.queue', 'tournament')],
+            ['connection' => (string) (config('intelligence.tournament.connection') ?: $default),
+                'queue' => (string) config('intelligence.tournament.queue', 'tournament')],
         ];
         $unique = [];
         foreach ($definitions as $definition) {

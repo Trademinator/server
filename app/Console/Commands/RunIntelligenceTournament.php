@@ -35,7 +35,8 @@ final class RunIntelligenceTournament extends Command
 
             return self::FAILURE;
         }
-        if (in_array(config('queue.default'), ['sync', 'null'], true)) {
+        $connection = config('intelligence.tournament.connection') ?: config('queue.default');
+        if (! in_array(config('queue.connections.'.$connection.'.driver'), ['redis', 'database', 'beanstalkd', 'sqs'], true)) {
             $this->error('Tournament requires an asynchronous queue connection.');
 
             return self::FAILURE;

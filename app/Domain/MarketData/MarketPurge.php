@@ -725,6 +725,11 @@ final class MarketPurge
         ] as $table => [$column, $ids]) {
             $counts[$table] = ! Schema::hasTable($table) || $ids === [] ? 0 : DB::table($table)->whereIn($column, $ids)->count();
         }
+        if (Schema::hasTable('tournament_distributed_runs')) {
+            $runIds = DB::table('intelligence_tournament_runs')->whereIn('dataset_id', $plan['dataset_ids'])->select('run_id');
+            $counts['tournament_distributed_runs'] = DB::table('tournament_distributed_runs')->whereIn('run_id', $runIds)->count();
+            $counts['tournament_evaluation_steps'] = DB::table('tournament_evaluation_steps')->whereIn('run_id', $runIds)->count();
+        }
         if (Schema::hasTable('tournament_shadow_predictions')) {
             $predictionScope = function ($query) use ($plan): void {
                 $query->where(function ($nested) use ($plan): void {

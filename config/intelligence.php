@@ -13,7 +13,10 @@ $settings = [
         'queue' => env('INTELLIGENCE_SIGNALS_QUEUE', 'signals'),
         'connection' => env('INTELLIGENCE_SIGNALS_CONNECTION', env('QUEUE_CONNECTION', 'database') === 'redis' ? 'redis-signals' : null),
     ],
-    'tournament' => ['queue' => env('INTELLIGENCE_TOURNAMENT_QUEUE', 'tournament')],
+    'tournament' => [
+        'queue' => env('INTELLIGENCE_TOURNAMENT_QUEUE', 'tournament'),
+        'connection' => env('INTELLIGENCE_TOURNAMENT_CONNECTION', env('QUEUE_CONNECTION', 'database') === 'redis' ? 'redis-tournament' : null),
+    ],
     'schema' => env('INTELLIGENCE_SCHEMA', 'core'),
     // Optional code-owned definition classes. Built-ins are always registered.
     // Registration does not grant production permission.

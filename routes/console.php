@@ -78,6 +78,10 @@ $scheduleArtisan('trademinator:archive-eligible-tickers')
 $scheduleArtisan('trademinator:prune-portable-archives')
     ->dailyAt('04:40')->onOneServer()->withoutOverlapping(60)->runInBackground();
 
+// Replenish only explicitly created fair research runs; no automatic mass training.
+$scheduleArtisan('trademinator:tournament-work')
+    ->everyMinute()->onOneServer()->withoutOverlapping(5);
+
 // Shadow research never affects published intelligence or Client actions.
 // Jobs run on separate tournament workers via the scheduler's asynchronous connection.
 $scheduleArtisan('trademinator:shadow publish')

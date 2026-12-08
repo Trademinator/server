@@ -74,6 +74,17 @@ return [
             'after_commit' => false,
         ],
 
+        // Same Redis keys and namespace as the default connection, but a
+        // reservation sized for the longest legacy research job (900s).
+        'redis-tournament' => [
+            'driver' => 'redis',
+            'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
+            'queue' => env('INTELLIGENCE_TOURNAMENT_QUEUE', 'tournament'),
+            'retry_after' => max(1200, (int) env('REDIS_TOURNAMENT_RETRY_AFTER', 1200)),
+            'block_for' => null,
+            'after_commit' => false,
+        ],
+
         'redis-signals' => [
             'driver' => 'redis',
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
