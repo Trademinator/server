@@ -7,8 +7,6 @@ use App\Domain\Research\FeatureSchema;
 use Composer\InstalledVersions;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
-use Rubix\ML\Datasets\Labeled;
-use Rubix\ML\Datasets\Unlabeled;
 use Symfony\Component\Process\Process;
 use Throwable;
 
@@ -24,6 +22,7 @@ final class ResearchTournament
 
     public const DEFAULT_MAX_ROWS = 2400;
 
+    /** Historic built-in candidate list. Discovery uses AlgorithmRegistry. */
     public const CANDIDATES = ['weighted_knn', 'decision_tree', 'random_forest', 'neural_network'];
 
     public function __construct(private DatasetStore $datasets) {}
@@ -134,7 +133,7 @@ final class ResearchTournament
         }
         $output['fold_baselines'] = $foldBaselines;
         $thresholds = ResearchAlgorithmParameters::validationThresholds($task);
-        foreach (self::CANDIDATES as $name) {
+        foreach (AlgorithmRegistry::current()->researchIds($task) as $name) {
             $folds = [];
             // Expanding training windows; all candidates evaluated on identical chronological segments.
             // Final 20% holdout is never used in fold selection or candidate qualification.
@@ -339,13 +338,15 @@ final class ResearchTournament
             - $z * sqrt(($p * (1 - $p) + $z * $z / (4 * $count)) / $count)) / $d);
     }
 
-    public function evaluateCandidatePublic(array $train, array $test, string $task, array $classes, string $name): array
+    public function evaluateCandidatePublic(array $train, array $test, string $task, array $classes, string $name,
+        ?array $settings = null, ?string $policy = null): array
     {
-        if (! in_array($name, self::CANDIDATES, true) || ! in_array($task, ['action', 'outcome'], true)) {
-            throw new InvalidArgumentException('Invalid tournament candidate.');
+        $definition = AlgorithmRegistry::current()->research($name, $task);
+        if ($policy !== null && $policy !== $definition->researchPolicy()) {
+            throw new InvalidArgumentException('Research learner policy changed during evaluation.');
         }
 
-        return $this->candidate($train, $test, $task, $classes, $name);
+        return $this->candidate($train, $test, $task, $classes, $name, $settings);
     }
 
     private function evaluateCandidate(array $train, array $test, string $task, array $classes,
@@ -354,6 +355,9 @@ final class ResearchTournament
         if (! $isolate) {
             return $this->candidate($train, $test, $task, $classes, $name);
         }
+        $definition = AlgorithmRegistry::current()->research($name, $task);
+        $settings = $definition->researchSettings((array) config('intelligence', []));
+        $policy = $definition->researchPolicy();
         $file = tempnam(sys_get_temp_dir(), 'tm-candidate-');
         if ($file === false) {
             return ['status' => 'failed', 'reason' => 'temporary_file_unavailable',
@@ -361,7 +365,7 @@ final class ResearchTournament
         }
         try {
             chmod($file, 0600);
-            $payload = json_encode(compact('train', 'test', 'task', 'classes', 'name'),
+            $payload = json_encode(compact('train', 'test', 'task', 'classes', 'name', 'settings', 'policy'),
                 JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
             if (file_put_contents($file, $payload, LOCK_EX) !== strlen($payload)) {
                 throw new \RuntimeException('Incomplete candidate input.');
@@ -376,7 +380,8 @@ final class ResearchTournament
                     'score' => null, 'coverage' => 0, 'trace' => []];
             }
             $result = json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
-            if (! is_array($result) || ! isset($result['status'])) {
+            if (! is_array($result) || ! isset($result['status']) || ($result['diagnostics']['learner_policy'] ?? null) !== $policy
+                || ($result['diagnostics']['algorithm'] ?? null) !== $name || ($result['diagnostics']['target'] ?? null) !== $task) {
                 throw new \RuntimeException('Invalid isolated candidate output.');
             }
 
@@ -389,46 +394,36 @@ final class ResearchTournament
         }
     }
 
-    private function candidate(array $train, array $test, string $task, array $classes, string $name): array
+    private function candidate(array $train, array $test, string $task, array $classes, string $name, ?array $settings = null): array
     {
         $start = hrtime(true);
         $peakBefore = memory_get_peak_usage(true);
-        $knnSettings = $name === 'weighted_knn' ? array_replace(['max_distance' => 0.25, 'min_effective_neighbors' => 3.0, 'min_confidence' => 0.6], (array) config('intelligence.knn')) : [];
-        $parameters = ResearchAlgorithmParameters::parameters($name, count($train), $knnSettings);
+        $definition = AlgorithmRegistry::current()->research($name, $task);
+        $settings ??= $definition->researchSettings((array) config('intelligence', []));
+        $parameters = $definition->parameters(count($train), $settings);
         $describe = static fn (array $result, array $statistics = []): array => [
             ...$result,
-            'diagnostics' => AlgorithmDiagnostics::snapshot($name, $task, 'research', 'recorded', $parameters,
-                ['strategy' => 'fixed_parameters', 'ranges' => []],
-                AlgorithmDiagnostics::researchValidation($task, $result), $statistics),
+            'diagnostics' => [
+                ...AlgorithmDiagnostics::snapshot($name, $task, 'research', 'recorded', $parameters,
+                    ['strategy' => 'fixed_parameters', 'ranges' => []],
+                    AlgorithmDiagnostics::researchValidation($task, $result), $statistics),
+                'learner_policy' => $definition->researchPolicy(), 'shadow_format' => $definition->shadowFormat(),
+            ],
         ];
         try {
             if (count($train) < 20 || count($test) < 5 ||
                 count(array_unique(array_column($train, $task))) < 2) {
                 return $describe(['status' => 'insufficient_history', 'score' => null, 'coverage' => 0, 'trace' => []]);
             }
-            $labels = array_column($train, $task);
-            $samples = array_column($train, 'vector');
-            // Rubix MLP supports pure-PHP Tensor; Laravel promotes its optional-extension notice to an exception.
-            if ($name === 'neural_network' && ! extension_loaded('tensor')) {
-                $previousErrorHandler = set_error_handler(static function (int $severity, string $message): bool {
-                    if ($severity === E_USER_WARNING && str_contains($message, 'Tensor C extension is not loaded')) {
-                        return true;
-                    }
-
-                    return false;
-                });
-            }
-            try {
-                $model = ResearchAlgorithmParameters::estimator($name);
-                if ($name !== 'weighted_knn') {
-                    $model->train(new Labeled($samples, $labels));
-                }
-            } finally {
-                if ($name === 'neural_network' && ! extension_loaded('tensor')) {
-                    restore_error_handler();
-                }
-            }
-            unset($samples, $labels);
+            $training = array_map(static fn (array $row): array => [
+                'vector' => $row['vector'],
+                'feature_weights' => $row['feature_weights'] === [] ? array_fill(0, count($row['vector']), 1.0) : $row['feature_weights'],
+                'decision_at_ms' => $row['decision_at_ms'],
+                'label_available_at_ms' => $row[$task === 'action' ? 'action_label_available_at_ms' : 'label_available_at_ms'],
+                'label' => $row[$task],
+            ], $train);
+            $model = $definition->fit($training, $task, $settings);
+            unset($training);
             $fitMs = round((hrtime(true) - $start) / 1_000_000, 1);
             $inferenceStarted = hrtime(true);
             $confusion = array_fill_keys($classes, array_fill_keys($classes, 0));
@@ -439,28 +434,7 @@ final class ResearchTournament
             $directionalCorrect = 0;
             $validPredictions = 0;
             foreach (array_chunk($test, 50) as $batch) {
-                if ($name === 'weighted_knn') {
-                    $knn = new WeightedKnn(
-                        (float) $knnSettings['max_distance'],
-                        (float) $knnSettings['min_effective_neighbors'],
-                        (float) $knnSettings['min_confidence']);
-                    $probs = [];
-                    $prepared = array_map(static fn ($r) => ['vector' => $r['vector'],
-                        'feature_weights' => $r['feature_weights'] === [] ? array_fill(0, count($r['vector']), 1.0) : $r['feature_weights'],
-                        'decision_at_ms' => $r['decision_at_ms'],
-                        'label_available_at_ms' => $r[$task === 'action' ? 'action_label_available_at_ms' : 'label_available_at_ms'],
-                        'label' => $r[$task]], $train);
-                    $knn->validatePreparedRows($prepared);
-                    foreach ($batch as $record) {
-                        $neighbors = $knn->neighborsPrepared($prepared, $record['vector'], ResearchAlgorithmParameters::k(count($prepared)),
-                            $record['decision_at_ms'], $record['feature_weights']);
-                        $result = $task === 'action' ? $knn->vote($neighbors, ResearchAlgorithmParameters::k(count($prepared)))
-                            : (new OutcomeKnn($knnSettings))->vote($neighbors, ResearchAlgorithmParameters::k(count($prepared)));
-                        $probs[] = $result['reason'] === 'supported' ? $result['votes'] : [];
-                    }
-                } else {
-                    $probs = $model->proba(new Unlabeled(array_column($batch, 'vector')));
-                }
+                $probs = $definition->probabilities($model, $batch, $task, $settings);
                 foreach ($batch as $i => $row) {
                     $scores = $probs[$i] ?? [];
                     arsort($scores);
@@ -518,7 +492,7 @@ final class ResearchTournament
                 ]),
                 'setup_and_fit_ms' => AlgorithmDiagnostics::metric('Setup and fit time', 'milliseconds', $fitMs),
                 'prediction_ms' => AlgorithmDiagnostics::metric('Evaluation prediction time', 'milliseconds', $inferenceMs),
-                ...ResearchAlgorithmParameters::measuredStatistics($model),
+                ...ResearchAlgorithmParameters::measuredStatistics($definition, $model),
             ]);
         } catch (Throwable $error) {
             return $describe(['status' => 'failed', 'reason' => get_class($error).': '.$error->getMessage(),

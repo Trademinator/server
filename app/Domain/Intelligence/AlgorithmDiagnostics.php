@@ -9,13 +9,7 @@ final class AlgorithmDiagnostics
 
     public static function label(string $algorithm): string
     {
-        return match ($algorithm) {
-            'weighted_knn' => 'Weighted KNN',
-            'decision_tree' => 'Classification Tree',
-            'random_forest' => 'Random Forest',
-            'neural_network' => 'Multilayer Perceptron',
-            default => 'Unknown algorithm',
-        };
+        return AlgorithmRegistry::current()->get($algorithm)?->label() ?? 'Unknown algorithm';
     }
 
     public static function parameter(string $label, string $type, mixed $value, string $mode, array $extra = []): array

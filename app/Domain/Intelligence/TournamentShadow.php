@@ -8,8 +8,6 @@ use App\Domain\Features\FeatureEngine;
 use App\Models\MarketFeature;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Rubix\ML\Datasets\Labeled;
-use Rubix\ML\Datasets\Unlabeled;
 use RuntimeException;
 
 /** Research only. Does not write intelligence_heads, market_signals, or client decisions. */
@@ -36,7 +34,15 @@ final class TournamentShadow
         $created = [];
         foreach (['outcome', 'action'] as $task) {
             $name = $report['tasks'][$task]['research_leader'] ?? null;
-            if (!in_array($name, ResearchTournament::CANDIDATES, true)) continue;
+            try {
+                $definition = AlgorithmRegistry::current()->research($name, $task);
+            } catch (\InvalidArgumentException) {
+                continue;
+            }
+            $recordedPolicy = $report['tasks'][$task]['candidates'][$name]['diagnostics']['learner_policy'] ?? null;
+            $recordedFormat = $report['tasks'][$task]['candidates'][$name]['diagnostics']['shadow_format'] ?? null;
+            if (($recordedPolicy !== null && $recordedPolicy !== $definition->researchPolicy())
+                || ($recordedFormat !== null && $recordedFormat !== $definition->shadowFormat())) continue;
             if (!(bool)($report['tasks'][$task]['candidates'][$name]['eligible'] ?? false)) continue;
             if (DB::table('tournament_shadow_models')->where('dataset_id', $datasetId)
                 ->where('task', $task)->where('algorithm', $name)->exists()) continue;
@@ -53,39 +59,17 @@ final class TournamentShadow
                     'label_available_at_ms' => $labelTime, 'feature_weights' => $row['feature_weights'] ?? []];
             }
             if (count($training) < 20 || count(array_unique(array_column($training, 'label'))) < 2) continue;
-            // Rubix warns when optional native Tensor acceleration is absent.
-            // Laravel promotes this advisory warning to an exception. Scope the
-            // handler over *construction and training*, and always restore it.
-            $fallback = $name === 'neural_network' && !extension_loaded('tensor');
-            if ($fallback) {
-                set_error_handler(static function (int $level, string $message): bool {
-                    if ($level === E_USER_WARNING
-                        && str_contains($message, 'Tensor C extension is not loaded')) return true;
-                    return false;
-                });
-            }
-            try {
-                $estimator = ResearchAlgorithmParameters::estimator($name);
-                if ($estimator) {
-                    $estimator->train(new Labeled(array_column($training, 'vector'),
-                        array_column($training, 'label')));
-                }
-            } finally {
-                if ($fallback) restore_error_handler();
-            }
-            $parameters = ResearchAlgorithmParameters::parameters($name, count($training));
-            // Shadow KNN inference uses separate runtime settings, not the tournament's stored thresholds.
-            if ($name === 'weighted_knn') {
-                unset($parameters['max_distance'], $parameters['min_effective_neighbors'], $parameters['min_confidence']);
-            }
-            $diagnostics = AlgorithmDiagnostics::snapshot($name, $task, 'shadow', 'recorded',
-                $parameters, ['strategy' => 'fixed_parameters', 'ranges' => []],
-                ['status' => 'not_evaluated_on_published_artifact', 'basis' => 'shadow_scoring_separate'],
-                ResearchAlgorithmParameters::measuredStatistics($estimator));
+            $state = $definition->fit($training, $task, $definition->researchSettings((array) config('intelligence', [])));
+            $diagnostics = [
+                ...AlgorithmDiagnostics::snapshot($name, $task, 'shadow', 'recorded',
+                    $definition->shadowParameters(count($training)), ['strategy' => 'fixed_parameters', 'ranges' => []],
+                    ['status' => 'not_evaluated_on_published_artifact', 'basis' => 'shadow_scoring_separate'],
+                    ResearchAlgorithmParameters::measuredStatistics($definition, $state)),
+                'learner_policy' => $definition->researchPolicy(), 'shadow_format' => $definition->shadowFormat(),
+            ];
             $id = (string)Str::uuid7();
-            $blob = serialize(['algorithm'=>$name, 'task'=>$task, 'keys'=>$manifest['keys'],
-                'training'=>$name === 'weighted_knn' ? $training : [],
-                'estimator'=>$estimator, 'k'=>ResearchAlgorithmParameters::k(count($training)), 'trained_cutoff'=>$cutoff]);
+            $blob = serialize([...$state, 'algorithm'=>$name, 'task'=>$task, 'keys'=>$manifest['keys'],
+                'trained_cutoff'=>$cutoff, 'learner_policy'=>$definition->researchPolicy(), 'shadow_format'=>$definition->shadowFormat()]);
             $directory = dirname($this->path($id));
             if (!is_dir($directory)) mkdir($directory,0700,true);
             $temporary = $this->path($id).'.tmp';
@@ -110,6 +94,11 @@ final class TournamentShadow
         $model = DB::table('tournament_shadow_models')->where('shadow_model_id',$modelId)->first();
         if (!$model) throw new RuntimeException('Shadow model not found.');
         if ($model->version !== ResearchTournament::VERSION) return null;
+        try {
+            $definition = AlgorithmRegistry::current()->research($model->algorithm, $model->task);
+        } catch (\InvalidArgumentException) {
+            return null;
+        }
         $meta=json_decode($model->metadata,true,flags:JSON_THROW_ON_ERROR);
         $feature=MarketFeature::query()->where('exchange',$meta['exchange'])
             ->where('symbol',$meta['symbol'])->where('period',$meta['period'])
@@ -128,6 +117,9 @@ final class TournamentShadow
         if ($blob===false || !hash_equals($model->sha256,hash('sha256',$blob)))
             throw new RuntimeException('Shadow artifact integrity failure.');
         $artifact=unserialize($blob,['allowed_classes'=>true]);
+        if (!is_array($artifact) || ($artifact['algorithm'] ?? null) !== $model->algorithm || ($artifact['task'] ?? null) !== $model->task
+            || (isset($artifact['learner_policy']) && $artifact['learner_policy'] !== $definition->researchPolicy())
+            || (isset($artifact['shadow_format']) && $artifact['shadow_format'] !== $definition->shadowFormat())) return null;
         $payload=$feature->payload;
         if (($payload['version'] ?? null) !== FeatureEngine::VERSION
             || (int)($payload['microtimestamp'] ?? -1) !== (int)$feature->microtimestamp
@@ -136,23 +128,16 @@ final class TournamentShadow
         $vector=FeatureSchema::vector($payload, $artifact['keys']);
         if ($vector === null) return null;
         $vector=NormalizedVector::from($vector,$artifact['keys']);
-        $probs=[];
-        if ($model->algorithm === 'weighted_knn') {
-            $knn=new WeightedKnn();
-            $training=$artifact['training'];
-            $neighbors=$knn->neighbors($training,$vector,(int)$artifact['k'],$decision);
-            $result=$model->task==='action' ? $knn->vote($neighbors,(int)$artifact['k'])
-                : (new OutcomeKnn(config('intelligence.knn')))->vote($neighbors,(int)$artifact['k']);
-            $probs=$result['votes'] ?? [];
-            $supported=($result['reason']??'')==='supported';
-            $reason=$result['reason']??'insufficient_evidence';
-        } else {
-            $probs=$artifact['estimator']->proba(new Unlabeled([$vector]))[0] ?? [];
-            arsort($probs);
-            $supported=isset($probs[array_key_first($probs)]) && (float)reset($probs)>=0.6;
-            $reason=$supported?'supported':'weak_consensus';
-        }
+        $predictionResult = $definition->shadowPrediction($artifact, $vector, $decision, $model->task);
+        $probs = $predictionResult['probabilities'];
+        $supported = $predictionResult['supported'];
+        $reason = $predictionResult['reason'];
         arsort($probs);
+        $classes = $model->task === 'action' ? ['buy', 'hodl', 'sell'] : ['super_bear', 'bear', 'neutral', 'bull', 'super_bull'];
+        if ($supported && !in_array(array_key_first($probs), $classes, true)) {
+            $supported = false;
+            $reason = 'invalid_prediction_class';
+        }
         $prediction=$supported ? array_key_first($probs) : null;
         $confidence=$probs ? (float)reset($probs) : 0.0;
         $id=(string)Str::uuid7();

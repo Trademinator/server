@@ -122,28 +122,7 @@ final class WeightedKnnAlgorithm implements ProductionAlgorithm
     /** Pure calculation: configuration loading must not resolve a container service. */
     public static function runCounts(array $intelligence): array
     {
-        $counts = [];
-        foreach (['outcome', 'action'] as $target) {
-            try {
-                $overrides = ProductionTargetSelector::overrides($intelligence, $target);
-            } catch (\InvalidArgumentException) {
-                // Training selection rejects invalid configuration. Keep the existing
-                // reservation budget so stored-model inference can still boot.
-                $overrides = [];
-            }
-            $knn = array_replace($intelligence['knn'] ?? [], $overrides);
-            $minimumK = max(1, (int) floor((float) ($knn['min_effective_neighbors'] ?? 3)) + 1);
-            $maximumK = min((int) ($knn['k_cap'] ?? 65), (int) ($knn['min_train_size'] ?? 250));
-            $counts[$target] = max(0, $maximumK - $minimumK + 1);
-        }
-
-        return [
-            'outcome_candidates' => $counts['outcome'],
-            'outcome_holdout' => 1,
-            'outcome_ablation' => 2,
-            'action_candidates' => $counts['action'],
-            'action_holdout' => 1,
-        ];
+        return AlgorithmRegistry::productionRunCounts($intelligence);
     }
 
     public function predictOutcome(array $model, array $prepared, int $inferenceAt): array

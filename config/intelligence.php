@@ -15,6 +15,9 @@ $settings = [
     ],
     'tournament' => ['queue' => env('INTELLIGENCE_TOURNAMENT_QUEUE', 'tournament')],
     'schema' => env('INTELLIGENCE_SCHEMA', 'core'),
+    // Optional code-owned definition classes. Built-ins are always registered.
+    // Registration does not grant production permission.
+    'algorithm_definitions' => [],
     // Independent production target slots. Only the qualified weighted KNN
     // implementation is enabled until the learner registry and tournament gates.
     // Optional settings override only the target's local evidence/K-search parameters.

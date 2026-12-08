@@ -9,9 +9,11 @@ use RuntimeException;
 /** Lossless streaming persistence of existing v1/v2/v3 KNN models. */
 final class KnnModelStorage implements ProductionModelStorage
 {
+    public const FORMAT_VERSION = 'm4-intelligence-v3';
+
     public function formatVersion(): string
     {
-        return 'm4-intelligence-v3';
+        return self::FORMAT_VERSION;
     }
 
     public function supportsFormat(?string $format): bool
