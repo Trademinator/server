@@ -7,7 +7,7 @@ use Rubix\ML\NeuralNet\ActivationFunctions\ReLU;
 use Rubix\ML\NeuralNet\Layers\Activation;
 use Rubix\ML\NeuralNet\Layers\Dense;
 
-final class NeuralNetworkDefinition extends RubixResearchDefinition
+final class NeuralNetworkDefinition extends RubixResearchDefinition implements TunableResearchLearner
 {
     public function id(): string
     {
@@ -31,9 +31,20 @@ final class NeuralNetworkDefinition extends RubixResearchDefinition
 
     protected function estimator(): MultilayerPerceptron
     {
+        return $this->estimatorForSettings([]);
+    }
+
+    public function searchSettings(array $base): array
+    {
+        return array_map(static fn (array $units): array => [...$base, 'hidden_units' => $units], [[8, 4], [12, 8], [16, 12]]);
+    }
+
+    protected function estimatorForSettings(array $settings): MultilayerPerceptron
+    {
+        $units = $settings['hidden_units'] ?? ResearchAlgorithmParameters::HIDDEN_UNITS;
+
         return new MultilayerPerceptron(
-            [new Dense(ResearchAlgorithmParameters::HIDDEN_UNITS[0]), new Activation(new ReLU),
-                new Dense(ResearchAlgorithmParameters::HIDDEN_UNITS[1]), new Activation(new ReLU)],
+            [new Dense($units[0]), new Activation(new ReLU), new Dense($units[1]), new Activation(new ReLU)],
             batchSize: ResearchAlgorithmParameters::BATCH_SIZE,
             epochs: ResearchAlgorithmParameters::EPOCHS, window: ResearchAlgorithmParameters::WINDOW);
     }
@@ -58,7 +69,7 @@ final class NeuralNetworkDefinition extends RubixResearchDefinition
         $parameter = AlgorithmDiagnostics::parameter(...);
 
         return [
-            'hidden_units' => $parameter('Hidden layer units', 'integer_list', ResearchAlgorithmParameters::HIDDEN_UNITS, 'fixed'),
+            'hidden_units' => $parameter('Hidden layer units', 'integer_list', ($settings['hidden_units'] ?? ResearchAlgorithmParameters::HIDDEN_UNITS), 'fixed'),
             'activation' => $parameter('Hidden activation', 'text', 'ReLU', 'fixed'),
             'batch_size' => $parameter('Batch size', 'integer', ResearchAlgorithmParameters::BATCH_SIZE, 'fixed', ['min' => 1]),
             'epochs' => $parameter('Maximum epochs', 'integer', ResearchAlgorithmParameters::EPOCHS, 'fixed', ['min' => 1]),

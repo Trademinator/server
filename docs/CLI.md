@@ -826,6 +826,16 @@ Freeze an immutable, verified research comparison without training. The command 
 
 The inspect form is read-only. A saved cohort remains inspectable after the source files are pruned. The full source checksum is required before creating a new cohort; missing/corrupt source files are errors, not failed scores. The existing tournament command automatically freezes a cohort before evaluation; using an existing cohort directly in a queued job is deferred to distributed scheduling. The database retains exact normalized rows and split indexes for future comparison.
 
+## trademinator:tournament-compare
+
+Explicitly evaluate one frozen cohort with the versioned fair research evaluator:
+
+    php -d memory_limit=512M artisan trademinator:tournament-compare COHORT_SHA256 --budget-seconds=600
+
+This is a single foreground evaluation, not a distributed queue dispatch. The budget accepts 1–900 seconds; individual isolated candidate processes receive at most 120 seconds and a 512 MiB PHP limit. An incomplete evaluation is saved with unavailable evidence and no confirmed research champion for the incomplete target. The command prints the run UUID for inspection.
+
+Each built-in learner receives three declared parameter configurations and the same chronological validation observations; only the validation-selected configuration reaches the final holdout. The incumbent is the pinned actual published automatic learner when its immutable evidence, label definitions and chronology allow the same held-out comparison. Neither the KNN proxy nor the actual automatic learner represents the complete fused decision or a trading performance result. Fair runs are retained in intelligence_tournament_runs only. They do not replace the legacy projection, publish shadows or authorize production. The current fixed-evaluator queue remains unchanged until the distributed scheduling milestone; do not use --all for fair evaluation.
+
 ## trademinator:tournament-run
 
     php artisan trademinator:tournament-run RUN_UUID

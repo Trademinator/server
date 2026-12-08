@@ -38,8 +38,11 @@ final class TournamentRunStore
         return $id;
     }
 
-    public function complete(string $id, array $cohort, array $report): void
+    public function complete(string $id, array $cohort, array $report, bool $publishLatest = true): void
     {
+        if ($publishLatest && ($report['version'] ?? null) !== ResearchTournament::VERSION) {
+            throw new RuntimeException('Only the legacy evaluator may update the compatibility report.');
+        }
         if (($report['status'] ?? null) !== 'research_only' || ($report['dataset_id'] ?? null) !== $cohort['dataset_id']
             || ($report['cohort_sha256'] ?? null) !== ComparisonDigest::hash($cohort)
             || ($report['sample_sha256'] ?? null) !== $cohort['sample_sha256']
@@ -47,17 +50,30 @@ final class TournamentRunStore
             throw new RuntimeException('Tournament result does not match its frozen comparison.');
         }
         $bytes = ComparisonDigest::encode($report);
-        DB::transaction(function () use ($id, $cohort, $report, $bytes): void {
+        DB::transaction(function () use ($id, $cohort, $report, $bytes, $publishLatest): void {
             // Serialize compatibility-view updates for the same dataset.
             $this->comparisons->assertSource($cohort);
             $market = TournamentComparison::marketKey($cohort);
             $run = DB::table('intelligence_tournament_runs')->where('run_id', $id)->lockForUpdate()->first();
             if ($run === null || $run->status !== 'running' || $run->dataset_id !== $cohort['dataset_id']
                 || $run->market_key !== $market || $run->cohort_sha256 !== $report['cohort_sha256']
-                || $run->manifest_sha256 !== $report['run_manifest_sha256'] || $report['run_id'] !== $id) {
+                || $run->manifest_sha256 !== $report['run_manifest_sha256'] || $report['run_id'] !== $id
+                || ! hash_equals($run->manifest_sha256, hash('sha256', $run->manifest))) {
                 throw new RuntimeException('Tournament run is not an active matching attempt.');
             }
 
+            $manifest = json_decode($run->manifest, true, flags: JSON_THROW_ON_ERROR);
+            if (($manifest['evaluator_version'] ?? null) !== ($report['version'] ?? null)
+                || ($manifest['qualification'] ?? null) !== ($report['qualification'] ?? null)) {
+                throw new RuntimeException('Tournament result evaluator or qualification differs from the frozen manifest.');
+            }
+            if (! $publishLatest) {
+                DB::table('intelligence_tournament_runs')->where('run_id', $id)->where('status', 'running')->update([
+                    'status' => 'completed', 'report' => $bytes, 'report_sha256' => hash('sha256', $bytes), 'finished_at' => now(),
+                ]);
+
+                return;
+            }
             $previous = DB::table('intelligence_tournaments')->where('dataset_id', $cohort['dataset_id'])->lockForUpdate()->first();
             if ($previous !== null) {
                 if ($previous->market_key !== $market) {

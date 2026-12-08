@@ -34,9 +34,14 @@ abstract class RubixResearchDefinition implements ResearchLearnerDefinition
         return 'rubix-estimator-shadow-v1';
     }
 
+    protected function estimatorForSettings(array $settings): Learner&Probabilistic
+    {
+        return $this->estimator();
+    }
+
     public function fit(array $training, string $target, array $settings): array
     {
-        $model = $this->estimator();
+        $model = $this->estimatorForSettings($settings);
         $model->train(new Labeled(array_column($training, 'vector'), array_column($training, 'label')));
 
         return ['estimator' => $model, 'training' => []];
@@ -82,13 +87,13 @@ abstract class RubixResearchDefinition implements ResearchLearnerDefinition
         ];
     }
 
-    protected function treeParameters(): array
+    protected function treeParameters(array $settings = []): array
     {
         $parameter = AlgorithmDiagnostics::parameter(...);
 
         return [
-            'max_height' => $parameter('Maximum tree height', 'integer', ResearchAlgorithmParameters::TREE_HEIGHT, 'fixed', ['min' => 1]),
-            'max_leaf_size' => $parameter('Maximum leaf sample size', 'integer', ResearchAlgorithmParameters::TREE_LEAF_SIZE, 'fixed', ['min' => 1]),
+            'max_height' => $parameter('Maximum tree height', 'integer', ($settings['max_height'] ?? ResearchAlgorithmParameters::TREE_HEIGHT), 'fixed', ['min' => 1]),
+            'max_leaf_size' => $parameter('Maximum leaf sample size', 'integer', ($settings['max_leaf_size'] ?? ResearchAlgorithmParameters::TREE_LEAF_SIZE), 'fixed', ['min' => 1]),
             'split_criterion' => $parameter('Split criterion', 'text', 'Gini impurity', 'fixed'),
         ];
     }
