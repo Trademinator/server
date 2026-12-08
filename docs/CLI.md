@@ -824,7 +824,7 @@ Freeze an immutable, verified research comparison without training. The command 
     php -d memory_limit=128M artisan trademinator:tournament-cohort DATASET_UUID --max-rows=2400
     php -d memory_limit=128M artisan trademinator:tournament-cohort --inspect=COHORT_SHA256
 
-The inspect form is read-only. A saved cohort remains inspectable after the source files are pruned. The full source checksum is required before creating a new cohort; missing/corrupt source files are errors, not failed scores. The existing tournament command automatically freezes a cohort before evaluation; using an existing cohort directly in a queued job is deferred to distributed scheduling. The database retains exact normalized rows and split indexes for future comparison.
+The inspect form is read-only. A saved cohort remains inspectable after the source files are pruned. The full source checksum is required before creating a new cohort; missing/corrupt source files are errors, not failed scores. The existing tournament command automatically freezes a cohort before evaluation; use trademinator:tournament-dispatch COHORT_SHA256 to queue a fair evaluation of an existing cohort. The database retains exact normalized rows and split indexes for future comparison.
 
 ## trademinator:tournament-compare
 
@@ -834,14 +834,36 @@ Explicitly evaluate one frozen cohort with the versioned fair research evaluator
 
 This is a single foreground evaluation, not a distributed queue dispatch. The budget accepts 1–900 seconds; individual isolated candidate processes receive at most 120 seconds and a 512 MiB PHP limit. An incomplete evaluation is saved with unavailable evidence and no confirmed research champion for the incomplete target. The command prints the run UUID for inspection.
 
-Each built-in learner receives three declared parameter configurations and the same chronological validation observations; only the validation-selected configuration reaches the final holdout. The incumbent is the pinned actual published automatic learner when its immutable evidence, label definitions and chronology allow the same held-out comparison. Neither the KNN proxy nor the actual automatic learner represents the complete fused decision or a trading performance result. Fair runs are retained in intelligence_tournament_runs only. They do not replace the legacy projection, publish shadows or authorize production. The current fixed-evaluator queue remains unchanged until the distributed scheduling milestone; do not use --all for fair evaluation.
+Each built-in learner receives three declared parameter configurations and the same chronological validation observations; only the validation-selected configuration reaches the final holdout. The incumbent is the pinned actual published automatic learner when its immutable evidence, label definitions and chronology allow the same held-out comparison. Neither the KNN proxy nor the actual automatic learner represents the complete fused decision or a trading performance result. Fair runs are retained in intelligence_tournament_runs only. They do not replace the legacy projection, publish shadows or authorize production. Use trademinator:tournament-dispatch for distributed fair evaluation. The legacy fixed-evaluator command and its report projection remain separate; do not use --all for fair evaluation.
+
+## trademinator:tournament-dispatch
+
+Create durable fair evaluation work without fitting in the dispatcher. Supply a saved cohort digest or request a bounded batch of eligible, subscribed, current-period published heads:
+
+    php -d memory_limit=512M artisan trademinator:tournament-dispatch COHORT_SHA256
+    php -d memory_limit=512M artisan trademinator:tournament-dispatch --eligible --limit=4 --max-rows=2400
+
+An active identical cohort is reused; another active cohort for the same market is refused. The eligible batch skips already active or completed distributed datasets; use an explicit cohort to request another attempt. This does not select a production algorithm or publish a shadow. At most eight market runs are active. Do not use legacy --all for fair comparisons.
+
+## trademinator:tournament-work
+
+    php artisan trademinator:tournament-work --limit=12
+
+Reconcile expired queued/running leases and enqueue bounded durable steps. The scheduler invokes this every minute with a shared lock. It never starts new cohorts automatically or performs training inline. At most 24 fair steps are in flight globally; candidate steps have a 120-second subprocess budget, 180-second job timeout, 240-second execution lease, one-hour queued lease, two execution attempts and five dispatches. Existing subscriber/aging priority applies. Each job rechecks its immutable run and split before execution and uses the current token for completion. An incomplete target cannot declare a confirmed research champion.
+
+## trademinator:tournament-cancel
+
+    php artisan trademinator:tournament-cancel RUN_UUID --force
+
+Cancel the whole distributed research run while preserving completed evidence. Late deliveries become no-ops. Cancelling a current queued evaluation step in the owner queue controls has the same effect; cancelling an obsolete queue token cannot cancel a newer reservation.
 
 ## trademinator:tournament-run
 
     php artisan trademinator:tournament-run RUN_UUID
     php artisan trademinator:tournament-run RUN_UUID --report
+    php artisan trademinator:tournament-run RUN_UUID --steps --step-page=1
 
-Read and checksum-verify the immutable run manifest; the optional report flag verifies and returns the stored result. Each new tournament has its own run UUID even when the cohort is reused. Existing latest reports are copied into the history as legacy snapshots before replacement. Legacy snapshots have no frozen cohort and are not comparable production qualification evidence. Attempt states are running, completed, failed, or legacy; hard-kill recovery is planned in M5.4.4.
+Read and checksum-verify the immutable run manifest; the optional report flag verifies and returns the stored result. Each new tournament has its own run UUID even when the cohort is reused. Existing latest reports are copied into the history as legacy snapshots before replacement. Legacy snapshots have no frozen cohort and are not comparable production qualification evidence. Distributed attempt states include running, completed, failed and cancelled; legacy snapshots remain legacy. The --steps option returns up to 100 step summaries (phase, execution/result status, worker, timings, attempts and recovery reasons). Distributed work is recovered by the scheduler; interrupted foreground attempts are not automatically converted to distributed work.
 
 ## trademinator:tournament
 
@@ -854,15 +876,15 @@ Dispatch one unique queue job per dataset to the dedicated tournament queue. The
     php -d memory_limit=512M artisan trademinator:tournament DATASET_UUID --max-rows=2400
     php -d memory_limit=512M artisan trademinator:tournament --all --max-rows=2400
 
-Drain those jobs with `php -d memory_limit=512M artisan trademinator:queue-work redis --queue=tournament --slot=1 --stop-when-empty --max-time=50 --timeout=900 --memory=384 --tries=2`. Match `--queue` to `INTELLIGENCE_TOURNAMENT_QUEUE` when customized; the [research worker cron](CRONTABS.md#research-tournament-worker) also drains shadow work.
+Drain those jobs with `php -d memory_limit=512M artisan trademinator:queue-work redis-tournament --queue=tournament --slot=1 --stop-when-empty --max-time=50 --timeout=900 --memory=384 --tries=2`. Match the positional connection to `INTELLIGENCE_TOURNAMENT_CONNECTION` (Redis default `redis-tournament`) and `--queue` to `INTELLIGENCE_TOURNAMENT_QUEUE` when customized; the [research worker cron](CRONTABS.md#research-tournament-worker) also drains shadow work.
 
 ## trademinator:shadow
 
-Signature: `trademinator:shadow {mode : publish|predict|score} {--dataset= : Tournament dataset UUID}`
+Signature: `trademinator:shadow {mode : publish|predict|score} {--dataset= : Tournament dataset UUID} {--limit=4 : Maximum legacy publication dispatches per invocation}`
 
 Description: Research-only versioned challenger publishing, candle prediction and delayed scoring
 
-Publish validated research champions using `trademinator:shadow publish --dataset=DATASET_UUID`. `trademinator:shadow predict` dispatches research-only inference jobs to the tournament queue; `trademinator:shadow score` dispatches delayed scoring jobs. Scores require a **newer** frozen research dataset with finalized labels and label-availability times after the original prediction; no retroactive scoring against the training snapshot. Nothing modifies the published KNN or Client trading logic.
+Queue legacy research champion fitting using `trademinator:shadow publish --dataset=DATASET_UUID`. Scheduled publication considers eligible subscribed selected-period heads with source files and unpublished legacy leaders (default batch limit four). Predict and score deduplicate outstanding jobs per model/mode. The legacy publisher does not consume fair-run history. `trademinator:shadow predict` dispatches research-only inference jobs to the tournament queue; `trademinator:shadow score` dispatches delayed scoring jobs. Scores require a **newer** frozen research dataset with finalized labels and label-availability times after the original prediction; no retroactive scoring against the training snapshot. Nothing modifies the published KNN or Client trading logic.
 
 ## trademinator:signal
 

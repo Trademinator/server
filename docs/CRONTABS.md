@@ -191,13 +191,15 @@ M4 does not change the default queue timeout or M1/M2 collection cadences. `deri
 
 ## Research tournament worker
 
-Queued research tournaments and shadow prediction/scoring use `INTELLIGENCE_TOURNAMENT_QUEUE` (default `tournament`). Add this entry on the selected research worker host. Start with one slot and size additional capacity for the enabled learners. Each dataset retains its own uniqueness and execution locks across worker machines.
+Queued fair evaluation steps, legacy research tournaments and shadow publication/prediction/scoring use `INTELLIGENCE_TOURNAMENT_QUEUE` (default `tournament`) on `INTELLIGENCE_TOURNAMENT_CONNECTION` (Redis default `redis-tournament`). Start with one slot and size additional capacity for the enabled learners. Each dataset retains its own uniqueness and execution locks across worker machines.
 
 ```cron
-* * * * * apache cd /path/to/trader-server && /usr/bin/php -d memory_limit=512M artisan trademinator:queue-work redis --queue=tournament --slot=1 --stop-when-empty --max-time=50 --timeout=900 --memory=384 --tries=2 >> storage/logs/tournament-cron.log 2>&1
+* * * * * apache cd /path/to/trader-server && /usr/bin/php -d memory_limit=512M artisan trademinator:queue-work redis-tournament --queue=tournament --slot=1 --stop-when-empty --max-time=50 --timeout=900 --memory=384 --tries=2 >> storage/logs/tournament-cron.log 2>&1
 ```
 
-This worker drains the queue populated by `trademinator:tournament` and `trademinator:shadow`; it does not schedule additional research builds. Existing per-job and per-algorithm limits remain in effect. Subscriber priority resolves each research dataset or shadow model back to its shared exchange/pair.
+The worker drains the existing queue populated by `trademinator:tournament-dispatch`, legacy `trademinator:tournament` and `trademinator:shadow`. The minute scheduler runs `trademinator:tournament-work` to recover and replenish durable fair steps; it creates no new cohorts automatically. Each fair job has a 180-second timeout and 240-second running lease, with a 120-second candidate evaluation budget. Completed folds are not recomputed by redelivery. Legacy shadow publication is moved to the worker and retains a 600-second timeout; duplicate outstanding legacy shadow jobs are deduplicated. Subscriber priority resolves datasets and shadow models to the shared market. The E patch is deferred to M8.
+
+The `redis-tournament` connection uses the same Redis store and queue keys as the old `redis --queue=tournament` consumer, with a minimum 1,200-second reservation for the longest legacy 900-second job. Set `REDIS_TOURNAMENT_RETRY_AFTER` only for a larger value. Do not shorten the default training reservation. Pause/drain old tournament consumers before switching the positional connection, refresh configuration and update all worker code before enabling the scheduler. Do not mix training and tournament queues on this short-reservation connection. No new Redis instance or queue-name migration is required; existing reserved payload scores are not rewritten. If `OWNER_QUEUE_CONNECTIONS` is explicitly set, include `redis-tournament` for its preferred monitoring alias.
 
 ## Historical OHLCV backfill worker
 

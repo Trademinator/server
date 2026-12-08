@@ -30,46 +30,42 @@ final class QueueBacklog
         foreach (array_unique($names) as $name) {
             $this->inspectConnection($name, $configured, $visited, $snapshot);
         }
-        $snapshot['rows'] = $this->deduplicateSignalRedisRows($snapshot['rows'], $configured);
+        $snapshot['rows'] = $this->deduplicateSharedRedisRows($snapshot['rows'], $configured);
         usort($snapshot['rows'], fn (array $a, array $b): int => [$a['connection'], $a['queue']] <=> [$b['connection'], $b['queue']]);
 
         return $snapshot;
     }
 
     /** @return list<array> */
-    private function deduplicateSignalRedisRows(array $rows, array $configured): array
+    private function deduplicateSharedRedisRows(array $rows, array $configured): array
     {
-        $signalsConnection = (string) config('intelligence.signals.connection');
-        $signalsConfig = $configured[$signalsConnection] ?? [];
-        if (($signalsConfig['driver'] ?? null) !== 'redis' || $signalsConnection === config('queue.default')) {
-            return $rows;
-        }
-        $signalsQueue = (string) config('intelligence.signals.queue', 'signals');
-        $redisConnection = $signalsConfig['connection'] ?? 'default';
-        $signalQueues = [];
-        $otherQueues = [];
+        $preferred = [
+            (string) config('intelligence.signals.queue', 'signals') => (string) config('intelligence.signals.connection'),
+            (string) config('intelligence.tournament.queue', 'tournament') => (string) config('intelligence.tournament.connection'),
+        ];
+        $result = [];
+        $redisRows = [];
         foreach ($rows as $row) {
-            if ($row['driver'] !== 'redis' || ($configured[$row['connection']]['connection'] ?? 'default') !== $redisConnection) {
+            if ($row['driver'] !== 'redis') {
+                $result[] = $row;
+
                 continue;
             }
-            if ($row['connection'] === $signalsConnection) {
-                $signalQueues[$row['queue']] = true;
-            } else {
-                $otherQueues[$row['queue']] = true;
+            $store = $configured[$row['connection']]['connection'] ?? 'default';
+            $key = json_encode([$store, $row['queue']], JSON_THROW_ON_ERROR);
+            // Only collapse aliases sharing both the physical Redis store
+            // and queue. Prefer the configured dedicated consumer when read.
+            $rank = $row['connection'] === ($preferred[$row['queue']] ?? '') ? 2
+                : ($row['connection'] === config('queue.default') ? 1 : 0);
+            if (! isset($redisRows[$key]) || $rank > $redisRows[$key]['rank']) {
+                $redisRows[$key] = ['rank' => $rank, 'row' => $row];
             }
         }
+        foreach ($redisRows as $item) {
+            $result[] = $item['row'];
+        }
 
-        // Keep discoveries visible when only one alias was requested or could be read.
-        return array_values(array_filter($rows, function (array $row) use ($configured, $signalsConnection, $signalsQueue, $redisConnection, $signalQueues, $otherQueues): bool {
-            if ($row['driver'] !== 'redis' || ($configured[$row['connection']]['connection'] ?? 'default') !== $redisConnection) {
-                return true;
-            }
-            if ($row['connection'] === $signalsConnection) {
-                return $row['queue'] === $signalsQueue || ! isset($otherQueues[$row['queue']]);
-            }
-
-            return $row['queue'] !== $signalsQueue || ! isset($signalQueues[$signalsQueue]);
-        }));
+        return $result;
     }
 
     private function inspectConnection(string $name, array $configured, array &$visited, array &$snapshot): void

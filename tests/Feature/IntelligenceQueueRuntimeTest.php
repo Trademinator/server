@@ -24,6 +24,10 @@ echo json_encode([
     'signals' => $intelligence['signals'],
     'reservations' => array_map(fn ($name) => $queues['connections'][$name]['retry_after'], ['database', 'redis', 'beanstalkd']),
     'signal_retry' => $queues['connections']['redis-signals']['retry_after'],
+    'tournament' => $intelligence['tournament'],
+    'tournament_retry' => $queues['connections']['redis-tournament']['retry_after'],
+    'tournament_store' => $queues['connections']['redis-tournament']['connection'],
+    'training_store' => $queues['connections']['redis']['connection'],
 ], JSON_THROW_ON_ERROR);
 PHP,
     ], base_path(), [
@@ -36,6 +40,9 @@ PHP,
         'INTELLIGENCE_SIGNALS_CONNECTION' => false,
         'INTELLIGENCE_SIGNALS_QUEUE' => false,
         'REDIS_SIGNALS_RETRY_AFTER' => '90',
+        'INTELLIGENCE_TOURNAMENT_CONNECTION' => false,
+        'INTELLIGENCE_TOURNAMENT_QUEUE' => false,
+        'REDIS_TOURNAMENT_RETRY_AFTER' => '90',
         'RESEARCH_DATASET_MAX_SECONDS' => '540',
         'INTELLIGENCE_KNN_MIN_EFFECTIVE_NEIGHBORS' => '3',
         'LEAD_LAG_ENABLED' => 'true',
@@ -59,7 +66,10 @@ PHP,
         }
     }
     expect($settings['signals'])->toBe(['queue' => 'signals', 'connection' => 'redis-signals'])
-        ->and($settings['signal_retry'])->toBe(1200);
+        ->and($settings['signal_retry'])->toBe(1200)
+        ->and($settings['tournament'])->toBe(['queue' => 'tournament', 'connection' => 'redis-tournament'])
+        ->and($settings['tournament_retry'])->toBe(1200)
+        ->and($settings['tournament_store'])->toBe($settings['training_store']);
 })->with([
     'default algorithm budget' => [1800, 0, 90, 836340, 836640],
     'four hours with stale environment values' => [14400, 2200, 2400, 6682740, 6683040],
