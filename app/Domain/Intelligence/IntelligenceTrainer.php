@@ -268,7 +268,9 @@ final class IntelligenceTrainer
                 'outcome' => [
                     'status' => $outcomeReady ? 'ready' : 'abstaining',
                     'reason' => $outcomeReady ? 'validated' : $outcome['reason'],
-                    'algorithmic' => $this->algorithm->report('outcome', $outcome),
+                    'algorithmic' => $this->algorithm->report('outcome', [...$outcome,
+                        'training_ms' => $buildPerformance['stages'][$this->algorithm->trainingStage('outcome')],
+                    ], $settings),
                     'human' => $humanOutcome['bundle'],
                     'schema' => $manifest['schema'],
                     'schema_selection' => $schemaSelection ?: [
@@ -286,7 +288,9 @@ final class IntelligenceTrainer
                 'action' => [
                     'status' => $actionReady ? 'ready' : 'abstaining',
                     'reason' => $actionReady ? 'validated' : $action['reason'],
-                    'algorithmic' => $this->algorithm->report('action', $action),
+                    'algorithmic' => $this->algorithm->report('action', [...$action,
+                        'training_ms' => $buildPerformance['stages'][$this->algorithm->trainingStage('action')],
+                    ], $settings),
                     'human' => $humanAction['bundle'],
                     'validation_target' => 'buy_hold_sell_action_labels',
                 ],

@@ -126,4 +126,8 @@ it('prints compact validation details from the saved report without verifying si
         ->and($output['action']['algorithmic']['holdout']['supported_holds'])->toBe(160)
         ->and($output['action']['algorithmic']['holdout']['abstained'])->toBe(0)
         ->and($output['action']['algorithmic']['holdout']['evaluation_basis'])->toBe('finalized_historical_action_labels');
+    expect($output['outcome']['algorithmic']['diagnostics']['source'])->toBe('legacy_report')
+        ->and($output['outcome']['algorithmic']['diagnostics']['parameters']['k']['value'])->toBe(7)
+        ->and($output['action']['algorithmic']['diagnostics']['parameters']['k']['value'])->toBe(9)
+        ->and($output['action']['algorithmic']['diagnostics']['parameters']['max_distance']['value'])->toBeNull();
 });

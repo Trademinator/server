@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Intelligence\ModelEvaluation;
 use App\Domain\Intelligence\ResearchTournament;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
@@ -33,17 +34,47 @@ it('evaluates the four Rubix candidates for Outcome and Action without changing 
             expect($candidate)->toHaveKeys(['folds', 'failed_gates', 'eligible', 'research_rank_score', 'calibration', 'walk_forward_baseline', 'baseline_margin', 'calibration_error'])
                 ->and($candidate['calibration'])->toHaveCount(5)
                 ->and($candidate['folds'])->toHaveCount(3);
+            $diagnostics = $candidate['diagnostics'];
+            expect($diagnostics['algorithm'])->toBe($name)
+                ->and($diagnostics['target'])->toBe($task)
+                ->and($diagnostics['optimization']['strategy'])->toBe('fixed_parameters')
+                ->and($diagnostics['validation']['qualification']['validation_eligible'])->toBe($candidate['validation_eligible'])
+                ->and($diagnostics['validation']['qualification']['thresholds']['minimum_mean_score']['value'])->toBe($task === 'outcome' ? 0.25 : 0.55)
+                ->and($diagnostics['statistics']['prediction_ms']['value'])->toBeGreaterThanOrEqual(0);
+            foreach ($candidate['folds'] as $fold) {
+                expect($fold['diagnostics']['algorithm'])->toBe($name);
+            }
+            $parameters = $diagnostics['parameters'];
+            if ($name === 'weighted_knn') {
+                expect($parameters['k']['value'])->toBe(9);
+            } else {
+                expect($parameters)->not->toHaveKey('k');
+            }
+            if ($name === 'decision_tree') {
+                expect($parameters['max_height']['value'])->toBe(8)
+                    ->and($diagnostics['statistics']['leaf_count']['value'])->toBeGreaterThan(0);
+            } elseif ($name === 'random_forest') {
+                expect($parameters['trees']['value'])->toBe(12)
+                    ->and($diagnostics['statistics']['feature_importances']['value'])->toHaveCount(1);
+            } elseif ($name === 'neural_network') {
+                expect($parameters['hidden_units']['value'])->toBe([12, 8])
+                    ->and($parameters['epochs']['value'])->toBe(12);
+            }
         }
     }
     $this->assertDatabaseCount('intelligence_models', 0);
     $this->assertDatabaseCount('intelligence_heads', 0);
     $this->assertDatabaseCount('intelligence_tournaments', 1);
+    $stored = app(ModelEvaluation::class)->tournament($manifest['dataset_id']);
+    expect($stored['feature_keys'])->toBe(['candle.body'])
+        ->and($stored['tasks']['outcome']['candidates']['random_forest']['diagnostics']['parameters']['trees']['value'])->toBe(12);
 });
 
 it('isolates candidate training into bounded PHP subprocesses without changing published models', function () {
     $manifest = IntelligenceFixtures::snapshot(120);
     $report = app(ResearchTournament::class)->run($manifest['dataset_id'], 110, isolate: true);
     expect($report['tasks']['action']['candidates']['decision_tree']['status'])->toBe('evaluated', json_encode($report['tasks']['action']['candidates']['decision_tree']));
+    expect($report['tasks']['action']['candidates']['decision_tree']['diagnostics']['source'])->toBe('recorded');
     $this->assertDatabaseCount('intelligence_heads', 0);
 });
 
@@ -55,4 +86,14 @@ it('limits the tournament to the last 30 days of its frozen dataset without chan
         ->and($report['history_as_of_ms'])->toBe($manifest['as_of_ms'])
         ->and($report['history_from_ms'])->toBe(max(0, $manifest['as_of_ms'] - 30 * 86_400_000))
         ->and($report['sample_limit'])->toBe(120);
+});
+
+it('reports insufficient research history without claiming measured evaluation results', function () {
+    $result = app(ResearchTournament::class)->evaluateCandidatePublic([], [], 'outcome',
+        ['super_bear', 'bear', 'neutral', 'bull', 'super_bull'], 'random_forest');
+
+    expect($result['status'])->toBe('insufficient_history')
+        ->and($result['diagnostics']['parameters']['trees']['value'])->toBe(12)
+        ->and($result['diagnostics']['validation']['metrics']['coverage']['value'])->toBeNull()
+        ->and($result['diagnostics']['statistics'])->toBe([]);
 });

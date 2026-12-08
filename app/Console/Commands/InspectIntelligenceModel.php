@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Intelligence\AlgorithmDiagnostics;
 use App\Domain\Intelligence\ModelStore;
 use Illuminate\Console\Command;
 use Throwable;
@@ -58,6 +59,7 @@ final class InspectIntelligenceModel extends Command
                     'status' => $outcomeAutomatic['status'] ?? null,
                     'reason' => $outcomeAutomatic['reason'] ?? null,
                     'k' => $outcomeAutomatic['k'] ?? null,
+                    'diagnostics' => AlgorithmDiagnostics::production($report, 'outcome'),
                     'holdout' => array_intersect_key($outcomeAutomatic['holdout'] ?? [], array_flip([
                         'eligible', 'evaluated', 'supported', 'abstained', 'macro_f1',
                         'coverage', 'baseline', 'gates', 'failed_gates', 'ordinal',
@@ -72,6 +74,7 @@ final class InspectIntelligenceModel extends Command
                     'status' => $automatic['status'] ?? null,
                     'reason' => $automatic['reason'] ?? null,
                     'k' => $automatic['k'] ?? null,
+                    'diagnostics' => AlgorithmDiagnostics::production($report, 'action'),
                     'selection_reason' => $automatic['selection']['reason'] ?? null,
                     'holdout' => $this->actionHoldout($automatic['holdout'] ?? null),
                 ],

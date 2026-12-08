@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Intelligence\AlgorithmDiagnostics;
 use App\Domain\Intelligence\IntelligenceTrainer;
 use App\Domain\Intelligence\MarketIntelligence;
 use App\Domain\Intelligence\ModelStore;
@@ -87,3 +88,30 @@ it('never serves or publishes an explicit unsupported production learner', funct
     expect($signal)->toMatchArray(['action' => 'hodl', 'reason' => 'unsupported_model_algorithm', 'confidence' => 0.0]);
     $this->assertDatabaseHas('intelligence_heads', ['market_key' => $key, 'model_id' => $built['model_id']]);
 })->with(['outcome', 'action']);
+
+it('stores independent parameter selections and holdout diagnostics with the frozen model settings', function () {
+    $this->travelTo('2024-01-01 04:10:00 UTC');
+    config(['intelligence.knn.max_distance' => 0.2, 'intelligence.knn.k_cap' => 15]);
+    $manifest = IntelligenceFixtures::snapshot();
+    $built = app(IntelligenceTrainer::class)->train($manifest['dataset_id']);
+    config(['intelligence.knn.max_distance' => 0.1, 'intelligence.knn.k_cap' => 10]);
+    $report = app(ModelStore::class)->report($built['model_id']);
+
+    foreach (['outcome', 'action'] as $target) {
+        $automatic = $report[$target]['algorithmic'];
+        $diagnostics = AlgorithmDiagnostics::production($report, $target);
+        expect($diagnostics['target'])->toBe($target)
+            ->and($diagnostics['source'])->toBe('recorded')
+            ->and($diagnostics['parameters']['max_distance']['value'])->toBe(0.2)
+            ->and($diagnostics['parameters']['k_cap']['value'])->toBe(15)
+            ->and($diagnostics['parameters']['k']['value'])->toBe($automatic['k'])
+            ->and($diagnostics['optimization']['ranges']['k'])->toBe(['min' => 4, 'max' => 15, 'step' => 1])
+            ->and($diagnostics['statistics']['training_rows']['value'])->toBe($report['training_data'][$target.'_tuning_rows'])
+            ->and($diagnostics['statistics']['holdout_rows']['value'])->toBe($report['training_data'][$target.'_holdout_rows'])
+            ->and($diagnostics['statistics']['training_ms']['value'])->toBeGreaterThanOrEqual(0)
+            ->and($diagnostics['validation']['holdout_eligible'])->toBe($automatic['holdout']['eligible'])
+            ->and($diagnostics['validation']['gates'])->toBe($automatic['holdout']['gates']);
+    }
+    expect($report['outcome']['algorithmic']['diagnostics']['validation']['primary_metric'])->toBe('supported_macro_f1');
+    expect($report['action']['algorithmic']['diagnostics']['validation']['primary_metric'])->toBe('semantic_precision');
+});

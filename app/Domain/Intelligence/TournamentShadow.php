@@ -8,14 +8,8 @@ use App\Domain\Features\FeatureEngine;
 use App\Models\MarketFeature;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Rubix\ML\Classifiers\ClassificationTree;
-use Rubix\ML\Classifiers\RandomForest;
-use Rubix\ML\Classifiers\MultilayerPerceptron;
 use Rubix\ML\Datasets\Labeled;
 use Rubix\ML\Datasets\Unlabeled;
-use Rubix\ML\NeuralNet\Layers\Dense;
-use Rubix\ML\NeuralNet\Layers\Activation;
-use Rubix\ML\NeuralNet\ActivationFunctions\ReLU;
 use RuntimeException;
 
 /** Research only. Does not write intelligence_heads, market_signals, or client decisions. */
@@ -71,14 +65,7 @@ final class TournamentShadow
                 });
             }
             try {
-                $estimator = match ($name) {
-                    'decision_tree' => new ClassificationTree(8, 6),
-                    'random_forest' => new RandomForest(new ClassificationTree(8, 6), 12, 0.7, false),
-                    'neural_network' => new MultilayerPerceptron(
-                        [new Dense(12), new Activation(new ReLU()), new Dense(8), new Activation(new ReLU())],
-                        batchSize:32, epochs:12, window:3),
-                    default => null,
-                };
+                $estimator = ResearchAlgorithmParameters::estimator($name);
                 if ($estimator) {
                     $estimator->train(new Labeled(array_column($training, 'vector'),
                         array_column($training, 'label')));
@@ -86,10 +73,19 @@ final class TournamentShadow
             } finally {
                 if ($fallback) restore_error_handler();
             }
+            $parameters = ResearchAlgorithmParameters::parameters($name, count($training));
+            // Shadow KNN inference uses separate runtime settings, not the tournament's stored thresholds.
+            if ($name === 'weighted_knn') {
+                unset($parameters['max_distance'], $parameters['min_effective_neighbors'], $parameters['min_confidence']);
+            }
+            $diagnostics = AlgorithmDiagnostics::snapshot($name, $task, 'shadow', 'recorded',
+                $parameters, ['strategy' => 'fixed_parameters', 'ranges' => []],
+                ['status' => 'not_evaluated_on_published_artifact', 'basis' => 'shadow_scoring_separate'],
+                ResearchAlgorithmParameters::measuredStatistics($estimator));
             $id = (string)Str::uuid7();
             $blob = serialize(['algorithm'=>$name, 'task'=>$task, 'keys'=>$manifest['keys'],
                 'training'=>$name === 'weighted_knn' ? $training : [],
-                'estimator'=>$estimator, 'k'=>min(9,count($training)), 'trained_cutoff'=>$cutoff]);
+                'estimator'=>$estimator, 'k'=>ResearchAlgorithmParameters::k(count($training)), 'trained_cutoff'=>$cutoff]);
             $directory = dirname($this->path($id));
             if (!is_dir($directory)) mkdir($directory,0700,true);
             $temporary = $this->path($id).'.tmp';
@@ -102,7 +98,7 @@ final class TournamentShadow
                 'sha256'=>hash('sha256',$blob),'trained_until_ms'=>$cutoff,
                 'published_at_ms'=>$now,'metadata'=>json_encode([
                     'exchange'=>$manifest['exchange'],'symbol'=>$manifest['symbol'],'period'=>$manifest['period'],
-                    'schema'=>$manifest['schema'], 'training_rows'=>count($training)],JSON_THROW_ON_ERROR),
+                    'schema'=>$manifest['schema'], 'feature_keys'=>$manifest['keys'], 'training_rows'=>count($training), 'diagnostics'=>$diagnostics],JSON_THROW_ON_ERROR),
                 'created_at'=>now(),'updated_at'=>now()]);
             $created[] = $id;
         }
