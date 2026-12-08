@@ -17,6 +17,7 @@ final class ModelPromotionPolicy
     {
         if (($candidate['status'] ?? null) !== 'ready'
             || ! ModelStore::rubixCompatible($candidate)
+            || ! ModelStore::supportsProductionAlgorithms($candidate)
             || ($candidate['validation_version'] ?? null) !== IntelligenceTrainer::VERSION
             || ! FeatureSchema::modelCompatible($candidate)
             || ($candidate['feature_version'] ?? null) !== FeatureEngine::VERSION

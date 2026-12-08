@@ -44,7 +44,7 @@ class ReportController extends Controller
                 $modelTotals['total']++;
                 $key = ModelStore::marketKey($report['exchange'] ?? '', $report['symbol'] ?? '', $report['period'] ?? '');
                 $modelTotals['coingecko'] += (int) ($contexts->get($key)['ready'] ?? false);
-                foreach (ModelStore::knnReadiness($report) as $name => $state) {
+                foreach (ModelStore::intelligenceReadiness($report) as $name => $state) {
                     $modelTotals[$name] += (int) $state['ready'];
                 }
             }

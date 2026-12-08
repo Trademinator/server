@@ -34,10 +34,6 @@ final class TrainingRuntime
      */
     public static function runCounts(array $intelligence, array $leadLag, array $humanTraining): array
     {
-        $knn = $intelligence['knn'] ?? [];
-        $minimumK = max(1, (int) floor((float) ($knn['min_effective_neighbors'] ?? 3)) + 1);
-        $maximumK = min((int) ($knn['k_cap'] ?? 65), (int) ($knn['min_train_size'] ?? 250));
-        $candidates = max(0, $maximumK - $minimumK + 1);
         $humanEnabled = (bool) ($humanTraining['enabled'] ?? true);
 
         return [
@@ -48,11 +44,7 @@ final class TrainingRuntime
             'lead_lag' => ($leadLag['enabled'] ?? true)
                 ? max(1, max(0, (int) ($leadLag['max_peers'] ?? 8))
                     * (3 + max(0, (int) ($leadLag['max_lag'] ?? 6)) * 6)) : 0,
-            'outcome_candidates' => $candidates,
-            'outcome_holdout' => 1,
-            'outcome_ablation' => 2,
-            'action_candidates' => $candidates,
-            'action_holdout' => 1,
+            ...WeightedKnnAlgorithm::runCounts($intelligence),
             'human_outcome' => $humanEnabled && ($humanTraining['trend_enabled'] ?? false) ? 1 : 0,
             'human_action' => $humanEnabled && ($humanTraining['candle_enabled'] ?? true) ? 5 : 0,
             'coingecko_insight' => ($intelligence['coingecko_insight']['enabled'] ?? false) ? 1 : 0,

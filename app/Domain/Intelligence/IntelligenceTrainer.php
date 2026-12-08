@@ -23,7 +23,7 @@ final class IntelligenceTrainer
         private ModelStore $models,
         private PatternTrainer $patterns,
         private LeadLagIntelligence $leadLag,
-        private AutomaticPatternAblation $patternAblation,
+        private ProductionAlgorithm $algorithm,
         private HumanCandleKnn $candleKnn,
         private HumanGuidance $humanOutcome,
         private CoinGeckoInsight $coinGeckoInsight,
@@ -69,8 +69,7 @@ final class IntelligenceTrainer
         }
 
         $rowAudit = ['input_rows' => count($rows), 'unique_rows' => count($rows), 'duplicates' => 0];
-        $settings = config('intelligence.knn');
-        $settings['outcome'] = config('intelligence.outcome');
+        $settings = $this->algorithm->settings();
         $lock = Cache::lock('trademinator:intelligence:'.ModelStore::marketKey(
             $manifest['exchange'], $manifest['symbol'], $manifest['period']
         ), TrainingRuntime::lockSeconds());
@@ -139,32 +138,29 @@ final class IntelligenceTrainer
             $stackedRows = null;
             unset($leadLagSeries, $leadLag);
 
-            $knn = new WeightedKnn(
-                $settings['max_distance'], $settings['min_effective_neighbors'], $settings['min_confidence']
-            );
-            $knn->validatePreparedRows($this->checkedRows(
+            $this->algorithm->validateRows($this->checkedRows(
                 $technicalRows, $featurePreparationDeadline, 'Intelligence feature preparation'
-            ));
+            ), $settings);
 
             $stageStarted = hrtime(true);
             $actionFallbackRows = $technicalRows;
-            $outcome = $this->trainOutcome(
+            $outcome = $this->algorithm->trainOutcome(
                 $technicalRows, $stackedRows, $candidatePatternKeys, $patternKnownAt,
-                $settings, $knn, $deadline
+                $settings, $deadline
             );
             $rows = count($outcome['rows']) > 0 ? $outcome['rows'] : $actionFallbackRows;
             $patternKeys = $outcome['pattern_keys'];
             $patternAblation = $outcome['pattern_ablation'];
             $leadLagExcluded = $technicalLeadLagExcluded;
             unset($outcome['rows'], $technicalRows, $stackedRows, $actionFallbackRows);
-            $buildPerformance['stages']['knn_tuning_ms'] = $this->elapsedMs($stageStarted);
-            // OutcomeKnnTuner currently performs its final holdout inside the same bounded pass.
+            $buildPerformance['stages'][$this->algorithm->trainingStage('outcome')] = $this->elapsedMs($stageStarted);
+            // The production learner currently performs its final holdout inside the same bounded pass.
             // Retain the historical stage key for operational/report compatibility.
             $buildPerformance['stages']['holdout_ms'] = 0;
 
             $stageStarted = hrtime(true);
-            $action = $this->trainAction($rows, $settings, $knn, $deadline);
-            $buildPerformance['stages']['action_knn_ms'] = $this->elapsedMs($stageStarted);
+            $action = $this->algorithm->trainAction($rows, $settings, $deadline);
+            $buildPerformance['stages'][$this->algorithm->trainingStage('action')] = $this->elapsedMs($stageStarted);
 
             $stageStarted = hrtime(true);
             $humanOutcome = ($manifest['outcome_available'] ?? true)
@@ -218,10 +214,8 @@ final class IntelligenceTrainer
             $buildPerformance['stages']['coingecko_insight_ms'] = $this->elapsedMs($insightStarted);
             $buildPerformance['stages']['candle_guidance_ms'] = $this->elapsedMs($stageStarted);
 
-            $outcomeAlgorithmicReady = $outcome['selection']['k'] !== null
-                && ($outcome['holdout']['eligible'] ?? false);
-            $actionAlgorithmicReady = $action['selection']['k'] !== null
-                && ($action['holdout']['eligible'] ?? false);
+            $outcomeAlgorithmicReady = $this->algorithm->ready($outcome);
+            $actionAlgorithmicReady = $this->algorithm->ready($action);
             $outcomeHumanReady = (bool) ($humanOutcome['bundle']['influence'] ?? false);
             $actionHumanReady = (bool) ($humanAction['bundle']['influence'] ?? false);
 
@@ -249,7 +243,7 @@ final class IntelligenceTrainer
             unset($spilledForest);
 
             $knowledgeRows = count($rows);
-            $knowledge = $this->projectKnowledgeRows($rows, $finalizationDeadline);
+            $payload = $this->algorithm->artifactPayload($rows, $finalizationDeadline);
             unset($rows);
 
             $artifact = [
@@ -261,9 +255,7 @@ final class IntelligenceTrainer
                 'symbol' => $manifest['symbol'],
                 'period' => $manifest['period'],
                 'feature_version' => FeatureEngine::VERSION,
-                'knn_schema_version' => FeatureSchema::VERSION,
                 'normalization' => NormalizedVector::VERSION,
-                'knn_engine' => 'rubix-ml-3.1-weighted',
                 'keys' => $manifest['keys'],
                 'pattern_keys' => $patternKeys,
                 'patterns' => $patternBundle,
@@ -276,13 +268,7 @@ final class IntelligenceTrainer
                 'outcome' => [
                     'status' => $outcomeReady ? 'ready' : 'abstaining',
                     'reason' => $outcomeReady ? 'validated' : $outcome['reason'],
-                    'algorithmic' => [
-                        'status' => $outcomeAlgorithmicReady ? 'ready' : 'abstaining',
-                        'reason' => $outcome['reason'],
-                        'k' => $outcome['selection']['k'],
-                        'selection' => $outcome['selection'],
-                        'holdout' => $outcome['holdout'],
-                    ],
+                    'algorithmic' => $this->algorithm->report('outcome', $outcome),
                     'human' => $humanOutcome['bundle'],
                     'schema' => $manifest['schema'],
                     'schema_selection' => $schemaSelection ?: [
@@ -300,15 +286,7 @@ final class IntelligenceTrainer
                 'action' => [
                     'status' => $actionReady ? 'ready' : 'abstaining',
                     'reason' => $actionReady ? 'validated' : $action['reason'],
-                    'algorithmic' => [
-                        'status' => $actionAlgorithmicReady ? 'ready' : 'abstaining',
-                        'reason' => $action['reason'],
-                        'k' => $action['selection']['k'],
-                        'selection' => $action['selection'],
-                        'holdout' => $action['holdout'],
-                        'samples' => $action['samples'],
-                        'validation_basis' => $action['validation_basis'] ?? 'finalized_historical_action_labels',
-                    ],
+                    'algorithmic' => $this->algorithm->report('action', $action),
                     'human' => $humanAction['bundle'],
                     'validation_target' => 'buy_hold_sell_action_labels',
                 ],
@@ -325,9 +303,7 @@ final class IntelligenceTrainer
                 'source_rows_sha256' => $manifest['rows_sha256'],
                 'status' => $ready ? 'ready' : 'abstaining',
                 'reason' => $ready ? 'validated'
-                    : (! $outcomeReady ? 'outcome_knn_unavailable' : 'action_knn_unavailable'),
-                'k' => $outcome['selection']['k'],
-                'action_k' => $action['selection']['k'],
+                    : $this->algorithm->unavailableReason(! $outcomeReady ? 'outcome' : 'action'),
                 'settings' => $settings,
                 'pattern_settings' => $patternSettings,
                 'training_data' => [
@@ -347,15 +323,8 @@ final class IntelligenceTrainer
                     'action_tuning_rows' => $action['training_rows'],
                     'action_holdout_rows' => $action['holdout_rows'],
                 ],
-                // Legacy report aliases point to Outcome validation only.
-                'selection' => $outcome['selection'],
-                'holdout' => $outcome['holdout'],
-                'holdout_from_ms' => $outcome['holdout_from_ms'],
-                'holdout_training_labels_available_by_ms' => $outcome['holdout_training_labels_available_by_ms'],
-                'action_selection' => $action['selection'],
-                'action_holdout' => $action['holdout'],
-                'knowledge_rows' => $knowledgeRows,
-                'knowledge' => $knowledge,
+                ...$this->algorithm->artifactMetadata($outcome, $action),
+                ...$payload,
                 'build_performance' => $buildPerformance,
             ];
 
@@ -425,22 +394,6 @@ final class IntelligenceTrainer
         }
     }
 
-    /** @return Generator<int, array<string, mixed>> */
-    private function projectKnowledgeRows(TrainingRows $rows, float $deadline): Generator
-    {
-        foreach ($this->checkedRows($rows, $deadline, 'Intelligence model finalization') as $row) {
-            yield [
-                'decision_at_ms' => $row['decision_at_ms'],
-                'label_available_at_ms' => $row['label_available_at_ms'],
-                'vector' => $row['vector'],
-                'label' => $row['label'],
-                'action_label' => $row['action_label'],
-                'action_label_available_at_ms' => $row['action_label_available_at_ms'] ?? null,
-                'feature_weights' => $row['feature_weights'] ?? [],
-            ];
-        }
-    }
-
     /**
      * @param  iterable<array<string, mixed>>  $rows
      * @return Generator<int, array<string, mixed>>
@@ -452,189 +405,6 @@ final class IntelligenceTrainer
             yield $row;
         }
         $this->checkDeadline($deadline, $stage);
-    }
-
-    private function trainOutcome(TrainingRows $technicalRows, ?TrainingRows $stackedRows, array $candidatePatternKeys,
-        ?int $patternKnownAt, array $settings, WeightedKnn $knn, float $deadline): array
-    {
-        $preparationDeadline = TrainingRuntime::algorithmDeadline($deadline);
-        $technicalRows = $technicalRows->filter(
-            fn (array $row): bool => in_array($row['label'] ?? null, SemanticLabels::OUTCOMES, true)
-        );
-        if ($stackedRows !== null) {
-            $stackedRows = $stackedRows->filter(
-                fn (array $row): bool => in_array($row['label'] ?? null, SemanticLabels::OUTCOMES, true)
-            );
-        }
-        [$baseTraining, $baseTest, $cutoff] = $this->splitRows($technicalRows);
-        $this->checkDeadline($preparationDeadline, 'Outcome row preparation');
-        $defaultAblation = [
-            'version' => AutomaticPatternAblation::VERSION,
-            'selection_basis' => 'same_k_same_walk_forward_rows_final_holdout_untouched',
-            'selected' => 'technical_only',
-            'reason' => $candidatePatternKeys === [] ? 'no_validated_pattern_features' : 'no_comparison_k',
-            'candidate_pattern_keys' => $candidatePatternKeys,
-            'common_rows' => 0,
-        ];
-        if (count($baseTest) === 0 || count($baseTraining) < $settings['min_train_size']) {
-            return $this->emptyTraining('insufficient_outcome_history', count($baseTraining), count($baseTest))
-                + ['rows' => $technicalRows, 'pattern_keys' => [], 'pattern_ablation' => $defaultAblation];
-        }
-
-        $tuner = new OutcomeKnnTuner($knn, new OutcomeKnn($settings));
-        $selection = $tuner->tunePrepared($baseTraining, $settings, $deadline,
-            candidateSeconds: TrainingRuntime::algorithmSeconds());
-        $rows = $technicalRows;
-        $training = $baseTraining;
-        $test = $baseTest;
-        $patternKeys = [];
-        $patternAblation = $defaultAblation;
-
-        $comparison = $this->patternAblation->comparisonCandidate($selection);
-        if ($stackedRows !== null && count($stackedRows) > 0 && $comparison !== null && $patternKnownAt !== null) {
-            $comparisonK = $comparison['k'];
-            $commonBaseTraining = $baseTraining->filter(
-                fn (array $row): bool => $row['decision_at_ms'] > $patternKnownAt
-            );
-            $stackedTraining = $stackedRows->filter(
-                fn (array $row): bool => $row['decision_at_ms'] < $cutoff
-                    && $row['label_available_at_ms'] < $cutoff
-            );
-
-            if (count($commonBaseTraining) >= $settings['min_train_size']
-                && count($stackedTraining) === count($commonBaseTraining)) {
-                $technicalComparison = $tuner->evaluateWalkForwardPrepared(
-                    $commonBaseTraining, $settings, $comparisonK, TrainingRuntime::algorithmDeadline($deadline)
-                );
-                $stackedComparison = $tuner->evaluateWalkForwardPrepared(
-                    $stackedTraining, $settings, $comparisonK, TrainingRuntime::algorithmDeadline($deadline)
-                );
-                $patternAblation = $this->patternAblation->chooseAtK(
-                    $technicalComparison['report'], $stackedComparison['report'],
-                    $candidatePatternKeys, count($commonBaseTraining)
-                );
-                $patternAblation['common_tuning_rows'] = count($commonBaseTraining);
-
-                if ($patternAblation['selected'] === 'technical_plus_patterns') {
-                    $patternKeys = $candidatePatternKeys;
-                    $rows = $stackedRows;
-                    $training = $stackedTraining;
-                    $test = $stackedRows->filter(
-                        fn (array $row): bool => $row['decision_at_ms'] >= $cutoff
-                    );
-                    $selection = $this->replaceSelectionCandidate(
-                        $selection, $stackedComparison['report'], $stackedComparison['folds'], $comparisonK
-                    );
-                }
-            } else {
-                $patternAblation['reason'] = 'insufficient_common_chronological_rows';
-                $patternAblation['common_rows'] = min(count($commonBaseTraining), count($stackedTraining));
-            }
-        }
-
-        $holdout = $selection['k'] === null || count($test) === 0
-            ? ['eligible' => false, 'reason' => 'no_eligible_k']
-            : $tuner->evaluatePrepared($training, $test, $selection['k'], $settings,
-                TrainingRuntime::algorithmDeadline($deadline));
-        $reason = $selection['k'] === null ? 'no_eligible_k'
-            : (($holdout['eligible'] ?? false) ? 'validated' : 'holdout_failed');
-
-        return compact('selection', 'holdout', 'reason')
-            + [
-                'training_rows' => count($training),
-                'holdout_rows' => count($test),
-                'samples' => count($rows),
-                'holdout_from_ms' => $cutoff,
-                'holdout_training_labels_available_by_ms' => $training->max('label_available_at_ms'),
-                'rows' => $rows,
-                'pattern_keys' => $patternKeys,
-                'pattern_ablation' => $patternAblation,
-            ];
-    }
-
-    private function trainAction(TrainingRows $rows, array $settings, WeightedKnn $knn, float $deadline): array
-    {
-        $preparationDeadline = TrainingRuntime::algorithmDeadline($deadline);
-        $actionRows = $rows->filter(static function (array $row): bool {
-            if (! in_array($row['action_label'] ?? null, ['buy', 'hodl', 'sell'], true)) {
-                return false;
-            }
-            // Historical reference labels must already be finalized. In real snapshots
-            // Action labels have their own availability time; older fixture datasets
-            // may carry only the common label_available_at_ms timestamp.
-            $available = $row['action_label_available_at_ms'] ?? $row['label_available_at_ms'] ?? null;
-
-            return is_int($available) && $available > $row['decision_at_ms'];
-        })->map(static function (array $row): array {
-            $label = $row['action_label'];
-            $row['label'] = $label;
-            $row['label_available_at_ms'] = $row['action_label_available_at_ms'] ?? $row['label_available_at_ms'];
-            $row['semantic_bottom'] = $label === 'buy';
-            $row['semantic_top'] = $label === 'sell';
-
-            return $row;
-        });
-        $count = count($actionRows);
-        $this->checkDeadline($preparationDeadline, 'Action row preparation');
-        if ($count < $settings['min_train_size'] + $settings['test_size']) {
-            return $this->emptyTraining('insufficient_action_history', 0, 0, $count);
-        }
-
-        $testStart = (int) floor($count * 0.8);
-        $test = $actionRows->slice($testStart);
-        $cutoff = $test[0]['decision_at_ms'];
-        $training = $actionRows->slice(0, $testStart)->filter(
-            fn (array $row): bool => $row['label_available_at_ms'] < $cutoff
-        );
-        unset($actionRows);
-        $this->checkDeadline($preparationDeadline, 'Action row preparation');
-        if (count($training) < $settings['min_train_size']) {
-            return $this->emptyTraining('insufficient_action_history', count($training), count($test), $count);
-        }
-
-        $tuner = new KnnTuner($knn);
-        $selection = $tuner->tunePrepared($training, $settings, $deadline,
-            candidateSeconds: TrainingRuntime::algorithmSeconds());
-        $holdout = $selection['k'] === null
-            ? ['eligible' => false, 'reason' => 'no_eligible_k']
-            : $tuner->evaluatePrepared($training, $test, $selection['k'], $settings,
-                TrainingRuntime::algorithmDeadline($deadline));
-        $reason = $selection['k'] === null ? ($selection['reason'] ?? 'no_eligible_k')
-            : match ($holdout['validation_status']) {
-                'validated' => 'validated',
-                'insufficient_evidence' => 'insufficient_directional_evidence',
-                default => 'holdout_failed',
-            };
-
-        return compact('selection', 'holdout', 'reason')
-            + ['training_rows' => count($training), 'holdout_rows' => count($test), 'samples' => $count,
-                'validation_basis' => 'finalized_historical_action_labels'];
-    }
-
-    private function emptyTraining(string $reason, int $trainingRows = 0, int $holdoutRows = 0, int $samples = 0): array
-    {
-        return [
-            'selection' => ['k' => null, 'folds' => [], 'candidates' => []],
-            'holdout' => ['eligible' => false, 'reason' => $reason],
-            'reason' => $reason,
-            'training_rows' => $trainingRows,
-            'holdout_rows' => $holdoutRows,
-            'samples' => $samples,
-            'holdout_from_ms' => null,
-            'holdout_training_labels_available_by_ms' => 0,
-        ];
-    }
-
-    private function splitRows(TrainingRows $rows): array
-    {
-        $testStart = (int) floor(count($rows) * 0.8);
-        $test = $rows->slice($testStart);
-        $cutoff = $test[0]['decision_at_ms'] ?? 0;
-        $training = $rows->slice(0, $testStart)->filter(
-            fn (array $row): bool => $row['label_available_at_ms'] < $cutoff
-        );
-
-        return [$training, $test, $cutoff];
     }
 
     /**
@@ -670,28 +440,6 @@ final class IntelligenceTrainer
         })());
 
         return $excluded;
-    }
-
-    private function replaceSelectionCandidate(array $selection, array $candidate, array $folds, int $k): array
-    {
-        $replaced = false;
-        foreach ($selection['candidates'] as &$existing) {
-            if (($existing['k'] ?? null) === $k) {
-                $existing = $candidate;
-                $replaced = true;
-                break;
-            }
-        }
-        unset($existing);
-        if (! $replaced) {
-            $selection['candidates'][] = $candidate;
-            usort($selection['candidates'], fn (array $a, array $b): int => $a['k'] <=> $b['k']);
-        }
-        $selection['k'] = $k;
-        $selection['folds'] = $folds;
-        $selection['selection'] = 'pattern_ablation_same_k_then_holdout';
-
-        return $selection;
     }
 
     private function elapsedMs(int $startedNs): int

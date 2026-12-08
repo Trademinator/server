@@ -17,9 +17,22 @@ use Throwable;
 
 final class ModelStore
 {
+    public function __construct(private ProductionModelStorage $payloads) {}
     public static function marketKey(string $exchange, string $symbol, string $period): string
     {
         return hash('sha256', "$exchange|$symbol|$period");
+    }
+
+    /** Unmarked legacy models use KNN; explicit unknown learners must never reach production. */
+    public static function supportsProductionAlgorithms(array $report): bool
+    {
+        foreach (['outcome', 'action'] as $target) {
+            if (($report[$target]['algorithmic']['algorithm'] ?? WeightedKnnAlgorithm::ID) !== WeightedKnnAlgorithm::ID) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public static function isReadyReport(?array $report): bool
@@ -27,6 +40,7 @@ final class ModelStore
         return $report !== null && ($report['feature_version'] ?? null) === FeatureEngine::VERSION
             && FeatureSchema::modelCompatible($report)
             && self::rubixCompatible($report)
+            && self::supportsProductionAlgorithms($report)
             && ($report['status'] ?? null) === 'ready'
             && ($report['validation_version'] ?? null) === IntelligenceTrainer::VERSION
             && ($report['trained_as_of_ms'] ?? 0) > KnowledgeWindow::fromMs(now()->getTimestampMs());
@@ -35,6 +49,9 @@ final class ModelStore
     /** Check current eligibility and the model header without hydrating knowledge sidecars. */
     public function currentUnavailableReason(string $id, string $expectedHash, ?array $report): ?string
     {
+        if ($report !== null && ! self::supportsProductionAlgorithms($report)) {
+            return 'unsupported_model_algorithm';
+        }
         if (! self::isReadyReport($report)) {
             return $report !== null
                 && ($report['trained_as_of_ms'] ?? 0) <= KnowledgeWindow::fromMs(now()->getTimestampMs())
@@ -59,8 +76,14 @@ final class ModelStore
     /** @return array<string, array{ready: bool, reason: string}> */
     public static function knnReadiness(?array $report): array
     {
+        return self::intelligenceReadiness($report);
+    }
+
+    public static function intelligenceReadiness(?array $report): array
+    {
         $unavailable = match (true) {
             $report === null => 'no_model',
+            ! self::supportsProductionAlgorithms($report) => 'unsupported_model_algorithm',
             ! self::rubixCompatible($report) => 'model_version_mismatch',
             ($report['validation_version'] ?? null) !== IntelligenceTrainer::VERSION => 'model_version_mismatch',
             ! FeatureSchema::modelCompatible($report) => 'model_schema_outdated',
@@ -110,23 +133,12 @@ final class ModelStore
 
     public function knowledgePath(string $id): string
     {
-        if (! Str::isUuid($id)) {
-            throw new InvalidArgumentException('Model ID must be a UUID.');
-        }
-
-        return rtrim(config('intelligence.path'), '/').'/'.$id.'.knowledge.jsonl';
+        return $this->payloads->knowledgePath($id);
     }
 
-    /** One sidecar per KNN source; do not allow arbitrary paths from model data. */
     public function humanKnowledgePath(string $id, string $source): string
     {
-        if (! in_array($source, ['outcome', 'action'], true)) {
-            throw new InvalidArgumentException('Unknown human knowledge source.');
-        }
-
-        $modelPath = $this->path($id);
-
-        return substr($modelPath, 0, -strlen('.model')).'.'.$source.'.knowledge.jsonl';
+        return $this->payloads->humanKnowledgePath($id, $source);
     }
 
     public function coinGeckoPath(string $id): string
@@ -158,6 +170,9 @@ final class ModelStore
     /** Recheck the optional guard inside the transaction before publication can commit. */
     public function save(array $artifact, ?Closure $beforeCommit = null): array
     {
+        if (! self::supportsProductionAlgorithms($artifact)) {
+            throw new InvalidArgumentException('Cannot publish an unsupported production algorithm.');
+        }
         if (! FeatureSchema::modelCompatible($artifact)) {
             throw new InvalidArgumentException('Cannot publish model with obsolete feature schema.');
         }
@@ -167,43 +182,17 @@ final class ModelStore
         $id = (string) Str::uuid7();
         $artifact['model_id'] = $id;
         $artifact['created_at'] = now()->toIso8601String();
-        $artifact['format_version'] = 'm4-intelligence-v3';
+        $artifact['format_version'] = $this->payloads->formatVersion();
         $artifact['rubix_ml_major'] = \Rubix\ML\VERSION;
         $artifact['rubix_ml_version'] = InstalledVersions::getPrettyVersion('rubix/ml');
         $path = $this->path($id);
-        $knowledgePath = $this->knowledgePath($id);
         if (! is_dir(dirname($path)) && ! mkdir(dirname($path), 0700, true)) {
             throw new RuntimeException('Cannot create private model directory.');
         }
 
-        $sidecars = [
-            $knowledgePath,
-            $this->humanKnowledgePath($id, 'outcome'),
-            $this->humanKnowledgePath($id, 'action'),
-            $this->coinGeckoPath($id),
-        ];
+        $sidecars = [...$this->payloads->paths($id), $this->coinGeckoPath($id)];
         try {
-            // Refuse a metadata-only artifact: quietly writing empty knowledge
-            // files here would change trained predictions without retraining.
-            if (! array_key_exists('knowledge', $artifact) && ($artifact['knowledge_rows'] ?? 0) > 0) {
-                throw new RuntimeException('Automatic KNN knowledge must be supplied when saving a model.');
-            }
-            // Never serialize the training rows used during inference. A bounded
-            // nearest-neighbor scan can stream all three verified JSONL sidecars.
-            $artifact['knowledge_sha256'] = $this->publishRows($knowledgePath, $artifact['knowledge'] ?? []);
-            unset($artifact['knowledge']);
-            foreach (['outcome', 'action'] as $source) {
-                $artifact[$source]['human'] ??= [];
-                $bundle = &$artifact[$source]['human'];
-                if (! array_key_exists('knowledge', $bundle) && ($bundle['knowledge_rows'] ?? 0) > 0) {
-                    throw new RuntimeException('Human '.$source.' knowledge must be supplied when saving a model.');
-                }
-                $bundle['knowledge_sha256'] = $this->publishRows(
-                    $this->humanKnowledgePath($id, $source), $bundle['knowledge'] ?? []
-                );
-                unset($bundle['knowledge'], $bundle['estimator']);
-                unset($bundle);
-            }
+            $this->payloads->publish($id, $artifact);
             // Persist the compact optional forest separately, keeping model metadata
             // and the report free of estimator objects during HTTP reads.
             if (($artifact['coingecko_insight']['estimator'] ?? null) instanceof RandomForest) {
@@ -216,10 +205,6 @@ final class ModelStore
                 $artifact['coingecko_insight']['estimator_sha256'] = hash('sha256', $forestBytes);
             }
             unset($artifact['coingecko_insight']['estimator']);
-            // These old aliases are retained as metadata, not as second copies
-            // of potentially hundreds of thousands of human training rows.
-            $artifact['human_guidance'] = $artifact['outcome']['human'];
-            $artifact['candle_guidance'] = $artifact['action']['human'];
             $bytes = serialize($artifact);
             $report = $artifact;
             unset($report['patterns'], $report['lead_lag']['models'], $report['knowledge_sha256']);
@@ -316,20 +301,7 @@ final class ModelStore
     public function load(string $id): array
     {
         $artifact = $this->loadArtifact($id);
-        if (in_array($artifact['format_version'] ?? null, ['m4-intelligence-v2', 'm4-intelligence-v3'], true)) {
-            $artifact['knowledge'] = iterator_to_array($this->knowledge($artifact), false);
-        }
-        if (($artifact['format_version'] ?? null) === 'm4-intelligence-v3') {
-            foreach (['outcome', 'action'] as $source) {
-                $artifact[$source]['human']['knowledge'] = iterator_to_array(
-                    $this->humanKnowledge($artifact, $source), false
-                );
-            }
-            // Keep full artifact loading compatible with older admin/test callers;
-            // inference and model-info deliberately never materialize these rows.
-            $artifact['human_guidance'] = $artifact['outcome']['human'];
-            $artifact['candle_guidance'] = $artifact['action']['human'];
-        }
+        $this->payloads->hydrate($artifact);
 
         return $artifact;
     }
@@ -402,13 +374,15 @@ JSON_OBJECT(
         'schema', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.schema')),
         'status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.status')),
         'reason', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.reason')),
-        'algorithmic', JSON_OBJECT('status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.algorithmic.status'))),
+        'algorithmic', JSON_OBJECT('status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.algorithmic.status')),
+            'algorithm', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.algorithmic.algorithm'))),
         'human', JSON_OBJECT('status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.human.status')))
     ),
     'action', JSON_OBJECT(
         'status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.action.status')),
         'reason', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.action.reason')),
-        'algorithmic', JSON_OBJECT('status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.action.algorithmic.status'))),
+        'algorithmic', JSON_OBJECT('status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.action.algorithmic.status')),
+            'algorithm', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.action.algorithmic.algorithm'))),
         'human', JSON_OBJECT('status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.action.human.status')))
     )
 )
@@ -459,96 +433,20 @@ SQL;
 
     public function knowledge(array $artifact): iterable
     {
-        if (($artifact['format_version'] ?? null) === 'm4-intelligence-v1') {
-            yield from $artifact['knowledge'] ?? [];
-
-            return;
-        }
-        if (! in_array($artifact['format_version'] ?? null, ['m4-intelligence-v2', 'm4-intelligence-v3'], true)) {
-            throw new RuntimeException('Unsupported intelligence artifact.');
-        }
-
-        yield from $this->readRows($this->knowledgePath($artifact['model_id']),
-            (string) ($artifact['knowledge_sha256'] ?? ''), 'Intelligence model knowledge');
+        return $this->payloads->knowledge($artifact);
     }
 
-    /** Human rows are inline only in legacy v1/v2 models. */
     public function humanKnowledge(array $artifact, string $source): iterable
     {
-        if (! in_array($source, ['outcome', 'action'], true)) {
-            throw new InvalidArgumentException('Unknown human knowledge source.');
-        }
-        if (($artifact['format_version'] ?? null) === 'm4-intelligence-v3') {
-            yield from $this->readRows($this->humanKnowledgePath($artifact['model_id'], $source),
-                (string) ($artifact[$source]['human']['knowledge_sha256'] ?? ''), 'Human '.$source.' knowledge');
-
-            return;
-        }
-        if (! in_array($artifact['format_version'] ?? null, ['m4-intelligence-v1', 'm4-intelligence-v2'], true)) {
-            throw new RuntimeException('Unsupported intelligence artifact.');
-        }
-
-        yield from $artifact[$source]['human']['knowledge'] ?? [];
+        return $this->payloads->humanKnowledge($artifact, $source);
     }
 
     /** Verify all three knowledge digests without growing the PHP heap with rows. */
     public function verify(string $id): void
     {
         $artifact = $this->loadArtifact($id);
-        foreach ($this->knowledge($artifact) as $_) {
-            // Checksums are finalized only after the full stream is consumed.
-        }
-        foreach (['outcome', 'action'] as $source) {
-            foreach ($this->humanKnowledge($artifact, $source) as $_) {
-            }
-        }
+        $this->payloads->verify($artifact);
         $this->coinGeckoEstimator($artifact);
-    }
-
-    private function publishRows(string $path, iterable $rows): string
-    {
-        $handle = fopen($path.'.tmp', 'wb');
-        if ($handle === false) {
-            throw new RuntimeException('Cannot create private model knowledge file.');
-        }
-        $hash = hash_init('sha256');
-        try {
-            foreach ($rows as $row) {
-                $line = json_encode($row, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION)."\n";
-                if (fwrite($handle, $line) !== strlen($line)) {
-                    throw new RuntimeException('Cannot write private model knowledge file.');
-                }
-                hash_update($hash, $line);
-            }
-        } finally {
-            fclose($handle);
-        }
-        if (! chmod($path.'.tmp', 0600) || ! rename($path.'.tmp', $path)) {
-            throw new RuntimeException('Cannot publish private model knowledge file.');
-        }
-
-        return hash_final($hash);
-    }
-
-    private function readRows(string $path, string $expectedHash, string $description): iterable
-    {
-        $handle = is_file($path) ? fopen($path, 'rb') : false;
-        if ($handle === false) {
-            throw new RuntimeException($description.' is missing.');
-        }
-
-        $hash = hash_init('sha256');
-        try {
-            while (($line = fgets($handle)) !== false) {
-                hash_update($hash, $line);
-                yield json_decode($line, true, flags: JSON_THROW_ON_ERROR);
-            }
-        } finally {
-            fclose($handle);
-        }
-        if (! hash_equals($expectedHash, hash_final($hash))) {
-            throw new RuntimeException($description.' checksum does not match.');
-        }
     }
 
     private function loadArtifact(string $id): array
@@ -569,13 +467,20 @@ SQL;
             throw new ModelUnavailable($id, 'model_checksum_mismatch');
         }
         // Check independently stored JSON before any old Rubix __unserialize() can run.
-        $this->requireCompatibleRubix(json_decode($record->report, true, flags: JSON_THROW_ON_ERROR), $id);
+        $report = json_decode($record->report, true, flags: JSON_THROW_ON_ERROR);
+        if (! self::supportsProductionAlgorithms($report)) {
+            throw new ModelUnavailable($id, 'unsupported_model_algorithm');
+        }
+        $this->requireCompatibleRubix($report, $id);
         // Only our private artifacts, authenticated by the independently stored DB digest, are decoded.
         // Never accept arbitrary uploaded or user-supplied serialized models.
         $artifact = unserialize($bytes);
-        if (! is_array($artifact) || ! in_array($artifact['format_version'] ?? null, ['m4-intelligence-v1', 'm4-intelligence-v2', 'm4-intelligence-v3'], true)
+        if (! is_array($artifact) || ! $this->payloads->supportsFormat(is_string($artifact['format_version'] ?? null) ? $artifact['format_version'] : null)
             || ($artifact['model_id'] ?? null) !== $id) {
             throw new RuntimeException('Unsupported intelligence artifact.');
+        }
+        if (! self::supportsProductionAlgorithms($artifact)) {
+            throw new ModelUnavailable($id, 'unsupported_model_algorithm');
         }
         $this->requireCompatibleRubix($artifact, $id);
 

@@ -418,9 +418,7 @@ final class WeightedKnn
 
     public static function abstain(string $reason): array
     {
-        return ['action' => 'hodl', 'confidence' => 0.0, 'reason' => $reason,
-            'neighbors' => 0, 'effective_neighbors' => 0.0, 'similarity' => 0.0,
-            'votes' => ['buy' => 0.0, 'hodl' => 0.0, 'sell' => 0.0]];
+        return SignalAbstention::action($reason);
     }
 
     private function prepareVector(array $vector, ?int $dimensions = null): array

@@ -188,7 +188,7 @@ final class KnowledgeWaterfall
                     .($latestReport['reason'] ?? $latestReport['status'] ?? 'unavailable').'.',
                     is_int($latestReport['trained_as_of_ms'] ?? null) ? $latestReport['trained_as_of_ms'] : null);
         } else {
-            $readiness = ModelStore::knnReadiness($report);
+            $readiness = ModelStore::intelligenceReadiness($report);
             $actionReady = $readiness['action']['ready'] ?? false;
             $outcomeReady = $readiness['outcome']['ready'] ?? false;
             $trainedAt = is_int($report['trained_as_of_ms'] ?? null) ? $report['trained_as_of_ms'] : null;
