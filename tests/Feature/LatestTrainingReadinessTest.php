@@ -155,7 +155,7 @@ it('preserves the healthy published signal and its thresholds when a newer train
     $this->actingAs($user)->get(route('markets.intelligence', $subscription->getKey()))->assertOk()
         ->assertViewHas('report', fn (array $report): bool => $report['model_id'] === $published['model_id'])
         ->assertViewHas('trainingReport', fn (array $report): bool => $report['model_id'] === $latest['model_id'])
-        ->assertViewHas('signalSettings', fn (array $settings): bool => $settings['min_confidence'] === 0.61)
+        ->assertSee('Published model parameters')->assertSee('61.00%')->assertSee('93.00%')
         ->assertSee('Production: Available')
         ->assertSee('Action<strong>BUY</strong>', false)->assertSee('71.0%')
         ->assertSee('Outcome KNN: Not ready — Tuning validation has not passed')

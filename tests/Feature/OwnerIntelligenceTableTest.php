@@ -142,7 +142,7 @@ it('filters and sorts before pagination while preserving controls and resetting 
         ->assertSee(route('owner.intelligence', $filters + ['page' => 2]));
     $secondPage->assertOk()->assertViewHas('models', fn ($models) => $models->pluck('model_id')->all() === [$ids[1], $ids[0]])
         ->assertSee(route('owner.intelligence', array_replace($filters, ['direction' => 'asc'])))
-        ->assertSee(route('owner.intelligence', array_replace($filters, ['sort' => 'k', 'direction' => 'asc'])))
+        ->assertSee(route('owner.intelligence', array_replace($filters, ['sort' => 'algorithm', 'direction' => 'asc'])))
         ->assertSee(route('owner.intelligence', array_diff_key($filters, ['q' => true])))
         ->assertSee('name="sort" value="knowledge_rows"', false)
         ->assertSee('name="direction" value="desc"', false);
@@ -189,11 +189,11 @@ it('shows persisted auto-label d H and independent K diagnostics', function () {
 
     $this->actingAs($owner)->get(route('owner.intelligence'))
         ->assertOk()
-        ->assertSee('Auto-label / d / H / K diagnostics')
+        ->assertSee('Auto-label / d / H diagnostics')
         ->assertSee('87 / 30 minimum observations')
         ->assertSee('d=6')
-        ->assertSee('Outcome 9')
-        ->assertSee('Action 17')
+        ->assertSee('Outcome · Weighted KNN')->assertSee('K (neighbors): 9')
+        ->assertSee('Action · Weighted KNN')->assertSee('K (neighbors): 17')
         ->assertSee('H</strong> = round(Σ(d × frequency) / Σfrequency)', false);
 });
 
@@ -301,4 +301,16 @@ it('keeps production availability when a newer training attempt does not qualify
         ->assertViewHas('models', fn ($models) => $models->first()->model_id === $head
             && $models->first()->training_summary['model_id'] === $latest);
     $this->assertDatabaseHas('intelligence_heads', ['model_id' => $head]);
+});
+
+it('sorts explicit learner identities and excludes non-KNN rows from the legacy K ordering', function () {
+    $owner = intelligenceTableOwner();
+    $knn = intelligenceTableModel(['k' => 7, 'outcome' => ['algorithmic' => ['algorithm' => 'weighted_knn']]]);
+    $forest = intelligenceTableModel(['symbol' => 'ETH/USD', 'k' => 999,
+        'outcome' => ['algorithmic' => ['algorithm' => 'random_forest']]]);
+
+    $this->actingAs($owner)->get(route('owner.intelligence', ['sort' => 'algorithm', 'direction' => 'asc']))
+        ->assertOk()->assertViewHas('models', fn ($models) => $models->pluck('model_id')->all() === [$forest, $knn]);
+    $this->get(route('owner.intelligence', ['sort' => 'k', 'direction' => 'desc']))
+        ->assertOk()->assertViewHas('models', fn ($models) => $models->pluck('model_id')->all() === [$knn, $forest]);
 });

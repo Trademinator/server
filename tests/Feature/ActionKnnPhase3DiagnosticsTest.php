@@ -103,7 +103,7 @@ it('shows Outcome and Action failures separately, with HOLD and abstention diagn
     MarketFeed::query()->create(['market_id' => $market->getKey(), 'selected_period' => '15m']);
 
     $this->actingAs($owner)->get(route('owner.intelligence'))
-        ->assertOk()->assertSee('Outcome / Action KNN holdout diagnostics')
+        ->assertOk()->assertSee('Outcome / Action holdout diagnostics')
         ->assertSee('Algorithmic Action KNN')
         ->assertSee('Supported HOLD versus abstention')
         ->assertSee('Natural BUY / HOLD / SELL labels');

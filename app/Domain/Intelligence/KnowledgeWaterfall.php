@@ -202,7 +202,7 @@ final class KnowledgeWaterfall
             } elseif ($trainedAt === null) {
                 $ai = $this->stage('red', 'Model has no trustworthy training cutoff.');
             } else {
-                $ai = $this->byAge($trainedAt, $nowMs, 'Both KNN components are ready.',
+                $ai = $this->byAge($trainedAt, $nowMs, 'Both intelligence components are ready.',
                     'Published model is becoming old but remains usable.', 'Published model is beyond the knowledge age limit.');
             }
             if ($historyDirty && $ai['state'] === 'green') {

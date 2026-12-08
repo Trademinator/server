@@ -24,7 +24,7 @@
         @if (session('status'))<p class="guide-notice" role="status">{{ session('status') }}</p>@endif
         <div class="grid gap-3 sm:grid-cols-2 {{ auth()->user()->can('manage-server') ? ($attentionCount > 0 ? 'xl:grid-cols-4' : 'xl:grid-cols-3') : 'lg:grid-cols-3' }}" aria-label="Dashboard overview" data-dashboard-overview>
             <a class="dashboard-stat" href="#subscriptions"><span>{{ $ownerViewingAll ? 'Markets followed by users' : 'Markets you follow' }}</span><strong>{{ $totals['followed'] }}</strong><small>Active subscriptions in this scope</small></a>
-            <a class="dashboard-stat" href="#subscriptions"><span>Latest training readiness</span><div class="my-2"><x-knn-readiness :counts="$totals" :total="$totals['followed']" /></div><small>{{ $ownerViewingAll ? 'Across all active subscriptions' : 'Across all markets you follow' }}</small></a>
+            <a class="dashboard-stat" href="#subscriptions"><span>Latest training readiness</span><div class="my-2"><x-intelligence-readiness :counts="$totals" :total="$totals['followed']" /></div><small>{{ $ownerViewingAll ? 'Across all active subscriptions' : 'Across all markets you follow' }}</small></a>
             @can('manage-server')
             <button type="button" class="dashboard-stat" data-attention-toggle aria-controls="attention" aria-expanded="false" @if ($attentionCount === 0) hidden @endif><span>Needs attention</span><strong data-attention-count>{{ $attentionCount }}</strong><small>Collection or history on this page</small></button>
             @endcan
@@ -128,9 +128,9 @@
                 <div class="grid gap-3 lg:grid-cols-3 mt-4">
                     <div class="dashboard-stat">
                         <h3>1. Usable history</h3>
-                        @if ($progress['history'])<x-intelligence-progress :label="$progress['history']['sampled'] ? 'Potential training rows (checked sample)' : 'Potential training rows'" :value="$progress['history']['potential']" :target="$progress['minimum']" native />
+                        @if ($progress['history'] && $progress['requirements_available'])<x-intelligence-progress :label="$progress['history']['sampled'] ? 'Potential training rows (checked sample)' : 'Potential training rows'" :value="$progress['history']['potential']" :target="$progress['minimum']" native />
                             @if ($progress['history']['sampled'])<p class="guide-help">Checked the latest {{ \App\Helpers\Decimal::format($progress['history']['checked']) }} of {{ \App\Helpers\Decimal::format($progress['history']['closed']) }} rows in the available history. Older eligible rows are also available to training.</p>@endif
-                        @else<p>Waiting for a selected candle period and complete features.</p>@endif
+                        @elseif (!$progress['requirements_available'])<p>Training requirements are unavailable for this algorithm.</p>@else<p>Waiting for a selected candle period and complete features.</p>@endif
                         <p class="guide-help">Estimate before source checks and model-specific exclusions.</p>
                     </div>
                     <div class="dashboard-stat">
@@ -140,8 +140,8 @@
                     </div>
                     <div class="dashboard-stat">
                         <h3>3. Validation</h3>
-                        <x-knn-readiness :report="$details['training_report']" :coingecko="$details['coingecko']" />
-                        <p class="guide-help">Green: Outcome KNN. Blue: Action KNN. Yellow: fresh CoinGecko core context (optional 24-hour trends and category data may still be warming up). Each KNN check describes a current, validated component in the latest training build. Production availability is shown below. Readiness does not guarantee a signal for every candle.</p>
+                        <x-intelligence-readiness :report="$details['training_report']" :coingecko="$details['coingecko']" />
+                        <p class="guide-help">Outcome and Action checks describe the current validated components in the latest training build. CoinGecko indicates fresh optional context. Production availability is shown below. Readiness does not guarantee a signal for every candle.</p>
                     </div>
                 </div>
                 <x-training-model-status :training-report="$details['training_report']" :production-report="$details['report']" class="mt-3" />
@@ -150,7 +150,7 @@
                 @if ($progress['issues'])<ul class="list-disc pl-5 mt-3">@foreach ($progress['issues'] as $issue)<li>{{ $issue }}</li>@endforeach</ul>@endif
                 @if ($details['signal'] && $details['signal_fresh'])
                     <div class="guide-notice mt-4"><strong>{{ \App\Domain\Intelligence\SignalJournal::label($details['signal']->action, $details['signal']->reason) }}</strong> · {{ \App\Domain\Intelligence\SignalJournal::explain($details['signal']->reason) }}
-                        @if (\App\Domain\Intelligence\SignalJournal::hasDecision($details['signal']->action, $details['signal']->reason))<p>Confidence score: {{ $number(($details['signal']->payload['confidence'] ?? 0) * 100, 1) }}% · Effective neighbors: {{ $number($details['signal']->payload['effective_neighbors'] ?? null, 1) }}. Confidence is an evidence score, not a probability of profit.</p>@endif</div>
+                        @if (\App\Domain\Intelligence\SignalJournal::hasDecision($details['signal']->action, $details['signal']->reason))<p>Confidence score: {{ $number(($details['signal']->payload['confidence'] ?? 0) * 100, 1) }}%. Confidence is an evidence score, not a probability of profit.</p><x-algorithm-prediction-evidence :signal="$details['signal']->payload" :report="$details['report']" compact />@endif</div>
                 @else<p class="guide-notice mt-4">No current recorded signal is available. Collection and the scheduled signal recorder must run before a fresh observation appears.</p>@endif
             </section>
             <section class="guide-panel" aria-labelledby="journal-title"><h2 id="journal-title">Recorded signal journal · {{ $market->symbol }}</h2><p>Latest 20 Server observations with any Client reports linked to the exact immutable signal. No report means Unknown.</p>
@@ -158,7 +158,7 @@
                     @forelse ($details['history'] as $signal)
                         @php($reports = $details['client_reports']->get($signal->getKey(), collect()))
                         @php($latestReport = $reports->last())
-                        <tr><td><x-display-time :value="$signal->recorded_at_ms" unit="milliseconds" /></td><td>{{ \App\Domain\Intelligence\SignalJournal::label($signal->action, $signal->reason) }}</td><td>{{ \App\Domain\Intelligence\SignalJournal::explain($signal->reason) }}<details><summary>Trace this observation</summary><p>Source candle closed: <x-display-time :value="$signal->decision_at_ms" unit="milliseconds" /><br>Period: {{ $signal->period }}<br>Model: {{ $signal->model_id ?? 'None' }}<br>Signal: {{ $signal->getKey() }}<br>Horizon: {{ $signal->payload['horizon_candles'] ?? 'Unknown' }} candles<br>Confidence score: {{ \App\Domain\Intelligence\SignalJournal::hasDecision($signal->action, $signal->reason) ? $number(($signal->payload['confidence'] ?? 0) * 100, 1).'%' : 'Not supported' }}</p></details></td><td>
+                        <tr><td><x-display-time :value="$signal->recorded_at_ms" unit="milliseconds" /></td><td>{{ \App\Domain\Intelligence\SignalJournal::label($signal->action, $signal->reason) }}</td><td>{{ \App\Domain\Intelligence\SignalJournal::explain($signal->reason) }}<details><summary>Trace this observation</summary><p>Source candle closed: <x-display-time :value="$signal->decision_at_ms" unit="milliseconds" /><br>Period: {{ $signal->period }}<br>Model: {{ $signal->model_id ?? 'None' }}<br>Signal: {{ $signal->getKey() }}<br>Horizon: {{ $signal->payload['horizon_candles'] ?? 'Unknown' }} candles<br>Confidence score: {{ \App\Domain\Intelligence\SignalJournal::hasDecision($signal->action, $signal->reason) ? $number(($signal->payload['confidence'] ?? 0) * 100, 1).'%' : 'Not supported' }}</p><x-algorithm-prediction-evidence :signal="$signal->payload" /></details></td><td>
                             @if ($latestReport)
                                 <strong>{{ strtoupper($latestReport->event) }}@if($latestReport->side) · {{ strtoupper($latestReport->side) }}@endif</strong><br>
                                 <span><x-display-time :value="$latestReport->occurred_at_ms" unit="milliseconds" /></span>

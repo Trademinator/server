@@ -86,7 +86,7 @@ it('shows validation reports without loading a serialized model artifact', funct
     DB::table('intelligence_heads')->insert(['market_key' => $key, 'model_id' => $model, 'updated_at' => now()]);
 
     $this->actingAs($owner)->get('/owner/intelligence')->assertOk()->assertSee('227')->assertSee('no_eligible_k');
-    $this->get('/owner/intelligence/'.$model)->assertOk()->assertSee('K selection and chronological validation');
+    $this->get('/owner/intelligence/'.$model)->assertOk()->assertSee('Outcome KNN · algorithm diagnostics')->assertSee('Raw recorded selection / holdout');
 });
 
 it('suspends accounts and subscriptions while preserving other users shared feeds', function () {

@@ -43,34 +43,27 @@
         <header class="guide-hero">
             <p><a href="{{ route($ownerRoute ? 'owner.evaluations.index' : 'human-training.evaluations.index') }}">← Model evaluations</a></p>
             <h1>{{ $report['exchange'] ?? '—' }} · {{ $report['symbol'] ?? '—' }} · {{ $report['period'] ?? '—' }}</h1>
-            <p>{{ $report['knn_engine'] ?? 'Legacy model' }} · model {{ $model }} · chronological holdout observations only</p>
+            <p>{{ \App\View\IntelligencePresentation::targetLabel($report, 'outcome') }} / {{ \App\View\IntelligencePresentation::targetLabel($report, 'action') }} · model {{ $model }} · chronological holdout observations only</p>
         </header>
-        @php($a = $report['action']['algorithmic']['holdout'] ?? [])
-        @php($o = $report['outcome']['algorithmic']['holdout'] ?? [])
+        @php $a = $report['action']['algorithmic']['holdout'] ?? []; @endphp
+        @php $o = $report['outcome']['algorithmic']['holdout'] ?? []; @endphp
         <div class="guide-grid">
-            <section class="guide-panel">
-                <h2>Action KNN</h2>
-                <p>Directional precision: <strong>{{ isset($a['semantic_precision']) ? number_format(100*$a['semantic_precision'], 2).'%' : '—' }}</strong></p>
-                <p>Coverage: {{ isset($a['coverage']) ? number_format(100*$a['coverage'], 2).'%' : '—' }}</p>
-                <p>Correct / predictions: {{ $a['correct'] ?? '—' }} / {{ $a['directional'] ?? '—' }}</p>
-                <p>Supported HOLD: {{ $a['supported_holds'] ?? '—' }} · Abstained: {{ $a['abstained'] ?? '—' }}</p>
-                <p>Readiness: {{ $report['action']['algorithmic']['reason'] ?? 'Unavailable' }}</p>
-            </section>
-            <section class="guide-panel">
-                <h2>Outcome KNN</h2>
-                <p>Macro F1: <strong>{{ isset($o['macro_f1']) ? number_format(100*$o['macro_f1'], 2).'%' : '—' }}</strong></p>
-                <p>Coverage: {{ isset($o['coverage']) ? number_format(100*$o['coverage'], 2).'%' : '—' }}</p>
-                <p>Supported: {{ $o['supported'] ?? '—' }} · Abstained: {{ $o['abstained'] ?? '—' }}</p>
-                <p>Readiness: {{ $report['outcome']['algorithmic']['reason'] ?? 'Unavailable' }}</p>
-            </section>
+            @foreach (['action', 'outcome'] as $target)
+                @php $diagnostics = $algorithmDiagnostics[$target] ?? \App\View\IntelligencePresentation::diagnostics($report, $target); @endphp
+                <section class="guide-panel">
+                    <h2>{{ \App\View\IntelligencePresentation::targetLabel($report, $target) }}</h2>
+                    <p>Readiness: {{ $report[$target]['algorithmic']['reason'] ?? 'Unavailable' }}</p>
+                    <x-algorithm-diagnostics :diagnostics="$diagnostics" :feature-keys="$report['keys'] ?? []" />
+                </section>
+            @endforeach
         </div>
         <section class="guide-panel">
             <h2>Rubix ML research tournament</h2>
-            <p class="guide-help">Four separate Rubix classifiers compete on the same chronological sample: Weighted KNN, Classification Tree, Random Forest and Multilayer Perceptron. Research rankings do not select production signals or execute trades. Results require a separate CLI research run.</p>
+            <p class="guide-help">Research classifiers compete on the same chronological sample. Research rankings do not select production signals or execute trades. Results require a separate CLI research run.</p>
             @if($tournament)
                 @foreach(['outcome' => 'Five-class Outcome', 'action' => 'BUY / HOLD / SELL Action'] as $task => $caption)
-                    @php($competition = $tournament['tasks'][$task] ?? [])
-                    <h3>{{ $caption }} · research leader: {{ $competition['research_leader'] ?? 'No eligible champion' }}</h3>
+                    @php $competition = $tournament['tasks'][$task] ?? []; @endphp
+                    <h3>{{ $caption }} · research leader: {{ isset($competition['research_leader']) ? \App\Domain\Intelligence\AlgorithmDiagnostics::label($competition['research_leader']) : 'No eligible champion' }}</h3>
                     <p class="guide-help">Training {{ $competition['train_rows'] ?? 0 }} · untouched holdout {{ $competition['holdout_rows'] ?? 0 }} · model ID is unchanged</p>
                     @if(isset($competition['baseline']))
                         <p class="guide-help">Training-only baseline: majority {{ $competition['baseline']['majority_class'] ?? '—' }} ·
@@ -81,12 +74,12 @@
                     <p class="guide-help">Ranked by eligibility first, then walk-forward mean, lowest fold and coverage. A research champion must also pass final holdout confirmation; an ineligible candidate can never become champion.</p>
                     <div class="evaluation-candidates">
                         @foreach(($competition['ranked_candidates'] ?? $competition['candidates'] ?? []) as $name => $candidate)
-                            <section class="evaluation-candidate" aria-label="{{ str_replace('_', ' ', ucwords($name, '_')) }} evaluation">
+                            <section class="evaluation-candidate" aria-label="{{ \App\Domain\Intelligence\AlgorithmDiagnostics::label($name) }} evaluation">
                                 {{-- Row 1: algorithm identity, status and winner --}}
                                 <div class="evaluation-candidate-row evaluation-candidate-heading">
                                     <div>
                                         <span class="evaluation-candidate-rank" aria-label="Research rank {{ $loop->iteration }}">#{{ $loop->iteration }}</span>
-                                        <strong class="evaluation-candidate-name">{{ str_replace('_', ' ', ucwords($name, '_')) }}</strong>
+                                        <strong class="evaluation-candidate-name">{{ \App\Domain\Intelligence\AlgorithmDiagnostics::label($name) }}</strong>
                                         @if(($competition['research_leader'] ?? null) === $name)
                                             <span class="evaluation-candidate-trophy" role="img" aria-label="Research champion" title="Research champion">🏆</span>
                                         @endif
@@ -97,8 +90,8 @@
                                 </div>
                                 {{-- Row 2: scoring --}}
                                 <div class="evaluation-candidate-row">
-                                    <div class="evaluation-candidate-stat"><span>{{ $task === 'outcome' ? 'Macro F1' : 'BUY/SELL precision' }}</span><strong>{{ isset($candidate['score']) ? number_format(100*$candidate['score'], 1).'%' : '—' }}</strong></div>
-                                    <div class="evaluation-candidate-stat"><span>Coverage</span><strong>{{ isset($candidate['coverage']) ? number_format(100*$candidate['coverage'], 1).'%' : '—' }}</strong></div>
+                                    <div class="evaluation-candidate-stat"><span>{{ $task === 'outcome' ? 'Macro F1' : 'BUY/SELL precision' }}</span><strong>{{ ($candidate['status'] ?? null) === 'evaluated' && isset($candidate['score']) ? number_format(100*$candidate['score'], 1).'%' : '—' }}</strong></div>
+                                    <div class="evaluation-candidate-stat"><span>Coverage</span><strong>{{ ($candidate['status'] ?? null) === 'evaluated' && isset($candidate['coverage']) ? number_format(100*$candidate['coverage'], 1).'%' : '—' }}</strong></div>
                                     <div class="evaluation-candidate-stat"><span>Walk-forward mean</span><strong>{{ isset($candidate['walk_forward_mean']) ? number_format(100*$candidate['walk_forward_mean'], 1).'%' : '—' }}</strong></div>
                                     <div class="evaluation-candidate-stat"><span>Lowest fold</span><strong>{{ isset($candidate['walk_forward_min']) ? number_format(100*$candidate['walk_forward_min'], 1).'%' : '—' }}</strong></div>
                                 </div>
@@ -135,10 +128,13 @@
                                         @endif
                                     </div>
                                 </div>
-                                {{-- Row 5: execution resources --}}
                                 <div class="evaluation-candidate-row">
-                                    <div class="evaluation-candidate-stat"><span>Time</span><strong>{{ isset($candidate['elapsed_ms']) ? $candidate['elapsed_ms'].' ms' : '—' }}</strong></div>
-                                    <div class="evaluation-candidate-stat"><span>Peak memory</span><strong>{{ isset($candidate['peak_memory_mb']) ? $candidate['peak_memory_mb'].' MB' : '—' }}</strong></div>
+                                    <div class="evaluation-candidate-detail">
+                                        <details>
+                                            <summary>Algorithm parameters, statistics and validation</summary>
+                                            <x-algorithm-diagnostics :diagnostics="\App\Domain\Intelligence\AlgorithmDiagnostics::research($candidate, $name, $task)" :feature-keys="$tournament['feature_keys'] ?? []" />
+                                        </details>
+                                    </div>
                                 </div>
                             </section>
                         @endforeach
@@ -148,18 +144,18 @@
                 <p>No tournament results for this frozen dataset yet. Run <code>php -d memory_limit=512M artisan trademinator:tournament {{ $report['dataset_id'] ?? 'DATASET_UUID' }}</code> to evaluate challengers.</p>
             @endif
         </section>
-        @php($humanBundles = ['outcome' => ($report['outcome']['human'] ?? []), 'action' => ($report['action']['human'] ?? [])])
+        @php $humanBundles = ['outcome' => ($report['outcome']['human'] ?? []), 'action' => ($report['action']['human'] ?? [])]; @endphp
         @if(collect($humanBundles)->contains(fn ($bundle) => !empty($bundle)))
             <section class="guide-panel">
                 <h2>Human-trained models</h2>
-                <p class="guide-help">Human KNN evaluations are separate from the Rubix research tournament. Only metrics recorded in the model report are shown.</p>
+                <p class="guide-help">Human-trained evaluations are separate from the Rubix research tournament. Only metrics recorded in the model report are shown.</p>
                 <div class="evaluation-candidates">
                     @foreach($humanBundles as $task => $human)
                         @continue(empty($human))
-                        @php($metrics = $human['holdout'] ?? $human['tuning'] ?? [])
+                        @php $metrics = $human['holdout'] ?? $human['tuning'] ?? []; @endphp
                         <section class="evaluation-candidate" aria-label="Human-trained {{ ucfirst($task) }} evaluation">
                             <div class="evaluation-candidate-row evaluation-candidate-heading">
-                                <strong class="evaluation-candidate-name">Human {{ ucfirst($task) }} KNN</strong>
+                                <strong class="evaluation-candidate-name">Human {{ ucfirst($task) }} source</strong>
                                 <span class="evaluation-candidate-status {{ in_array(($human['status'] ?? ''), ['validated', 'ready'], true) ? 'is-evaluated' : 'is-unavailable' }}">
                                     {{ ucfirst(str_replace('_', ' ', $human['status'] ?? 'unavailable')) }}
                                 </span>
@@ -192,7 +188,7 @@
             <h2>Live research shadow evaluation</h2>
             <p class="guide-help">Shadow predictions are research-only and never sent to the Client. Scoring waits for independently finalized labels in a newer frozen dataset.</p>
             @forelse(($shadowSummary ?? []) as $shadow)
-                <p>{{ ucfirst($shadow['task']) }} · {{ str_replace('_', ' ', $shadow['algorithm']) }}:
+                <p>{{ ucfirst($shadow['task']) }} · {{ \App\Domain\Intelligence\AlgorithmDiagnostics::label($shadow['algorithm']) }}:
                     {{ $shadow['predictions'] }} recorded predictions,
                     {{ $shadow['scored'] }} scored,
                     {{ $shadow['scored'] ? number_format(100*$shadow['correct']/$shadow['scored'], 1).'%' : '—' }} correct among scored.
@@ -200,6 +196,9 @@
                         Awaiting finalized labels: {{ $shadow['predictions'] - $shadow['scored'] }}.
                     @endif
                 </p>
+                <details><summary>{{ ucfirst($shadow['task']) }} shadow parameters</summary>
+                    <x-algorithm-diagnostics :diagnostics="$shadow['diagnostics']" :feature-keys="$shadow['feature_keys'] ?? []" :validation="false" />
+                </details>
             @empty
                 <p>No published shadow challengers for this frozen dataset yet.</p>
             @endforelse
@@ -220,10 +219,10 @@
             <div class="flex flex-wrap gap-4">
                 <label for="evaluation-algorithm">Model</label>
                 <select id="evaluation-algorithm" data-algorithm>
-                    <option value="production">Current Champion ({{ str_contains((string) ($report['knn_engine'] ?? ''), 'weighted') ? 'Weighted KNN' : ($report['knn_engine'] ?? 'KNN') }})</option>
+                    <option value="production">Selected model ({{ \App\View\IntelligencePresentation::targetLabel($report, 'outcome') }} / {{ \App\View\IntelligencePresentation::targetLabel($report, 'action') }})</option>
                     @if($tournament)
-                        @foreach(['weighted_knn' => 'Weighted KNN', 'decision_tree' => 'Decision Tree', 'random_forest' => 'Random Forest', 'neural_network' => 'Neural Network'] as $name => $label)
-                            <option value="{{ $name }}">{{ $label }} (research)</option>
+                        @foreach(array_unique(array_merge(array_keys($tournament['tasks']['outcome']['candidates'] ?? []), array_keys($tournament['tasks']['action']['candidates'] ?? []))) as $name)
+                            <option value="{{ $name }}">{{ \App\Domain\Intelligence\AlgorithmDiagnostics::label($name) }} (research)</option>
                         @endforeach
                     @endif
                 </select>
@@ -233,7 +232,7 @@
             </div>
             <div data-evaluation-chart data-series='@json($series)' class="mt-3">
                 <p data-status role="status">Loading historical candles…</p>
-                <div data-canvas style="height: 430px; min-width: 0" role="img" aria-label="Candles with historical Action and Outcome KNN predictions"></div>
+                <div data-canvas style="height: 430px; min-width: 0" role="img" aria-label="Candles with historical Action and Outcome predictions"></div>
                 <p data-inspect class="guide-help">Hover over a candle to inspect predictions.</p>
             </div>
             @if(empty($series['candles']))<p class="guide-help">This version has no usable held-out candle trace. New model builds populate a bounded trace.</p>@endif
@@ -242,7 +241,7 @@
             @foreach(['Action' => $a, 'Outcome' => $o] as $label => $holdout)
                 <section class="guide-panel">
                     <h2>{{ $label }} confusion matrix</h2>
-                    @php($matrix = $holdout['confusion'] ?? [])
+                    @php $matrix = $holdout['confusion'] ?? []; @endphp
                     <div class="review-table-wrap"><table>
                         <thead><tr><th>Actual / Predicted</th>@foreach(array_keys($matrix) as $name)<th>{{ $name }}</th>@endforeach</tr></thead>
                         <tbody>@foreach($matrix as $actual => $predictions)<tr><th>{{ $actual }}</th>@foreach(array_keys($matrix) as $name)<td>{{ $predictions[$name] ?? 0 }}</td>@endforeach</tr>@endforeach</tbody>

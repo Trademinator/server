@@ -62,7 +62,7 @@ it('requires fresh complete context for the exact market while remaining indepen
     expect($state)->toBe(['ready' => $ready, 'reason' => $reason]);
     $view = $this->blade('<x-knn-readiness :coingecko="$context" />', ['context' => $state]);
     $view->assertSee('CoinGecko context: '.($ready ? 'Ready' : 'Not ready'))
-        ->assertSee('Outcome KNN: Not ready')->assertSee('Action KNN: Not ready');
+        ->assertSee('Outcome: Not ready')->assertSee('Action: Not ready');
     expect(substr_count((string) $view, '>✓</span>'))->toBe((int) $ready);
 })->with([
     'ready even without technical features or a trained model' => [[], true, 'ready'],

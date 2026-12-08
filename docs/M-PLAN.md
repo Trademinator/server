@@ -149,6 +149,8 @@ M4.5.1 deliberately keeps legacy K, action K, outcome_knn, action_knn and histor
 
 M4.5.2 adds the versioned algorithm-diagnostics-v1 contract to automatic Outcome and Action reports, recorded prediction diagnostics, research evaluations and newly published shadow artifacts. Parameters carry labels, types, effective values, fixed/configured/tuned modes and known limits; validation and statistics retain target-specific meanings. Legacy descriptions use persisted evidence only, without rewriting artifacts or substituting current settings for missing historical values. Production K search ranges come from the saved tuning results. The other research candidates retain their current fixed parameter sets; no new optimization or production eligibility policy is introduced. The existing model-info validation summary exposes this metadata without reading model sidecars. M4.5.3 will render these descriptions instead of hardcoded KNN fields.
 
+M4.5.3 renders the saved learner identity, parameter descriptions, optimization ranges, statistics and validation requirements across the market dashboard, training and signal details, model evaluation lists, owner reports, research candidates and shadow summaries. Shared target readiness and historical overlays no longer assume a single learner. KNN-specific evidence is shown only for KNN; missing historical measurements remain unrecorded. The old K sort URL and component alias remain compatible, while the owner table offers an algorithm sort. No production algorithm eligibility, inference policy or historical records are changed.
+
 ## M5 acceptance gates
 
 

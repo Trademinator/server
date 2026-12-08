@@ -1,15 +1,15 @@
 <section class="guide-panel">
     <h2>What is missing?</h2>
     <h3>Latest training readiness</h3>
-    <x-knn-readiness :report="$trainingReport" :coingecko="$coingecko" />
-    <p class="guide-help">Green: Outcome KNN. Blue: Action KNN. Yellow: fresh, complete CoinGecko context for this market. A KNN check means the latest training build has a current, validated component enabled for scoring. Production availability is shown below. A validated model can still abstain on an individual candle. Human Training is optional. Human Outcome Training contributes to Outcome KNN and Human Action Training contributes to Action KNN using the dynamic human-training weight.</p>
+    <x-intelligence-readiness :report="$trainingReport" :coingecko="$coingecko" />
+    <p class="guide-help">Outcome and Action checks identify validated components in the latest training build. CoinGecko indicates fresh optional context. Production availability is shown below. A validated model can still abstain on an individual candle. Human Training contributes independently to each target using the dynamic human-training weight.</p>
     <x-training-model-status :training-report="$trainingReport" :production-report="$report" />
     @can('manage-server')
         <p><a class="review-control" href="{{ route('owner.history-recovery.show', $item->market) }}">Repair history and rebuild</a></p>
     @endcan
     <p class="guide-notice">{{ $progress['action'] }}</p>
     @if (!$progress['evidence_evaluated'])
-        <p>The current candle has not reached KNN voting. Confidence and effective neighbors are fallback zeros, not measured trading evidence.</p>
+        <p>The current candle has not reached supported inference. Any fallback zeros are not measured trading evidence.</p>
     @endif
     @if ($progress['issues'] !== [])
         <ul class="intelligence-issues">
@@ -19,7 +19,7 @@
         </ul>
     @endif
     @if ($progress['history'])
-        <x-intelligence-progress :label="$progress['history']['sampled'] ? 'Potential training rows (checked sample)' : 'Potential training rows now (estimate)'" :value="$progress['history']['potential']" :target="$progress['minimum']" native />
+        @if ($progress['requirements_available'])<x-intelligence-progress :label="$progress['history']['sampled'] ? 'Potential training rows (checked sample)' : 'Potential training rows now (estimate)'" :value="$progress['history']['potential']" :target="$progress['minimum']" native />@else<p>Training requirements are unavailable for this algorithm.</p>@endif
         <p class="guide-help">{{ \App\Helpers\Decimal::format($progress['history']['closed']) }} current-version closed feature rows in the recent build window. Of the {{ \App\Helpers\Decimal::format($progress['history']['checked']) }} rows checked, {{ \App\Helpers\Decimal::format($progress['history']['complete']) }} contain every selected feature. {{ \App\Helpers\Decimal::format($progress['history']['immature']) }} complete rows are reserved for inference or still waiting for their {{ $progress['horizon'] }}-candle outcome.</p>
         @if ($progress['history']['sampled'])
             <p class="guide-help">Only the latest {{ \App\Helpers\Decimal::format($progress['history']['checked']) }} rows were checked for this estimate. Older eligible rows are also available to training, which uses all available eligible history.</p>
@@ -34,12 +34,12 @@
         <h3>Optional CoinGecko context</h3>
         <x-intelligence-progress label="CoinGecko context (optional)" :value="$fullSchema['context_available']" :target="$fullSchema['context_total']" native />
         @if ($fullSchema['full_ready'])
-            <p class="guide-notice"><strong>Technical/Full KNN ready.</strong> CoinGecko is optional and its independent advisor has separate readiness.</p>
+            <p class="guide-notice"><strong>Technical/Full features ready.</strong> CoinGecko is optional and its independent advisor has separate readiness.</p>
         @else
             @if ($fullSchema['missing'] !== [])
                 <p><strong>Optional CoinGecko context incomplete.</strong> CoinGecko context is incomplete for {{ $item->market->exchange->name }} · {{ $item->market->symbol }}.</p>
             @elseif ($fullSchema['technical_missing'] !== [])
-                <p><strong>Technical/Full KNN unavailable.</strong> CoinGecko context is complete, but the latest candle is still missing technical history required by the full schema.</p>
+                <p><strong>Technical/Full features unavailable.</strong> CoinGecko context is complete, but the latest candle is still missing technical history required by the full schema.</p>
             @elseif ($fullSchema['invalid'])
                 <p><strong>Latest features unavailable.</strong> The latest feature vector contains an invalid numeric value and must be rebuilt.</p>
             @else
@@ -90,7 +90,9 @@
         <details>
             <summary>How to build or troubleshoot this model</summary>
             <p>After collection and M2 features are available, run a direct build for this market:</p>
-            @if (in_array($progress['schema'], ['core', 'technical', 'enhanced', 'full'], true))
+            @if (!$progress['requirements_available'])
+                <p>This learner is not enabled for production builds. Review the saved diagnostics before requesting a new build.</p>
+            @elseif (in_array($progress['schema'], ['core', 'technical', 'enhanced', 'full'], true))
                 <pre class="intelligence-command"><code>php artisan trademinator:knn-build {{ escapeshellarg($item->market->exchange->class) }} {{ escapeshellarg($item->market->symbol) }} {{ escapeshellarg($period) }} --schema={{ escapeshellarg($progress['schema']) }}</code></pre>
                 <p>This preserves the currently selected <code>{{ $progress['schema'] }}</code> schema.</p>
             @else

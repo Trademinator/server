@@ -5,6 +5,7 @@
 @import './owner.css';
 @import './dashboard.css';
 @import './knn-readiness.css';
+@import './algorithm-diagnostics.css';
 
 @source "../views";
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';

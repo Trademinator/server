@@ -305,7 +305,7 @@ it('explains the exact points without making them a profit or confidence estimat
     saveSuggestionAnswers($user, $changes);
 
     $response = $this->actingAs($user)->get(route('markets.suggestions.review', ['exchange' => 'kraken', 'symbol' => 'BTC/CAD']))
-        ->assertOk()->assertSee('KNN confidence score')->assertSee('Unknown')->assertSee('Explore only');
+        ->assertOk()->assertSee('model confidence score')->assertSee('Unknown')->assertSee('Explore only');
 
     expect($response->viewData('item')['score'])->toBe($score);
     expect(array_column($response->viewData('item')['score_breakdown'], 'points'))->toBe($points);

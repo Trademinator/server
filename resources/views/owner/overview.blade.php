@@ -21,7 +21,7 @@
             @forelse($feeds as $feed)<tr><td>{{ $feed->status }}</td><td>{{ $feed->total }}</td></tr>@empty<tr><td colspan="2">No feeds yet.</td></tr>@endforelse
         </tbody></table></section>
         <section class="owner-panel"><h2>Current production models</h2>
-            <x-knn-readiness :counts="$modelTotals" :total="$modelTotals['total']" />
+            <x-intelligence-readiness :counts="$modelTotals" :total="$modelTotals['total']" />
             <p class="owner-muted">Readiness of the {{ \App\Helpers\Decimal::format($modelTotals['total']) }} current production model records and their CoinGecko context. Latest training attempts are shown separately in the <a href="{{ route('owner.intelligence') }}">intelligence report</a>.</p>
         </section>
     </div>

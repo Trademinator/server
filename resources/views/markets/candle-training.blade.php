@@ -133,7 +133,7 @@
                         </div>
                         <strong class="candle-training-source-total" data-automatic-stat-total>{{ $state['automatic_label_stats']['available'] ? number_format($state['automatic_label_stats']['total']) : '—' }}</strong>
                     </div>
-                    <p class="guide-help candle-training-source-note">Latest published market analysis, shared with the CLI. Auto-labelling updates these totals without rebuilding the KNN.</p>
+                    <p class="guide-help candle-training-source-note">Latest published market analysis, shared with the CLI. Auto-labelling updates these totals without rebuilding the intelligence model.</p>
                     <div class="candle-training-stats" aria-label="Automatic Training BUY HOLD SELL counts">
                         @foreach(['buy' => 'BUY', 'hold' => 'HOLD', 'sell' => 'SELL'] as $action => $title)
                             @php
@@ -180,7 +180,7 @@
                     <p class="guide-help">Counts each submitted candle once across revisions and updates after Submit.</p>
                 </section>
             </div>
-            <p class="guide-help">Both sections show label volume, not KNN-eligible training rows or validation results. Automatic counts come from the same latest published market analysis as the CLI; historical chart markers remain frozen. Human counts are your saved opinions. There is no target BUY/HOLD/SELL percentage.</p>
+            <p class="guide-help">Both sections show label volume, not eligible training rows or validation results. Automatic counts come from the same latest published market analysis as the CLI; historical chart markers remain frozen. Human counts are your saved opinions. There is no target BUY/HOLD/SELL percentage.</p>
             <details class="candle-training-milestone-help">
                 <summary>What do the milestone colours mean?</summary>
                 <ul class="candle-training-milestone-list">
@@ -239,7 +239,7 @@
                     <button type="button" class="review-control" data-submit-labels hidden>Submit</button>
                     <button type="button" class="review-control candle-menu-delete" data-delete-all-training>Delete my human labels</button>
                 </div>
-                <p class="guide-help">Queues a lightweight, market-wide Action auto-label analysis. Updates published counts and Outcome horizon diagnostics without rebuilding KNN models or changing frozen chart markers. Human Training is untouched.</p>
+                <p class="guide-help">Queues a lightweight, market-wide Action auto-label analysis. Updates published counts and Outcome horizon diagnostics without rebuilding intelligence models or changing frozen chart markers. Human Training is untouched.</p>
                 <p class="guide-help" data-auto-job-status role="status" aria-live="polite">Auto-labelling status: checking…</p>
                 <p class="guide-help" data-pending-status>No pending changes. Manual labels, deletions and auto-label suggestions stay only in this browser until Submit.</p>
                 <p class="guide-help" data-history-status role="status"></p>

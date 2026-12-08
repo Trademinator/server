@@ -77,7 +77,6 @@ final class IntelligenceController extends Controller
                 : (! $trainingStates['action']['ready'] ? $trainingStates['action']['reason'] : 'awaiting_recording'));
         $progress = $readiness->describe($item->market->exchange->class, $item->market->symbol, $period,
             $item->market->feed, $trainingReport, $signal, $trainingReason);
-        $signalSettings = $report['settings'] ?? config('intelligence.knn');
 
         $exchangeChoices = collect();
         try {
@@ -107,6 +106,6 @@ final class IntelligenceController extends Controller
             ->values();
 
         return view('markets.intelligence', compact('item', 'period', 'signal', 'report', 'trainingReport', 'explanation',
-            'progress', 'signalSettings', 'peerMarkets', 'coingecko'));
+            'progress', 'peerMarkets', 'coingecko'));
     }
 }

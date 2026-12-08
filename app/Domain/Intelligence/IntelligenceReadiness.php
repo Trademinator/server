@@ -33,6 +33,7 @@ final class IntelligenceReadiness
         $horizon = (int) ($report['label_definition']['horizon'] ?? config('intelligence.horizon'));
         $minimum = $this->algorithm->minimumRows($settings, $horizon);
         $data = [
+            'requirements_available' => $supported,
             'minimum' => $minimum, 'full_fold_minimum' => $this->algorithm->minimumRows($settings, $horizon, true),
             'settings' => $settings, 'horizon' => $horizon, 'history' => null,
             'eta' => null, 'eta_note' => 'ETA unavailable until a candle period and recent complete features are available.',
@@ -94,7 +95,7 @@ final class IntelligenceReadiness
         if ($data['issues'] !== [] || $history['closed'] < 2 || $history['complete'] === 0) {
             $data['eta_note'] = 'ETA unavailable while collection, feature completeness or configuration needs attention.';
         } elseif (($report['pattern_keys'] ?? []) !== [] || ($report['lead_lag_keys'] ?? []) !== []) {
-            $data['eta_note'] = 'ETA unavailable: retraining the pattern or lead/lag models changes how much earlier history must be excluded from KNN training.';
+            $data['eta_note'] = 'ETA unavailable: retraining the pattern or lead/lag models changes how much earlier history must be excluded from training.';
         } elseif ($remaining === 0) {
             $data['eta_note'] = 'Enough potential history is present to attempt training now. Source checks, pattern exclusions and validation still have to pass.';
         } elseif ($history['sampled']) {
@@ -259,8 +260,8 @@ final class IntelligenceReadiness
             'missing_features', 'stale_features', 'missing_selected_features', 'source_feature_mismatch' => 'Check collection and rebuild the selected M2 features. Then rebuild the model if needed.',
             'no_post_training_candle' => 'Wait for the next genuinely closed candle and its feature build.',
             'awaiting_recording' => 'A validated model is available. Wait for the next signal recording and intelligence queue run; an older observation is not a current signal.',
-            'degraded_action_only' => 'Only Action KNN has sufficient inference evidence. Its supported BUY/HOLD/SELL suggestion is retained without Outcome confirmation; review Outcome validation separately.',
-            'degraded_outcome_only', 'knn_abstention' => 'No supported Action KNN decision is available. Inspect the individual Outcome and Action evidence below.',
+            'degraded_action_only' => 'Only Action has sufficient inference evidence. Its supported BUY/HOLD/SELL suggestion is retained without Outcome confirmation; review Outcome validation separately.',
+            'degraded_outcome_only', 'knn_abstention' => 'No supported Action decision is available. Inspect the individual Outcome and Action evidence below.',
             'no_similar_history', 'insufficient_effective_neighbors', 'tied_votes', 'weak_consensus',
             'tied_model_scores', 'weak_model_consensus' => 'The model is available but this market state lacks sufficient evidence. More time does not guarantee a directional signal.',
             'supported' => 'The model passed validation and evaluated the current candle. HOLD can also be a supported model decision.',

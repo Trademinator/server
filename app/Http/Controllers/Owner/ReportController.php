@@ -142,7 +142,7 @@ class ReportController extends Controller
             'q' => ['nullable', 'string', 'max:120'],
             'history' => ['nullable', 'boolean'],
             'status' => ['nullable', 'string', 'max:32'],
-            'sort' => ['nullable', Rule::in(['market', 'reason', 'knowledge_rows', 'k', 'created_at'])],
+            'sort' => ['nullable', Rule::in(['market', 'reason', 'knowledge_rows', 'k', 'algorithm', 'created_at'])],
             'direction' => ['nullable', Rule::in(['asc', 'desc'])],
         ]);
         $filters['q'] = trim($filters['q'] ?? '');
@@ -168,7 +168,8 @@ class ReportController extends Controller
             $pattern = '%'.strtr(Str::lower($term), ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
             $query->where(function (Builder $search) use ($grammar, $pattern): void {
                 foreach (['models.report->exchange', 'models.report->symbol', 'models.report->period',
-                    'models.report->reason', 'models.status', 'models.model_id'] as $column) {
+                    'models.report->reason', 'models.report->outcome->algorithmic->algorithm',
+                    'models.report->action->algorithmic->algorithm', 'models.status', 'models.model_id'] as $column) {
                     $search->orWhereRaw('LOWER('.$grammar->wrap($column).") LIKE ? ESCAPE '!'", [$pattern]);
                 }
             });
@@ -177,8 +178,18 @@ class ReportController extends Controller
             $value = 'NULLIF('.$grammar->wrap('models.report->'.$sort).", 'null')";
             if ($sort === 'knowledge_rows') {
                 $value = 'COALESCE('.$value.', 0)';
+            } else {
+                $identity = 'NULLIF('.$grammar->wrap('models.report->outcome->algorithmic->algorithm').", 'null')";
+                $value = "(CASE WHEN $identity IS NULL OR $identity = 'weighted_knn' THEN $value ELSE NULL END)";
             }
             $query->orderByRaw($value.' IS NULL')->orderByRaw('CAST('.$value.' AS DECIMAL(20, 0)) '.$direction);
+        } elseif ($sort === 'algorithm') {
+            foreach (['outcome', 'action'] as $target) {
+                $identity = 'NULLIF('.$grammar->wrap('models.report->'.$target.'->algorithmic->algorithm').", 'null')";
+                $legacy = 'NULLIF('.$grammar->wrap('models.report->'.($target === 'outcome' ? 'k' : 'action_k')).", 'null')";
+                $value = "COALESCE($identity, CASE WHEN $legacy IS NOT NULL THEN 'weighted_knn' END)";
+                $query->orderByRaw($value.' IS NULL')->orderByRaw($value.' '.$direction);
+            }
         } else {
             $columns = match ($sort) {
                 'market' => ['models.report->exchange', 'models.report->symbol', 'models.report->period'],

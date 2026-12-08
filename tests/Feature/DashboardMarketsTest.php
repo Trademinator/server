@@ -61,7 +61,7 @@ it('counts current validated models across all followed markets regardless of pa
 
     foreach (['/dashboard', '/dashboard?page=2', '/dashboard?q=ETH', '/dashboard?q=no-match'] as $url) {
         $this->actingAs($user)->get($url)->assertViewHas('totals', ['followed' => 5, 'outcome' => 2, 'action' => 2, 'coingecko' => 0])
-            ->assertSee('Outcome KNN: 2 of 5 ready')->assertSee('Action KNN: 2 of 5 ready')
+            ->assertSee('Outcome: 2 of 5 ready')->assertSee('Action: 2 of 5 ready')
             ->assertSee('Across all markets you follow')->assertDontSee('For the markets on this page');
     }
 });
@@ -92,7 +92,7 @@ it('shows an Action-only ready model consistently in market lists and dashboard 
             ->assertDontSee('aria-label="Outcome KNN: Ready"', false);
     }
     $this->get('/owner')->assertViewHas('modelTotals', ['total' => 1, 'outcome' => 0, 'action' => 1, 'coingecko' => 0])
-        ->assertSee('Outcome KNN: 0 of 1 ready')->assertSee('Action KNN: 1 of 1 ready');
+        ->assertSee('Outcome: 0 of 1 ready')->assertSee('Action: 1 of 1 ready');
 });
 
 it('searches partial pairs exchange names and periods across pages without leaking other subscriptions', function () {
