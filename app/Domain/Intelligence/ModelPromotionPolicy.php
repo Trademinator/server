@@ -62,6 +62,9 @@ final class ModelPromotionPolicy
 
         // Comparable evaluation requires the exact same chronological holdout.
         foreach (['outcome', 'action'] as $name) {
+            if (ProductionTargetSelector::storedIdentity($candidate, $name) !== ProductionTargetSelector::storedIdentity($incumbent, $name)) {
+                return false;
+            }
             if (($candidate[$name]['holdout_from_ms'] ?? $candidate['holdout_from_ms'] ?? null)
                 !== ($incumbent[$name]['holdout_from_ms'] ?? $incumbent['holdout_from_ms'] ?? null)) {
                 return false;

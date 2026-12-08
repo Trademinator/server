@@ -151,6 +151,10 @@ M4.5.2 adds the versioned algorithm-diagnostics-v1 contract to automatic Outcome
 
 M4.5.3 renders the saved learner identity, parameter descriptions, optimization ranges, statistics and validation requirements across the market dashboard, training and signal details, model evaluation lists, owner reports, research candidates and shadow summaries. Shared target readiness and historical overlays no longer assume a single learner. KNN-specific evidence is shown only for KNN; missing historical measurements remain unrecorded. The old K sort URL and component alias remain compatible, while the owner table offers an algorithm sort. No production algorithm eligibility, inference policy or historical records are changed.
 
+M4.5.3 accepted on 2026-12-08 after visual verification and the report-list memory correction (PR #9).
+
+M4.5.4 separates production Outcome and Action dispatch into target-local learner contracts, configured independently and resolved from the immutable model during inference. Each new report preserves the target identity, policy, frozen settings, source dataset/digest, cutoff and separate holdout chronology. Optional target-local KNN parameter overrides do not change the common human/fusion settings or lower the common fusion confidence floor. Default KNN generations, existing artifacts and Client aliases remain compatible. The current qualified KNN pair keeps its historic shared knowledge cohort and storage format; non-KNN learner registration, persistence and qualification remain subsequent work. Unapproved identities fail closed; research results cannot select or promote a production learner. The configuration slots are `intelligence.targets.outcome` and `intelligence.targets.action` (default `weighted_knn`; environment identity settings `INTELLIGENCE_OUTCOME_ALGORITHM` and `INTELLIGENCE_ACTION_ALGORITHM`). The optional local settings map accepts only `k_cap`, `max_distance`, `min_effective_neighbors` and `min_confidence`. Leave both identities at the default until additional implementations are qualified. No new environment variables are required.
+
 ## M5 acceptance gates
 
 

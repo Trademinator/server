@@ -2,7 +2,7 @@
 
 namespace App\Domain\MarketData;
 
-use App\Domain\Intelligence\ProductionAlgorithm;
+use App\Domain\Intelligence\ProductionTargetSelector;
 use InvalidArgumentException;
 use RuntimeException;
 
@@ -17,8 +17,8 @@ final class HistoryDepth
 
         $timeframe = new CandleTimeframe;
         $horizon = max(1, (int) config('intelligence.horizon'));
-        $algorithm = app(ProductionAlgorithm::class);
-        $candles = $algorithm->minimumRows($algorithm->settings(), $horizon, true)
+        $targets = app(ProductionTargetSelector::class)->forTraining();
+        $candles = $targets->minimumRows($horizon, true)
             + max(1, (int) config('intelligence.lookback')) + $horizon;
         $start = $untilMs;
         for ($i = 0; $i < $candles && $start > 0; $i++) {

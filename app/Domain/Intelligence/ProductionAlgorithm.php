@@ -26,15 +26,11 @@ interface ProductionAlgorithm
 
     public function unavailableReason(string $target): string;
 
-    public function artifactMetadata(array $outcome, array $action): array;
-
     public function artifactPayload(TrainingRows $rows, float $deadline): array;
 
     public function predictOutcome(array $model, array $prepared, int $inferenceAt): array;
 
     public function predictAction(array $model, array $prepared, int $inferenceAt): array;
-
-    public function signalMetadata(array $model, array $outcome, array $action): array;
 
     public function trainingStage(string $target): string;
 

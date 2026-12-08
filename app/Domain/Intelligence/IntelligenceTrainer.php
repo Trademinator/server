@@ -24,14 +24,21 @@ final class IntelligenceTrainer
         private PatternTrainer $patterns,
         private LeadLagIntelligence $leadLag,
         private ProductionAlgorithm $algorithm,
+        private ProductionTargetSelector $targets,
         private HumanCandleKnn $candleKnn,
         private HumanGuidance $humanOutcome,
         private CoinGeckoInsight $coinGeckoInsight,
     ) {}
 
     public function train(string $dataset, ?float $deadline = null, ?string $generation = null,
-        array $buildPerformance = [], array $schemaSelection = [], ?Closure $beforePublish = null): array
+        array $buildPerformance = [], array $schemaSelection = [], ?Closure $beforePublish = null,
+        ?ProductionTargetPair $selectedTargets = null): array
     {
+        // Resolve both targets before reading the dataset or acquiring training leases.
+        $selectedTargets ??= $this->targets->forTraining();
+        $selectedTargets->assertApproved();
+        $outcomeLearner = $selectedTargets->outcome;
+        $actionLearner = $selectedTargets->action;
         $deadline ??= microtime(true) + TrainingRuntime::jobTimeout();
         $preparationDeadline = TrainingRuntime::algorithmDeadline($deadline);
         $buildPerformance['started_at'] ??= now()->toIso8601String();
@@ -69,7 +76,7 @@ final class IntelligenceTrainer
         }
 
         $rowAudit = ['input_rows' => count($rows), 'unique_rows' => count($rows), 'duplicates' => 0];
-        $settings = $this->algorithm->settings();
+        $settings = $selectedTargets->sharedSettings ?? $this->algorithm->settings();
         $lock = Cache::lock('trademinator:intelligence:'.ModelStore::marketKey(
             $manifest['exchange'], $manifest['symbol'], $manifest['period']
         ), TrainingRuntime::lockSeconds());
@@ -138,29 +145,39 @@ final class IntelligenceTrainer
             $stackedRows = null;
             unset($leadLagSeries, $leadLag);
 
-            $this->algorithm->validateRows($this->checkedRows(
+            $outcomeLearner->validateRows($this->checkedRows(
                 $technicalRows, $featurePreparationDeadline, 'Intelligence feature preparation'
-            ), $settings);
+            ));
+            // The same KNN vector validator is shared for the existing pair.
+            // A different implementation must independently validate its input.
+            if ($actionLearner->id() !== $outcomeLearner->id()) {
+                $actionLearner->validateRows($this->checkedRows(
+                    $technicalRows, $featurePreparationDeadline, 'Action feature preparation'
+                ));
+            }
 
             $stageStarted = hrtime(true);
             $actionFallbackRows = $technicalRows;
-            $outcome = $this->algorithm->trainOutcome(
-                $technicalRows, $stackedRows, $candidatePatternKeys, $patternKnownAt,
-                $settings, $deadline
-            );
-            $rows = count($outcome['rows']) > 0 ? $outcome['rows'] : $actionFallbackRows;
-            $patternKeys = $outcome['pattern_keys'];
-            $patternAblation = $outcome['pattern_ablation'];
+            $outcome = $outcomeLearner->train($technicalRows, $deadline, [
+                'stacked_rows' => $stackedRows, 'pattern_keys' => $candidatePatternKeys,
+                'pattern_known_at' => $patternKnownAt,
+            ]);
+            $legacyPair = $outcomeLearner->id() === WeightedKnnAlgorithm::ID
+                && $actionLearner->id() === WeightedKnnAlgorithm::ID;
+            $rows = $legacyPair && isset($outcome['rows']) && count($outcome['rows']) > 0
+                ? $outcome['rows'] : $actionFallbackRows;
+            $patternKeys = $outcome['pattern_keys'] ?? [];
+            $patternAblation = $outcome['pattern_ablation'] ?? [];
             $leadLagExcluded = $technicalLeadLagExcluded;
             unset($outcome['rows'], $technicalRows, $stackedRows, $actionFallbackRows);
-            $buildPerformance['stages'][$this->algorithm->trainingStage('outcome')] = $this->elapsedMs($stageStarted);
+            $buildPerformance['stages'][$outcomeLearner->trainingStage()] = $this->elapsedMs($stageStarted);
             // The production learner currently performs its final holdout inside the same bounded pass.
             // Retain the historical stage key for operational/report compatibility.
             $buildPerformance['stages']['holdout_ms'] = 0;
 
             $stageStarted = hrtime(true);
-            $action = $this->algorithm->trainAction($rows, $settings, $deadline);
-            $buildPerformance['stages'][$this->algorithm->trainingStage('action')] = $this->elapsedMs($stageStarted);
+            $action = $actionLearner->train($rows, $deadline);
+            $buildPerformance['stages'][$actionLearner->trainingStage()] = $this->elapsedMs($stageStarted);
 
             $stageStarted = hrtime(true);
             $humanOutcome = ($manifest['outcome_available'] ?? true)
@@ -214,8 +231,8 @@ final class IntelligenceTrainer
             $buildPerformance['stages']['coingecko_insight_ms'] = $this->elapsedMs($insightStarted);
             $buildPerformance['stages']['candle_guidance_ms'] = $this->elapsedMs($stageStarted);
 
-            $outcomeAlgorithmicReady = $this->algorithm->ready($outcome);
-            $actionAlgorithmicReady = $this->algorithm->ready($action);
+            $outcomeAlgorithmicReady = $outcomeLearner->ready($outcome);
+            $actionAlgorithmicReady = $actionLearner->ready($action);
             $outcomeHumanReady = (bool) ($humanOutcome['bundle']['influence'] ?? false);
             $actionHumanReady = (bool) ($humanAction['bundle']['influence'] ?? false);
 
@@ -248,7 +265,7 @@ final class IntelligenceTrainer
 
             $artifact = [
                 'validation_version' => self::VERSION,
-                'training_implementation' => TrainingImplementation::metadata(),
+                'training_implementation' => TrainingImplementation::metadata($selectedTargets->configurationIdentity),
                 'generation_key' => $generation,
                 'dataset_id' => $dataset,
                 'exchange' => $manifest['exchange'],
@@ -268,9 +285,9 @@ final class IntelligenceTrainer
                 'outcome' => [
                     'status' => $outcomeReady ? 'ready' : 'abstaining',
                     'reason' => $outcomeReady ? 'validated' : $outcome['reason'],
-                    'algorithmic' => $this->algorithm->report('outcome', [...$outcome,
-                        'training_ms' => $buildPerformance['stages'][$this->algorithm->trainingStage('outcome')],
-                    ], $settings),
+                    'algorithmic' => $selectedTargets->describeTraining('outcome', [...$outcome,
+                        'training_ms' => $buildPerformance['stages'][$outcomeLearner->trainingStage()],
+                    ], $manifest),
                     'human' => $humanOutcome['bundle'],
                     'schema' => $manifest['schema'],
                     'schema_selection' => $schemaSelection ?: [
@@ -281,16 +298,16 @@ final class IntelligenceTrainer
                     ],
                     'validation_target' => 'five_class_forward_outcome',
                     'pattern_ablation' => $patternAblation,
-                    'history_status' => $outcome['selection']['folds'] === [] ? 'insufficient_tuning_history' : 'tuning_evaluated',
-                    'holdout_from_ms' => $outcome['holdout_from_ms'],
-                    'holdout_training_labels_available_by_ms' => $outcome['holdout_training_labels_available_by_ms'],
+                    'history_status' => ($outcome['selection']['folds'] ?? []) === [] ? 'insufficient_tuning_history' : 'tuning_evaluated',
+                    'holdout_from_ms' => $outcome['holdout_from_ms'] ?? null,
+                    'holdout_training_labels_available_by_ms' => $outcome['holdout_training_labels_available_by_ms'] ?? null,
                 ],
                 'action' => [
                     'status' => $actionReady ? 'ready' : 'abstaining',
                     'reason' => $actionReady ? 'validated' : $action['reason'],
-                    'algorithmic' => $this->algorithm->report('action', [...$action,
-                        'training_ms' => $buildPerformance['stages'][$this->algorithm->trainingStage('action')],
-                    ], $settings),
+                    'algorithmic' => $selectedTargets->describeTraining('action', [...$action,
+                        'training_ms' => $buildPerformance['stages'][$actionLearner->trainingStage()],
+                    ], $manifest),
                     'human' => $humanAction['bundle'],
                     'validation_target' => 'buy_hold_sell_action_labels',
                 ],
@@ -307,7 +324,7 @@ final class IntelligenceTrainer
                 'source_rows_sha256' => $manifest['rows_sha256'],
                 'status' => $ready ? 'ready' : 'abstaining',
                 'reason' => $ready ? 'validated'
-                    : $this->algorithm->unavailableReason(! $outcomeReady ? 'outcome' : 'action'),
+                    : ($outcomeReady ? $actionLearner : $outcomeLearner)->unavailableReason(),
                 'settings' => $settings,
                 'pattern_settings' => $patternSettings,
                 'training_data' => [
@@ -327,7 +344,8 @@ final class IntelligenceTrainer
                     'action_tuning_rows' => $action['training_rows'],
                     'action_holdout_rows' => $action['holdout_rows'],
                 ],
-                ...$this->algorithm->artifactMetadata($outcome, $action),
+                ...$outcomeLearner->legacyMetadata($outcome),
+                ...$actionLearner->legacyMetadata($action),
                 ...$payload,
                 'build_performance' => $buildPerformance,
             ];

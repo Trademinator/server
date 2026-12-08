@@ -28,7 +28,18 @@ final class ModelStore
     public static function supportsProductionAlgorithms(array $report): bool
     {
         foreach (['outcome', 'action'] as $target) {
-            if (($report[$target]['algorithmic']['algorithm'] ?? WeightedKnnAlgorithm::ID) !== WeightedKnnAlgorithm::ID) {
+            $id = ProductionTargetSelector::storedIdentity($report, $target);
+            if (! ProductionTargetSelector::supports($target, $id)) {
+                return false;
+            }
+            $provenance = $report[$target]['algorithmic']['provenance'] ?? null;
+            if ($provenance !== null && (! is_array($provenance)
+                || ($provenance['version'] ?? null) !== 'production-target-v1'
+                || ($provenance['target'] ?? null) !== $target || ($provenance['algorithm'] ?? null) !== $id
+                || ! is_string($provenance['policy'] ?? null) || $provenance['policy'] === ''
+                || ($provenance['dataset_id'] ?? null) !== ($report['dataset_id'] ?? null)
+                || ($provenance['source_rows_sha256'] ?? null) !== ($report['source_rows_sha256'] ?? null)
+                || ($provenance['trained_as_of_ms'] ?? null) !== ($report['trained_as_of_ms'] ?? null))) {
                 return false;
             }
         }
@@ -366,6 +377,7 @@ JSON_OBJECT(
     'symbol', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.symbol')),
     'period', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.period')),
     'dataset_id', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.dataset_id')),
+    'source_rows_sha256', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.source_rows_sha256')),
     'status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.status')),
     'reason', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.reason')),
     'feature_version', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.feature_version')),
@@ -379,14 +391,16 @@ JSON_OBJECT(
         'status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.status')),
         'reason', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.reason')),
         'algorithmic', JSON_OBJECT('status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.algorithmic.status')),
-            'algorithm', JSON_EXTRACT(__REPORT__, '$.outcome.algorithmic.algorithm')),
+            'algorithm', JSON_EXTRACT(__REPORT__, '$.outcome.algorithmic.algorithm'),
+            'provenance', JSON_EXTRACT(__REPORT__, '$.outcome.algorithmic.provenance')),
         'human', JSON_OBJECT('status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.human.status')))
     ),
     'action', JSON_OBJECT(
         'status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.action.status')),
         'reason', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.action.reason')),
         'algorithmic', JSON_OBJECT('status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.action.algorithmic.status')),
-            'algorithm', JSON_EXTRACT(__REPORT__, '$.action.algorithmic.algorithm')),
+            'algorithm', JSON_EXTRACT(__REPORT__, '$.action.algorithmic.algorithm'),
+            'provenance', JSON_EXTRACT(__REPORT__, '$.action.algorithmic.provenance')),
         'human', JSON_OBJECT('status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.action.human.status')))
     )
 )
@@ -415,14 +429,14 @@ SQL;
     public static function listingReportSql(string $column): string
     {
         $paths = [
-            'model_id', 'dataset_id', 'exchange', 'symbol', 'period', 'status', 'reason',
+            'model_id', 'dataset_id', 'source_rows_sha256', 'exchange', 'symbol', 'period', 'status', 'reason',
             'feature_version', 'validation_version', 'rubix_ml_major', 'trained_as_of_ms',
             'keys', 'knowledge_rows', 'k', 'action_k', 'settings', 'action_label_analysis',
             'training_data', 'build_performance', 'outcome.schema',
         ];
         foreach (['outcome', 'action'] as $target) {
             foreach (['status', 'reason', 'algorithmic.status', 'algorithmic.reason',
-                'algorithmic.algorithm', 'algorithmic.k', 'algorithmic.diagnostics',
+                'algorithmic.algorithm', 'algorithmic.k', 'algorithmic.diagnostics', 'algorithmic.provenance', 'algorithmic.settings',
                 'human.status', 'human.reason'] as $field) {
                 $paths[] = $target.'.'.$field;
             }

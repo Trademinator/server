@@ -86,23 +86,6 @@ final class WeightedKnnAlgorithm implements ProductionAlgorithm
         return $target.'_knn_unavailable';
     }
 
-    /** Preserve the private format and existing report/Client compatibility keys. */
-    public function artifactMetadata(array $outcome, array $action): array
-    {
-        return [
-            'knn_schema_version' => FeatureSchema::VERSION,
-            'knn_engine' => 'rubix-ml-3.1-weighted',
-            'k' => $outcome['selection']['k'],
-            'action_k' => $action['selection']['k'],
-            'selection' => $outcome['selection'],
-            'holdout' => $outcome['holdout'],
-            'holdout_from_ms' => $outcome['holdout_from_ms'],
-            'holdout_training_labels_available_by_ms' => $outcome['holdout_training_labels_available_by_ms'],
-            'action_selection' => $action['selection'],
-            'action_holdout' => $action['holdout'],
-        ];
-    }
-
     public function artifactPayload(TrainingRows $rows, float $deadline): array
     {
         return ['knowledge_rows' => count($rows), 'knowledge' => $this->projectKnowledgeRows($rows, $deadline)];
@@ -139,16 +122,26 @@ final class WeightedKnnAlgorithm implements ProductionAlgorithm
     /** Pure calculation: configuration loading must not resolve a container service. */
     public static function runCounts(array $intelligence): array
     {
-        $knn = $intelligence['knn'] ?? [];
-        $minimumK = max(1, (int) floor((float) ($knn['min_effective_neighbors'] ?? 3)) + 1);
-        $maximumK = min((int) ($knn['k_cap'] ?? 65), (int) ($knn['min_train_size'] ?? 250));
-        $candidates = max(0, $maximumK - $minimumK + 1);
+        $counts = [];
+        foreach (['outcome', 'action'] as $target) {
+            try {
+                $overrides = ProductionTargetSelector::overrides($intelligence, $target);
+            } catch (\InvalidArgumentException) {
+                // Training selection rejects invalid configuration. Keep the existing
+                // reservation budget so stored-model inference can still boot.
+                $overrides = [];
+            }
+            $knn = array_replace($intelligence['knn'] ?? [], $overrides);
+            $minimumK = max(1, (int) floor((float) ($knn['min_effective_neighbors'] ?? 3)) + 1);
+            $maximumK = min((int) ($knn['k_cap'] ?? 65), (int) ($knn['min_train_size'] ?? 250));
+            $counts[$target] = max(0, $maximumK - $minimumK + 1);
+        }
 
         return [
-            'outcome_candidates' => $candidates,
+            'outcome_candidates' => $counts['outcome'],
             'outcome_holdout' => 1,
             'outcome_ablation' => 2,
-            'action_candidates' => $candidates,
+            'action_candidates' => $counts['action'],
             'action_holdout' => 1,
         ];
     }
@@ -191,21 +184,6 @@ final class WeightedKnnAlgorithm implements ProductionAlgorithm
         }
 
         return $actionAlgorithmic;
-    }
-
-    /** Legacy aliases remain stable while newer clients learn algorithm-specific metadata. */
-    public function signalMetadata(array $model, array $outcome, array $action): array
-    {
-        return [
-            'outcome_knn' => $outcome,
-            'action_knn' => $action,
-            'k' => $model['outcome']['algorithmic']['k'] ?? null,
-            'action_k' => $model['action']['algorithmic']['k'] ?? null,
-            'algorithm_diagnostics' => [
-                'outcome' => KnnDiagnostics::prediction($model, 'outcome', $outcome['sources']['components']['algorithmic'] ?? []),
-                'action' => KnnDiagnostics::prediction($model, 'action', $action['sources']['components']['algorithmic'] ?? []),
-            ],
-        ];
     }
 
     public function readinessDiagnostics(array $report, array $settings, array $outcomeSettings): array
@@ -391,7 +369,8 @@ final class WeightedKnnAlgorithm implements ProductionAlgorithm
 
         return compact('selection', 'holdout', 'reason')
             + ['training_rows' => count($training), 'holdout_rows' => count($test), 'samples' => $count,
-                'validation_basis' => 'finalized_historical_action_labels'];
+                'validation_basis' => 'finalized_historical_action_labels',
+                'holdout_from_ms' => $cutoff, 'holdout_training_labels_available_by_ms' => $training->max('label_available_at_ms')];
     }
 
     private function emptyTraining(string $reason, int $trainingRows = 0, int $holdoutRows = 0, int $samples = 0): array

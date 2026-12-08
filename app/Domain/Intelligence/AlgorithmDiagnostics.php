@@ -92,7 +92,7 @@ final class AlgorithmDiagnostics
             'holdout' => $automatic['holdout'] ?? $report[$target === 'outcome' ? 'holdout' : 'action_holdout'] ?? [],
             'status' => $automatic['status'] ?? null,
             'reason' => $automatic['reason'] ?? null,
-        ], $report['settings'] ?? [], 'legacy_report', [
+        ], $automatic['settings'] ?? $report['settings'] ?? [], 'legacy_report', [
             'training_rows' => $report['training_data'][$target.'_tuning_rows'] ?? null,
             'holdout_rows' => $report['training_data'][$target.'_holdout_rows'] ?? null,
             'training_ms' => $report['build_performance']['stages'][$target === 'outcome' ? 'knn_tuning_ms' : 'action_knn_ms'] ?? null,
