@@ -25,6 +25,7 @@ The Server collects canonical exchange candles, computes features, trains and va
 | **M4.2 — Dashboard and observation history** | **Implemented here** | Read-only subscription overview, closed-candle charts, persistent Server observations, readiness, changes since visit, attention states, broad market context and explained discovery. Acceptance below. |
 | **M4.3 — Portable archive and cold-history storage** | **Implemented** | Verified monthly gzip JSONL ticker archives, portable data contract, archive catalog, transparent hot+cold ticker reads, feature checkpoints, OWNER recovery tools and portable export/import. Initial rollout remains export/verify only: automatic pruning is disabled. [Details](M4.3-README.md). |
 | **M4.4 — Outcome + Action supervised intelligence** | **Implemented** | Outcome KNN predicts five forward market states over a market-derived horizon; Action KNN predicts BUY/HOLD/SELL. Human Outcome Training and Human Action Training are independent sources inside their matching KNN, with dynamic capped influence. |
+| **M4.5 — Algorithm-independent intelligence architecture and UI** | **In progress** | Extract algorithm-specific production logic, then introduce algorithm-specific metadata, adaptive interfaces, independent target selection, a registry and compatibility tests before completing tournament-based selection. KNN remains the only enabled production learner. |
 | **M5 — Decisions, paper trading and Client integration** | **Implemented** | Versioned subscription-gated Client API, hashed multi-key authentication, explicit per-market trading/paper selection, expiring risk-gated decision context, cost-aware paper evaluation, immutable idempotent execution/fill reports and dashboard provenance. The Server still does not hold exchange credentials or place orders. |
 | M6 — Commercial access | Planned | Stripe/PayPal billing, renewals, entitlements and limits through the existing market-subscription entitlement boundary. Purchasing a plan must never enable trading. |
 | **M7 — Optimizations and internal data API** | **In progress** | Performance work that preserves model/data semantics: one canonical OHLCV read gateway, bounded shared Redis history caching, SQL-visible generated metadata for JSON predicates, KNN hot-path optimization and profiling-led indicator work. |
@@ -129,6 +130,22 @@ The subscription access requirement is enforced for the Server dashboard/chart/i
 Existing annotation data remains valid after compatibility checks. No new migration, assets, queue or cron entry is required for two-KNN scoring. Run `trademinator:knn-build EXCHANGE SYMBOL PERIOD` (or use `--dataset=UUID`) to rebuild each old model. See [INTELLIGENCE-RECOVERY.md](INTELLIGENCE-RECOVERY.md) for settings, scoring and deployment; [CLI.md](CLI.md#trademinatorhuman-training-export) documents export.
 
 - **Weekly Action-label / horizon stage:** each weekly intelligence build performs one shared auto-label pass over all available history up to `INTELLIGENCE_MAX_MODEL_AGE_DAYS`. The finalized BUY/HOLD/SELL labels train the algorithmic Action KNN, while every valid consecutive opposite BUY/SELL pivot distance feeds the Outcome horizon. Distances never cross candle gaps. H requires at least 30 valid d observations, uses all available valid observations rather than stopping at 30, and is `round(sum(d × frequency) / sum(frequency))`. If fewer than 30 distances exist, Action KNN may still train while Outcome KNN remains unavailable.
+
+## M4.5 algorithm-independent intelligence architecture and UI
+
+KNN remains the production learner while the other tournament algorithms remain research-only. M4.5 prepares the architecture and interfaces before champion selection; it must not change the trading decision contract or automatically promote a research model.
+
+| Stage | Scope |
+| --- | --- |
+| M4.5.1 | Audit KNN coupling; isolate automatic training, parameter selection, validation, prediction, runtime budgets, readiness diagnostics and private model persistence behind learner boundaries. Preserve the current KNN artifact format, generation identity, compatibility aliases, human guidance and decision matrix. Explicitly reject unsupported production algorithm identities. |
+| M4.5.2 | Define algorithm-specific parameter, validation and diagnostic metadata (including appropriate defaults, optimization ranges, and reporting). |
+| M4.5.3 | Prepare all UI surfaces to render the current algorithm's relevant data: dashboard, model and signal details, Outcome/Action, readiness, training progress, validation, owner tools, historical models and tournament leaderboard. Never display K for non-KNN learners or unrelated diagnostics. |
+| M4.5.4 | Support independent Outcome and Action production algorithms for the same exchange, market and candle period, with independent readiness and provenance. |
+| M4.5.5 | Introduce an extensible algorithm registry, declaring capabilities, parameters, validation, persistence and presentation metadata. |
+| M4.5.6 | Preserve and verify legacy KNN models, reports, historical signals and Client API compatibility without unnecessary retraining. |
+| M4.5.7 | Validate end-to-end algorithm-specific behaviour and UI using multiple learners, including failure and rollback cases. |
+
+M4.5.1 deliberately keeps legacy K, action K, outcome_knn, action_knn and historical reason codes for existing consumers. New production reports record the algorithm identity separately for each automatic target. Missing identity on a compatible legacy model still denotes KNN; an explicitly unsupported identity is not eligible for production. UI conversion, independent learner selection and tournament promotion are subsequent work.
 
 ## M5 acceptance gates
 

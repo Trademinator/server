@@ -19,17 +19,21 @@ final class IntelligenceReadiness
 {
     private const HISTORY_SAMPLE_SIZE = 2000;
 
-    public function __construct(private CandleTimeframe $timeframe) {}
+    public function __construct(private CandleTimeframe $timeframe, private ProductionAlgorithm $algorithm) {}
 
     public function describe(string $exchange, string $symbol, ?string $period, ?MarketFeed $feed, ?array $report, array $signal,
         ?string $trainingReason = null): array
     {
-        $settings = $report['settings'] ?? config('intelligence.knn');
+        $supported = $report === null || ModelStore::supportsProductionAlgorithms($report);
+        $settings = $supported ? ($report['settings'] ?? $this->algorithm->settings()) : $this->algorithm->settings();
         $outcomeSettings = $settings['outcome'] ?? config('intelligence.outcome');
+        if (! $supported || ! isset($report['settings'])) {
+            unset($settings['outcome']);
+        }
         $horizon = (int) ($report['label_definition']['horizon'] ?? config('intelligence.horizon'));
-        $minimum = TrainingRequirements::minimumRows($settings, $horizon);
+        $minimum = $this->algorithm->minimumRows($settings, $horizon);
         $data = [
-            'minimum' => $minimum, 'full_fold_minimum' => TrainingRequirements::minimumRows($settings, $horizon, true),
+            'minimum' => $minimum, 'full_fold_minimum' => $this->algorithm->minimumRows($settings, $horizon, true),
             'settings' => $settings, 'horizon' => $horizon, 'history' => null,
             'eta' => null, 'eta_note' => 'ETA unavailable until a candle period and recent complete features are available.',
             'issues' => [], 'tuning' => null, 'holdout' => null, 'next_training' => $this->nextTraining(),
@@ -40,6 +44,9 @@ final class IntelligenceReadiness
             'pattern_minimum' => $report['pattern_settings']['min_samples'] ?? config('intelligence.patterns.min_samples'),
         ];
         $data['schema'] = $data['source']['schema'] ?? (string) config('intelligence.schema');
+        if (! $supported) {
+            $data['issues'][] = 'The model uses an unsupported production algorithm.';
+        }
         if (! config('intelligence.enabled')) {
             $data['issues'][] = 'Automatic intelligence training is disabled (INTELLIGENCE_ENABLED).';
         }
@@ -52,27 +59,8 @@ final class IntelligenceReadiness
         if ($feed?->last_error) {
             $data['issues'][] = 'The collector reported an error. Check collection logs and exchange connectivity.';
         }
-        if ($report !== null) {
-            $candidates = $report['selection']['candidates'] ?? [];
-            // Action accounting also has a `supported` count. Only the
-            // five-class Outcome report has macro-F1 and its Outcome gates.
-            $gatesFor = fn (array $metrics): array => array_key_exists('macro_f1', $metrics)
-                ? TrainingRequirements::outcomeGates($metrics, $settings, $outcomeSettings)
-                : TrainingRequirements::gates($metrics, $settings);
-            usort($candidates, function (array $a, array $b) use ($gatesFor): int {
-                $passed = fn (array $candidate): int => count(array_filter($gatesFor($candidate), fn (array $gate): bool => $gate['passed']));
-
-                return [$passed($b), $b['semantic_precision'], -$b['k']] <=> [$passed($a), $a['semantic_precision'], -$a['k']];
-            });
-            $selected = array_values(array_filter($candidates, fn (array $candidate): bool => $candidate['k'] === $report['k']));
-            $candidate = $selected[0] ?? $candidates[0] ?? null;
-            if ($candidate !== null) {
-                $data['tuning'] = ['k' => $candidate['k'], 'gates' => $gatesFor($candidate)];
-            }
-            $holdout = $report['outcome']['algorithmic']['holdout'] ?? $report['holdout'] ?? null;
-            if (($holdout['evaluated'] ?? 0) > 0) {
-                $data['holdout'] = $gatesFor($holdout);
-            }
+        if ($report !== null && $supported) {
+            $data = array_replace($data, $this->algorithm->readinessDiagnostics($report, $settings, $outcomeSettings));
         }
         if ($period === null) {
             return $data;

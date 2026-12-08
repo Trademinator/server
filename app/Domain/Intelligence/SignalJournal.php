@@ -74,7 +74,7 @@ final class SignalJournal
                 $signal = $this->intelligence->predict($market->exchange->class, $market->symbol, $period, $asOfMs);
             } catch (Throwable $error) {
                 report($error);
-                $signal = [...WeightedKnn::abstain('model_unavailable'), 'patterns' => []];
+                $signal = [...SignalAbstention::action('model_unavailable'), 'patterns' => []];
             }
             // Even abstentions are tied to the specific closed candle under review.
             // A legacy no-feature observation retains its null source timestamp.

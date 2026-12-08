@@ -149,14 +149,14 @@ final class DashboardData
                 $selected->market->symbol, $selected->market->feed?->selected_period ?? ''));
             $trainingReports->put($selectedKey, $this->models->latestReports([$selectedKey])->get($selectedKey));
         }
-        $trainingStates = $trainingReports->map(fn (?array $report): array => ModelStore::knnReadiness($report));
+        $trainingStates = $trainingReports->map(fn (?array $report): array => ModelStore::intelligenceReadiness($report));
         $totals = ['followed' => 0, 'outcome' => 0, 'action' => 0, 'coingecko' => 0];
         $this->scopedSubscriptions($user, $scope, false)->setEagerLoads([])->with('market.exchange', 'market.feed')
             ->chunkById(100, function ($items) use (&$totals, $trainingStates): void {
                 $keys = $items->map(fn ($item) => $this->key($item->market))->unique()->diff($trainingStates->keys());
                 $latestReports = $this->models->latestReports($keys->values()->all(), readinessOnly: true);
                 foreach ($keys as $key) {
-                    $trainingStates->put($key, ModelStore::knnReadiness($latestReports->get($key)));
+                    $trainingStates->put($key, ModelStore::intelligenceReadiness($latestReports->get($key)));
                 }
                 $contexts = $this->contextReadiness->forMarkets($items->pluck('market'));
                 foreach ($items as $item) {
@@ -186,13 +186,13 @@ final class DashboardData
             $market = $selected->market;
             $report = $reports->get($this->key($market));
             $trainingReport = $trainingReports->get($this->key($market));
-            $trainingStates = ModelStore::knnReadiness($trainingReport);
+            $trainingStates = ModelStore::intelligenceReadiness($trainingReport);
             $trainingReason = $market->feed?->selected_period === null ? 'period_pending'
                 : (! $trainingStates['outcome']['ready'] ? $trainingStates['outcome']['reason']
                     : (! $trainingStates['action']['ready'] ? $trainingStates['action']['reason'] : 'awaiting_recording'));
             $signal = $market->latestSignal;
             $fresh = $this->fresh($market, $signal, $report);
-            $current = $fresh ? $signal->payload : WeightedKnn::abstain($market->feed?->selected_period === null ? 'period_pending'
+            $current = $fresh ? $signal->payload : SignalAbstention::action($market->feed?->selected_period === null ? 'period_pending'
                 : ($report === null ? 'no_model' : ($this->ready($report) ? 'awaiting_recording' : ($report['reason'] ?? 'model_unavailable'))));
             $cacheKey = 'trademinator:dashboard-readiness:v3:'.hash('sha256', json_encode([
                 $this->key($market), $report['model_id'] ?? null, $trainingReport['model_id'] ?? null,
@@ -249,7 +249,7 @@ final class DashboardData
         }
         $ready = $signal->reason === 'supported'
             ? $this->ready($report)
-            : (ModelStore::knnReadiness($report)['action']['ready'] ?? false);
+            : (ModelStore::intelligenceReadiness($report)['action']['ready'] ?? false);
         if (! $ready || $signal->decision_at_ms === null) {
             return false;
         }

@@ -7,7 +7,7 @@ use App\Domain\Intelligence\IntelligenceReadiness;
 use App\Domain\Intelligence\ModelStore;
 use App\Domain\Intelligence\SignalFreshness;
 use App\Domain\Intelligence\SignalJournal;
-use App\Domain\Intelligence\WeightedKnn;
+use App\Domain\Intelligence\SignalAbstention;
 use App\Domain\MarketData\MarketCatalog;
 use App\Http\Controllers\Controller;
 use App\Models\Market;
@@ -28,7 +28,7 @@ final class IntelligenceController extends Controller
             $item->market->exchange->class, $item->market->symbol, $period ?? ''));
         $report = null;
         $trainingReport = null;
-        $signal = [...WeightedKnn::abstain($period === null ? 'period_pending' : 'no_model'), 'patterns' => []];
+        $signal = [...SignalAbstention::action($period === null ? 'period_pending' : 'no_model'), 'patterns' => []];
         if ($period !== null) {
             try {
                 $report = $models->currentReport($item->market->exchange->class, $item->market->symbol, $period);
@@ -36,11 +36,11 @@ final class IntelligenceController extends Controller
                 $modelReady = ModelStore::isReadyReport($report);
                 $reason = match (true) {
                     $report === null => 'no_model',
-                    ! $modelReady => ModelStore::knnReadiness($report)['outcome']['reason']
+                    ! $modelReady => ModelStore::intelligenceReadiness($report)['outcome']['reason']
                         ?? ($report['reason'] ?? 'model_unavailable'),
                     default => 'awaiting_recording',
                 };
-                $signal = [...WeightedKnn::abstain($reason), 'patterns' => []];
+                $signal = [...SignalAbstention::action($reason), 'patterns' => []];
 
                 $recorded = $item->market->latestSignal;
                 $nowMs = now()->getTimestampMs();
@@ -49,7 +49,7 @@ final class IntelligenceController extends Controller
                     && in_array($recorded->reason, ['supported', 'degraded_action_only'], true);
                 $decisionModelReady = $recorded !== null && match ($recorded->reason) {
                     'supported' => $modelReady,
-                    'degraded_action_only' => ModelStore::knnReadiness($report)['action']['ready'] ?? false,
+                    'degraded_action_only' => ModelStore::intelligenceReadiness($report)['action']['ready'] ?? false,
                     default => false,
                 };
                 if ($recorded !== null && $recorded->period === $period
@@ -63,7 +63,7 @@ final class IntelligenceController extends Controller
                 }
             } catch (Throwable $error) {
                 report($error);
-                $signal = [...WeightedKnn::abstain('model_unavailable'), 'patterns' => []];
+                $signal = [...SignalAbstention::action('model_unavailable'), 'patterns' => []];
             }
         }
         $explanation = SignalJournal::explain($signal['reason']);
@@ -71,7 +71,7 @@ final class IntelligenceController extends Controller
             $explanation = 'No model is published for production. Review the latest training validation below.';
         }
 
-        $trainingStates = ModelStore::knnReadiness($trainingReport);
+        $trainingStates = ModelStore::intelligenceReadiness($trainingReport);
         $trainingReason = $period === null ? 'period_pending'
             : (! $trainingStates['outcome']['ready'] ? $trainingStates['outcome']['reason']
                 : (! $trainingStates['action']['ready'] ? $trainingStates['action']['reason'] : 'awaiting_recording'));

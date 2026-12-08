@@ -86,8 +86,6 @@ final class OutcomeKnn
 
     public static function abstain(string $reason): array
     {
-        return ['outcome' => 'neutral', 'confidence' => 0.0, 'reason' => $reason,
-            'neighbors' => 0, 'effective_neighbors' => 0.0, 'similarity' => 0.0,
-            'votes' => array_fill_keys(SemanticLabels::OUTCOMES, 0.0)];
+        return SignalAbstention::outcome($reason);
     }
 }

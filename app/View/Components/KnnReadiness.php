@@ -13,7 +13,7 @@ class KnnReadiness extends Component
 
     public function __construct(?array $report = null, public ?array $counts = null, public int $total = 0, ?array $coingecko = null)
     {
-        $states = ModelStore::knnReadiness($report);
+        $states = ModelStore::intelligenceReadiness($report);
         $states['coingecko'] = $coingecko ?? ['ready' => false, 'reason' => 'coingecko_features_unavailable'];
         foreach (['outcome' => 'Outcome KNN', 'action' => 'Action KNN', 'coingecko' => 'CoinGecko context'] as $name => $label) {
             $ready = $counts !== null || $states[$name]['ready'];

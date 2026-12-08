@@ -12,6 +12,7 @@ use App\Domain\Intelligence\NormalizedVector;
 use App\Domain\Intelligence\OutcomeKnn;
 use App\Domain\Intelligence\PatternCatalog;
 use App\Domain\Intelligence\ResearchTournament;
+use App\Domain\Intelligence\SignalAbstention;
 use App\Domain\Intelligence\WeightedKnn;
 use App\Domain\MarketData\CandleTimeframe;
 use App\Domain\Research\FeatureSchema;
@@ -83,7 +84,7 @@ final class ReplayIntelligence
                 throw new ModelUnavailable($data['model_id'], 'stale_model');
             }
             if (($model['lead_lag_keys'] ?? []) !== []) {
-                $result = [...WeightedKnn::abstain('replay_lead_lag_context_unavailable'), ...$context];
+                $result = [...SignalAbstention::action('replay_lead_lag_context_unavailable'), ...$context];
             } else {
                 $history = [];
                 foreach ($payloads as $i => $item) {
@@ -109,7 +110,7 @@ final class ReplayIntelligence
             }
             $vector = FeatureSchema::vector($payload, $model['keys']);
             if ($vector === null) {
-                $result = WeightedKnn::abstain('missing_selected_features');
+                $result = SignalAbstention::action('missing_selected_features');
             } else {
                 $vector = NormalizedVector::from($vector, $model['keys']);
                 if ($record->algorithm === 'weighted_knn') {
