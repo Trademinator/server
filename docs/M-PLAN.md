@@ -147,6 +147,8 @@ KNN remains the production learner while the other tournament algorithms remain 
 
 M4.5.1 deliberately keeps legacy K, action K, outcome_knn, action_knn and historical reason codes for existing consumers. New production reports record the algorithm identity separately for each automatic target. Missing identity on a compatible legacy model still denotes KNN; an explicitly unsupported identity is not eligible for production. UI conversion, independent learner selection and tournament promotion are subsequent work.
 
+M4.5.2 adds the versioned algorithm-diagnostics-v1 contract to automatic Outcome and Action reports, recorded prediction diagnostics, research evaluations and newly published shadow artifacts. Parameters carry labels, types, effective values, fixed/configured/tuned modes and known limits; validation and statistics retain target-specific meanings. Legacy descriptions use persisted evidence only, without rewriting artifacts or substituting current settings for missing historical values. Production K search ranges come from the saved tuning results. The other research candidates retain their current fixed parameter sets; no new optimization or production eligibility policy is introduced. The existing model-info validation summary exposes this metadata without reading model sidecars. M4.5.3 will render these descriptions instead of hardcoded KNN fields.
+
 ## M5 acceptance gates
 
 

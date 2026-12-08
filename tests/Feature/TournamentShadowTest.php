@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Intelligence\ModelEvaluation;
+use App\Domain\Intelligence\ModelStore;
 use App\Domain\Intelligence\TournamentShadow;
 use App\Domain\Intelligence\ResearchTournament;
 use App\Jobs\RunTournamentShadow;
@@ -42,4 +44,33 @@ it('dispatches prediction and scoring only to the research queue', function () {
 
 it('does not allow an invalid shadow action', function () {
     $this->artisan('trademinator:shadow',['mode'=>'trade'])->assertFailed();
+});
+
+it('records the fitted shadow learner parameters separately from tournament qualification', function () {
+    $manifest = IntelligenceFixtures::snapshot(120);
+    $datasetId = $manifest['dataset_id'];
+    DB::table('intelligence_tournaments')->insert([
+        'dataset_id' => $datasetId,
+        'market_key' => ModelStore::marketKey('kraken', 'BTC/USD', '1m'),
+        'report' => json_encode([
+            'version' => ResearchTournament::VERSION,
+            'tasks' => [
+                'outcome' => ['research_leader' => 'random_forest', 'candidates' => ['random_forest' => ['eligible' => true]]],
+                'action' => ['research_leader' => 'weighted_knn', 'candidates' => ['weighted_knn' => ['eligible' => true]]],
+            ],
+        ], JSON_THROW_ON_ERROR),
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+
+    $created = app(TournamentShadow::class)->publish($datasetId);
+    $summary = array_column(app(ModelEvaluation::class)->shadowSummary($datasetId), 'diagnostics', 'task');
+
+    expect($created)->toHaveCount(2)
+        ->and($summary['outcome']['family'])->toBe('shadow')
+        ->and($summary['outcome']['parameters']['trees']['value'])->toBe(12)
+        ->and($summary['outcome']['parameters'])->not->toHaveKey('k')
+        ->and($summary['action']['parameters']['k']['value'])->toBe(9)
+        ->and($summary['action']['parameters'])->not->toHaveKey('max_distance')
+        ->and($summary['outcome']['validation']['status'])->toBe('not_evaluated_on_published_artifact');
+    $this->assertDatabaseCount('intelligence_heads', 0);
 });

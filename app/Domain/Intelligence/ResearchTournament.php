@@ -7,15 +7,8 @@ use App\Domain\Research\FeatureSchema;
 use Composer\InstalledVersions;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
-use Rubix\ML\Classifiers\ClassificationTree;
-use Rubix\ML\Classifiers\KNearestNeighbors;
-use Rubix\ML\Classifiers\MultilayerPerceptron;
-use Rubix\ML\Classifiers\RandomForest;
 use Rubix\ML\Datasets\Labeled;
 use Rubix\ML\Datasets\Unlabeled;
-use Rubix\ML\NeuralNet\ActivationFunctions\ReLU;
-use Rubix\ML\NeuralNet\Layers\Activation;
-use Rubix\ML\NeuralNet\Layers\Dense;
 use Symfony\Component\Process\Process;
 use Throwable;
 
@@ -90,7 +83,7 @@ final class ResearchTournament
             'version' => self::VERSION, 'rubix_version' => InstalledVersions::getPrettyVersion('rubix/ml'),
             'status' => 'research_only', 'dataset_id' => $datasetId,
             'exchange' => $manifest['exchange'], 'symbol' => $manifest['symbol'], 'period' => $manifest['period'],
-            'schema' => $manifest['schema'], 'source_rows' => count($dataset),
+            'schema' => $manifest['schema'], 'feature_keys' => $manifest['keys'], 'source_rows' => count($dataset),
             'sampled_rows' => count($rows), 'sample_limit' => $maxRows,
             'history_days' => self::HISTORY_DAYS, 'history_from_ms' => $fromMs, 'history_as_of_ms' => $asOfMs,
             'sample_policy' => 'uniform_30_day_history_same_for_all_candidates',
@@ -140,16 +133,19 @@ final class ResearchTournament
             $foldBaselines[] = $this->evaluateBaseline($foldTraining, $foldTest, $task, $classes);
         }
         $output['fold_baselines'] = $foldBaselines;
+        $thresholds = ResearchAlgorithmParameters::validationThresholds($task);
         foreach (self::CANDIDATES as $name) {
             $folds = [];
             // Expanding training windows; all candidates evaluated on identical chronological segments.
             // Final 20% holdout is never used in fold selection or candidate qualification.
             foreach ($foldDefinitions as [$foldTraining, $foldTest]) {
                 $result = $this->evaluateCandidate($foldTraining, $foldTest, $task, $classes, $name, $isolate);
+                $result['diagnostics'] ??= AlgorithmDiagnostics::research($result, $name, $task, 'unrecorded');
                 unset($result['confusion']);
                 $folds[] = $result;
             }
             $holdout = $this->evaluateCandidate($train, $test, $task, $classes, $name, $isolate);
+            $holdout['diagnostics'] ??= AlgorithmDiagnostics::research($holdout, $name, $task, 'unrecorded');
             $evaluated = array_values(array_filter($folds,
                 static fn (array $r): bool => $r['status'] === 'evaluated'));
             $scores = array_column($evaluated, 'score');
@@ -158,42 +154,42 @@ final class ResearchTournament
             $minimum = $scores ? min($scores) : 0;
             $directional = array_sum(array_column($evaluated, 'directional_predictions'));
             $reasons = [];
-            if (count($evaluated) !== 3) {
+            if (count($evaluated) !== $thresholds['minimum_folds']) {
                 $reasons[] = 'incomplete_walk_forward';
             }
-            if ($mean < ($task === 'outcome' ? 0.25 : 0.55)) {
+            if ($mean < $thresholds['minimum_mean_score']) {
                 $reasons[] = 'low_validation_quality';
             }
-            if ($minimum < ($task === 'outcome' ? 0.15 : 0.45)) {
+            if ($minimum < $thresholds['minimum_fold_score']) {
                 $reasons[] = 'unstable_fold_quality';
             }
-            if ($coverage < 0.10) {
+            if ($coverage < $thresholds['minimum_coverage']) {
                 $reasons[] = 'low_validation_coverage';
             }
-            if ($task === 'action' && $directional < 5) {
+            if ($task === 'action' && $directional < $thresholds['minimum_directional_predictions']) {
                 $reasons[] = 'insufficient_directional_predictions';
             }
             // Conservative interval discourages high precision based on a handful of BUY/SELL calls.
             $directionalCorrect = array_sum(array_column($evaluated, 'directional_correct'));
             $wilsonLower = $this->wilsonLower($directionalCorrect, $directional);
-            if ($task === 'action' && $wilsonLower < 0.45) {
+            if ($task === 'action' && $wilsonLower < $thresholds['minimum_directional_wilson_lower_95']) {
                 $reasons[] = 'directional_wilson_lower_bound';
             }
             $referenceScores = array_column($foldBaselines, 'score');
             $reference = $referenceScores ? array_sum($referenceScores) / count($referenceScores) : 0.0;
-            if ($mean <= $reference + 0.01) {
+            if ($mean <= $reference + $thresholds['minimum_baseline_margin_exclusive']) {
                 $reasons[] = 'below_walk_forward_baseline';
             }
             $calibration = $this->calibration($folds);
             $calibrationError = $this->calibrationError($calibration);
-            if ($calibrationError !== null && $calibrationError > 0.30) {
+            if ($calibrationError !== null && $calibrationError > $thresholds['maximum_calibration_error']) {
                 $reasons[] = 'poor_probability_calibration';
             }
             // Holdout confirms a preselected research champion, never selects one.
             $validationEligible = $reasons === [];
             $holdoutPassed = $holdout['status'] === 'evaluated'
-                && ($holdout['coverage'] ?? 0) >= 0.10
-                && ($holdout['score'] ?? 0) >= ($task === 'outcome' ? 0.15 : 0.45);
+                && ($holdout['coverage'] ?? 0) >= $thresholds['minimum_holdout_coverage']
+                && ($holdout['score'] ?? 0) >= $thresholds['minimum_holdout_score'];
             $output['candidates'][$name] = [...$holdout, 'folds' => $folds,
                 'walk_forward_mean' => $mean, 'walk_forward_min' => $minimum,
                 'walk_forward_coverage' => $coverage,
@@ -204,6 +200,30 @@ final class ResearchTournament
                 'holdout_confirmed' => $holdoutPassed,
                 'eligible' => $validationEligible && $holdoutPassed,
                 'research_rank_score' => $mean];
+            $output['candidates'][$name]['diagnostics']['validation']['qualification'] = [
+                'selection_basis' => 'walk_forward_selection_final_holdout_confirmation_only',
+                'validation_eligible' => $validationEligible,
+                'holdout_confirmed' => $holdoutPassed,
+                'failed_gates' => $reasons,
+                'thresholds' => ResearchAlgorithmParameters::thresholdDiagnostics($thresholds),
+                'metrics' => AlgorithmDiagnostics::metrics([
+                    ...$output['candidates'][$name],
+                    'evaluated_folds' => count($evaluated),
+                    'walk_forward_mean' => $evaluated === [] ? null : $mean,
+                    'walk_forward_min' => $evaluated === [] ? null : $minimum,
+                    'walk_forward_coverage' => $evaluated === [] ? null : $coverage,
+                    'baseline_margin' => $evaluated === [] ? null : $mean - $reference,
+                    'directional_wilson_lower_95' => $directional === 0 ? null : $wilsonLower,
+                ], [
+                    'evaluated_folds' => ['Evaluated folds', 'integer'],
+                    'walk_forward_mean' => ['Mean walk-forward score', 'percent'],
+                    'walk_forward_min' => ['Minimum walk-forward score', 'percent'],
+                    'walk_forward_coverage' => ['Mean walk-forward coverage', 'percent'],
+                    'baseline_margin' => ['Walk-forward baseline margin', 'percent'],
+                    'calibration_error' => ['Calibration error', 'percent'],
+                    ...($task === 'action' ? ['directional_wilson_lower_95' => ['Directional Wilson 95% lower bound', 'percent']] : []),
+                ]),
+            ];
         }
         $ranked = array_filter($output['candidates'], static fn (array $r): bool => $r['validation_eligible']);
         uasort($ranked, static fn (array $a, array $b): int => ($b['research_rank_score'] <=> $a['research_rank_score'])
@@ -373,10 +393,18 @@ final class ResearchTournament
     {
         $start = hrtime(true);
         $peakBefore = memory_get_peak_usage(true);
+        $knnSettings = $name === 'weighted_knn' ? array_replace(['max_distance' => 0.25, 'min_effective_neighbors' => 3.0, 'min_confidence' => 0.6], (array) config('intelligence.knn')) : [];
+        $parameters = ResearchAlgorithmParameters::parameters($name, count($train), $knnSettings);
+        $describe = static fn (array $result, array $statistics = []): array => [
+            ...$result,
+            'diagnostics' => AlgorithmDiagnostics::snapshot($name, $task, 'research', 'recorded', $parameters,
+                ['strategy' => 'fixed_parameters', 'ranges' => []],
+                AlgorithmDiagnostics::researchValidation($task, $result), $statistics),
+        ];
         try {
             if (count($train) < 20 || count($test) < 5 ||
                 count(array_unique(array_column($train, $task))) < 2) {
-                return ['status' => 'insufficient_history', 'score' => null, 'coverage' => 0, 'trace' => []];
+                return $describe(['status' => 'insufficient_history', 'score' => null, 'coverage' => 0, 'trace' => []]);
             }
             $labels = array_column($train, $task);
             $samples = array_column($train, 'vector');
@@ -391,14 +419,7 @@ final class ResearchTournament
                 });
             }
             try {
-                $model = match ($name) {
-                    'weighted_knn' => new KNearestNeighbors(min(9, count($train)), true),
-                    'decision_tree' => new ClassificationTree(8, 6),
-                    'random_forest' => new RandomForest(new ClassificationTree(8, 6), 12, 0.7, false),
-                    'neural_network' => new MultilayerPerceptron(
-                        [new Dense(12), new Activation(new ReLU), new Dense(8), new Activation(new ReLU)],
-                        batchSize: 32, epochs: 12, window: 3),
-                };
+                $model = ResearchAlgorithmParameters::estimator($name);
                 if ($name !== 'weighted_knn') {
                     $model->train(new Labeled($samples, $labels));
                 }
@@ -408,6 +429,8 @@ final class ResearchTournament
                 }
             }
             unset($samples, $labels);
+            $fitMs = round((hrtime(true) - $start) / 1_000_000, 1);
+            $inferenceStarted = hrtime(true);
             $confusion = array_fill_keys($classes, array_fill_keys($classes, 0));
             $trace = [];
             $supported = 0;
@@ -418,9 +441,9 @@ final class ResearchTournament
             foreach (array_chunk($test, 50) as $batch) {
                 if ($name === 'weighted_knn') {
                     $knn = new WeightedKnn(
-                        (float) config('intelligence.knn.max_distance', 0.25),
-                        (float) config('intelligence.knn.min_effective_neighbors', 3),
-                        (float) config('intelligence.knn.min_confidence', 0.6));
+                        (float) $knnSettings['max_distance'],
+                        (float) $knnSettings['min_effective_neighbors'],
+                        (float) $knnSettings['min_confidence']);
                     $probs = [];
                     $prepared = array_map(static fn ($r) => ['vector' => $r['vector'],
                         'feature_weights' => $r['feature_weights'] === [] ? array_fill(0, count($r['vector']), 1.0) : $r['feature_weights'],
@@ -429,10 +452,10 @@ final class ResearchTournament
                         'label' => $r[$task]], $train);
                     $knn->validatePreparedRows($prepared);
                     foreach ($batch as $record) {
-                        $neighbors = $knn->neighborsPrepared($prepared, $record['vector'], min(9, count($prepared)),
+                        $neighbors = $knn->neighborsPrepared($prepared, $record['vector'], ResearchAlgorithmParameters::k(count($prepared)),
                             $record['decision_at_ms'], $record['feature_weights']);
-                        $result = $task === 'action' ? $knn->vote($neighbors, min(9, count($prepared)))
-                            : (new OutcomeKnn(config('intelligence.knn')))->vote($neighbors, min(9, count($prepared)));
+                        $result = $task === 'action' ? $knn->vote($neighbors, ResearchAlgorithmParameters::k(count($prepared)))
+                            : (new OutcomeKnn($knnSettings))->vote($neighbors, ResearchAlgorithmParameters::k(count($prepared)));
                         $probs[] = $result['reason'] === 'supported' ? $result['votes'] : [];
                     }
                 } else {
@@ -443,7 +466,7 @@ final class ResearchTournament
                     arsort($scores);
                     $prediction = array_key_first($scores);
                     $confidence = (float) (reset($scores) ?: 0);
-                    $accepted = in_array($prediction, $classes, true) && $confidence >= 0.60;
+                    $accepted = in_array($prediction, $classes, true) && $confidence >= ResearchAlgorithmParameters::MINIMUM_PREDICTION_PROBABILITY;
                     $validPredictions++;
                     if ($accepted) {
                         $supported++;
@@ -463,6 +486,7 @@ final class ResearchTournament
                     }
                 }
             }
+            $inferenceMs = round((hrtime(true) - $inferenceStarted) / 1_000_000, 1);
             $f1 = [];
             foreach ($classes as $class) {
                 $tp = $confusion[$class][$class];
@@ -477,7 +501,7 @@ final class ResearchTournament
             $coverage = $validPredictions ? $supported / $validPredictions : 0.0;
             $score = $task === 'outcome' ? $macroF1 : $directionalPrecision;
 
-            return ['status' => 'evaluated', 'score' => $score, 'macro_f1' => $macroF1,
+            $result = ['status' => 'evaluated', 'score' => $score, 'macro_f1' => $macroF1,
                 'directional_precision' => $task === 'action' ? $directionalPrecision : null,
                 'directional_predictions' => $directional, 'directional_correct' => $directionalCorrect,
                 'coverage' => $coverage,
@@ -486,10 +510,20 @@ final class ResearchTournament
                 'elapsed_ms' => round((hrtime(true) - $start) / 1_000_000, 1),
                 'peak_memory_mb' => round(memory_get_peak_usage(true) / 1048576, 1),
                 'memory_peak_before_mb' => round($peakBefore / 1048576, 1)];
+
+            return $describe($result, [
+                ...AlgorithmDiagnostics::metrics($result, [
+                    'elapsed_ms' => ['Total evaluation time', 'milliseconds'],
+                    'peak_memory_mb' => ['Process peak memory', 'megabytes'],
+                ]),
+                'setup_and_fit_ms' => AlgorithmDiagnostics::metric('Setup and fit time', 'milliseconds', $fitMs),
+                'prediction_ms' => AlgorithmDiagnostics::metric('Evaluation prediction time', 'milliseconds', $inferenceMs),
+                ...ResearchAlgorithmParameters::measuredStatistics($model),
+            ]);
         } catch (Throwable $error) {
-            return ['status' => 'failed', 'reason' => get_class($error).': '.$error->getMessage(),
+            return $describe(['status' => 'failed', 'reason' => get_class($error).': '.$error->getMessage(),
                 'score' => null, 'coverage' => 0, 'trace' => [],
-                'elapsed_ms' => round((hrtime(true) - $start) / 1_000_000, 1)];
+                'elapsed_ms' => round((hrtime(true) - $start) / 1_000_000, 1)]);
         }
     }
 }

@@ -22,7 +22,7 @@ interface ProductionAlgorithm
 
     public function ready(array $training): bool;
 
-    public function report(string $target, array $training): array;
+    public function report(string $target, array $training, array $settings): array;
 
     public function unavailableReason(string $target): string;
 

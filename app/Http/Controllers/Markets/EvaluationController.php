@@ -33,6 +33,7 @@ final class EvaluationController extends Controller
         }
         return view('markets.evaluations-show', [
             'report' => $report,
+            'algorithmDiagnostics' => $evaluations->diagnostics($report),
             'tournament' => $tournament,
             'shadowSummary' => $evaluations->shadowSummary((string) ($report['dataset_id'] ?? '')),
             'series' => $evaluations->series($report, $tournament),

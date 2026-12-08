@@ -57,7 +57,7 @@ final class WeightedKnnAlgorithm implements ProductionAlgorithm
         return $training['selection']['k'] !== null && ($training['holdout']['eligible'] ?? false);
     }
 
-    public function report(string $target, array $training): array
+    public function report(string $target, array $training, array $settings): array
     {
         $report = [
             'algorithm' => self::ID,
@@ -71,6 +71,12 @@ final class WeightedKnnAlgorithm implements ProductionAlgorithm
             $report['samples'] = $training['samples'];
             $report['validation_basis'] = $training['validation_basis'] ?? 'finalized_historical_action_labels';
         }
+
+        $report['diagnostics'] = KnnDiagnostics::training($target, $report, $settings, statistics: [
+            'training_rows' => $training['training_rows'] ?? null,
+            'holdout_rows' => $training['holdout_rows'] ?? null,
+            'training_ms' => $training['training_ms'] ?? null,
+        ]);
 
         return $report;
     }
@@ -195,6 +201,10 @@ final class WeightedKnnAlgorithm implements ProductionAlgorithm
             'action_knn' => $action,
             'k' => $model['outcome']['algorithmic']['k'] ?? null,
             'action_k' => $model['action']['algorithmic']['k'] ?? null,
+            'algorithm_diagnostics' => [
+                'outcome' => KnnDiagnostics::prediction($model, 'outcome', $outcome['sources']['components']['algorithmic'] ?? []),
+                'action' => KnnDiagnostics::prediction($model, 'action', $action['sources']['components']['algorithmic'] ?? []),
+            ],
         ];
     }
 

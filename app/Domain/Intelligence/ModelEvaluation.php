@@ -58,16 +58,38 @@ final class ModelEvaluation
             ->exists();
     }
 
+    public function diagnostics(array $report): array
+    {
+        return [
+            'outcome' => AlgorithmDiagnostics::production($report, 'outcome'),
+            'action' => AlgorithmDiagnostics::production($report, 'action'),
+        ];
+    }
+
     public function tournament(string $datasetId): ?array
     {
         $record = DB::table('intelligence_tournaments')->where('dataset_id', $datasetId)->value('report');
-        return $record === null ? null : json_decode($record, true, flags: JSON_THROW_ON_ERROR);
+        if ($record === null) {
+            return null;
+        }
+        $report = json_decode($record, true, flags: JSON_THROW_ON_ERROR);
+        foreach (['outcome', 'action'] as $task) {
+            if (! isset($report['tasks'][$task]['candidates'])) {
+                continue;
+            }
+            foreach ($report['tasks'][$task]['candidates'] as $name => &$candidate) {
+                $candidate['diagnostics'] = AlgorithmDiagnostics::research($candidate, $name, $task);
+            }
+            unset($candidate);
+        }
+
+        return $report;
     }
 
     public function shadowSummary(string $datasetId): array
     {
         $models = DB::table('tournament_shadow_models')->where('dataset_id', $datasetId)
-            ->orderBy('task')->get(['shadow_model_id', 'task', 'algorithm', 'published_at_ms']);
+            ->orderBy('task')->get(['shadow_model_id', 'task', 'algorithm', 'published_at_ms', 'metadata']);
         $summary = [];
         foreach ($models as $model) {
             $counts = DB::table('tournament_shadow_predictions as p')
@@ -75,7 +97,11 @@ final class ModelEvaluation
                 ->where('p.shadow_model_id', $model->shadow_model_id)
                 ->selectRaw('COUNT(*) as predictions, SUM(CASE WHEN s.shadow_prediction_id IS NOT NULL THEN 1 ELSE 0 END) as scored, SUM(CASE WHEN s.correct = 1 THEN 1 ELSE 0 END) as correct')
                 ->first();
+            $meta = json_decode($model->metadata ?? '{}', true) ?? [];
             $summary[] = ['task' => $model->task, 'algorithm' => $model->algorithm,
+                'feature_keys' => $meta['feature_keys'] ?? [],
+                'diagnostics' => $meta['diagnostics'] ?? AlgorithmDiagnostics::snapshot($model->algorithm, $model->task,
+                    'shadow', 'legacy_report', [], ['strategy' => null], ['status' => null]),
                 'predictions' => (int) ($counts->predictions ?? 0),
                 'scored' => (int) ($counts->scored ?? 0),
                 'correct' => (int) ($counts->correct ?? 0)];

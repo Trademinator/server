@@ -72,6 +72,14 @@ it('records the original model evidence, preserves its time and distinguishes su
         expect($first->payload['scoring']['version'])->toBe('outcome-action-matrix-v3')
             ->and($first->payload['scoring']['action']['sources']['components']['algorithmic']['action'])->toBe('hodl')
             ->and((float) $first->payload['scoring']['action']['sources']['effective_weights']['algorithmic'])->toBe(1.0);
+        foreach (['outcome', 'action'] as $target) {
+            $diagnostics = $first->payload['algorithm_diagnostics'][$target];
+            $component = $first->payload['scoring'][$target]['sources']['components']['algorithmic'];
+            expect($diagnostics['algorithm'])->toBe('weighted_knn')
+                ->and($diagnostics['source'])->toBe('algorithmic')
+                ->and($diagnostics['k'])->toBe($report[$target]['algorithmic']['k'])
+                ->and($diagnostics['metrics']['effective_neighbors'])->toBe($component['effective_neighbors']);
+        }
         expect(app(SignalJournal::class)->record($market)->getKey())->toBe($first->getKey());
         $this->actingAs($owner)->get('/dashboard')->assertOk()->assertSee('HOLD')
             ->assertSee('aria-label="Outcome KNN: Ready"', false);
