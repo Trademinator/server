@@ -169,3 +169,67 @@ it('loads pinned production models with streamed knowledge and reuses production
     $this->withToken($token)->postJson('/api/v1/client/markets/'.$sub->getKey().'/replay/infer',$input)->assertOk()->assertJsonPath('signal.model_id',$report['model_id'])->assertJsonPath('provenance.out_of_sample',false);
     $this->assertDatabaseCount('market_signals',0);
 });
+
+
+it('preserves the version-one replay response for a registry-era shadow artifact and rejects an incompatible policy', function () {
+    [$token, $sub] = m4ReplayAccount();
+    $id = m4ReplayModel('decision_tree');
+    $path = '/api/v1/client/markets/'.$sub->getKey().'/replay/infer';
+    $legacy = $this->withToken($token)->postJson($path, m4ReplayInput($id))->assertOk()->json('signal');
+    $file = config('intelligence.path').'/shadow-'.$id.'.model';
+    $state = unserialize(file_get_contents($file));
+    $definition = \App\Domain\Intelligence\AlgorithmRegistry::current()->research('decision_tree', 'action');
+    $state['learner_policy'] = $definition->researchPolicy();
+    $state['shadow_format'] = $definition->shadowFormat();
+    $bytes = serialize($state);
+    file_put_contents($file, $bytes);
+    DB::table('tournament_shadow_models')->where('shadow_model_id', $id)->update(['sha256' => hash('sha256', $bytes)]);
+    expect($this->postJson($path, m4ReplayInput($id))->assertOk()->json('signal'))->toBe($legacy);
+    $state['learner_policy'] = 'obsolete-policy';
+    $bytes = serialize($state);
+    file_put_contents($file, $bytes);
+    DB::table('tournament_shadow_models')->where('shadow_model_id', $id)->update(['sha256' => hash('sha256', $bytes)]);
+    $this->postJson($path, m4ReplayInput($id))->assertConflict()
+        ->assertJsonPath('code', 'model_unavailable')->assertJsonPath('reason', 'shadow_artifact_incompatible')
+        ->assertJsonMissingPath('signal');
+    $this->assertDatabaseEmpty('market_signals');
+    $this->assertDatabaseEmpty('intelligence_heads');
+});
+
+it('fails closed when replay references an unregistered shadow learner or a missing shadow artifact', function (string $case) {
+    [$token, $sub] = m4ReplayAccount();
+    $id = m4ReplayModel();
+    if ($case === 'unregistered') {
+        DB::table('tournament_shadow_models')->where('shadow_model_id', $id)->update(['algorithm' => 'unknown_learner']);
+    } else {
+        unlink(config('intelligence.path').'/shadow-'.$id.'.model');
+    }
+    $this->withToken($token)->postJson('/api/v1/client/markets/'.$sub->getKey().'/replay/infer', m4ReplayInput($id))
+        ->assertConflict()->assertJsonPath('code', 'model_unavailable')
+        ->assertJsonPath('reason', $case === 'unregistered' ? 'unsupported_shadow_algorithm' : 'model_artifact_missing')
+        ->assertJsonMissingPath('signal');
+    $this->assertDatabaseEmpty('market_signals');
+})->with(['unregistered', 'missing']);
+
+
+it('replays a newly registered Action shadow learner without requiring a hardcoded algorithm branch', function () {
+    config(['intelligence.algorithm_definitions' => [\Tests\Support\RegisteredResearchTree::class]]);
+    [$token, $sub] = m4ReplayAccount();
+    $id = m4ReplayModel('decision_tree');
+    $file = config('intelligence.path').'/shadow-'.$id.'.model';
+    $state = unserialize(file_get_contents($file));
+    $definition = \App\Domain\Intelligence\AlgorithmRegistry::current()->research('fixture_action_tree', 'action');
+    $state['algorithm'] = $definition->id();
+    $state['learner_policy'] = $definition->researchPolicy();
+    $state['shadow_format'] = $definition->shadowFormat();
+    $bytes = serialize($state);
+    file_put_contents($file, $bytes);
+    DB::table('tournament_shadow_models')->where('shadow_model_id', $id)->update([
+        'algorithm' => $definition->id(), 'sha256' => hash('sha256', $bytes),
+    ]);
+    $this->withToken($token)->postJson('/api/v1/client/markets/'.$sub->getKey().'/replay/infer', m4ReplayInput($id))
+        ->assertOk()->assertJsonPath('signal.algorithm', 'fixture_action_tree')->assertJsonPath('signal.action', 'buy')
+        ->assertJsonPath('api_version', 1);
+    $this->assertDatabaseEmpty('intelligence_heads');
+    $this->assertDatabaseEmpty('market_signals');
+});

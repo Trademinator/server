@@ -117,9 +117,7 @@ final class TournamentShadow
         if ($blob===false || !hash_equals($model->sha256,hash('sha256',$blob)))
             throw new RuntimeException('Shadow artifact integrity failure.');
         $artifact=unserialize($blob,['allowed_classes'=>true]);
-        if (!is_array($artifact) || ($artifact['algorithm'] ?? null) !== $model->algorithm || ($artifact['task'] ?? null) !== $model->task
-            || (isset($artifact['learner_policy']) && $artifact['learner_policy'] !== $definition->researchPolicy())
-            || (isset($artifact['shadow_format']) && $artifact['shadow_format'] !== $definition->shadowFormat())) return null;
+        if (!is_array($artifact) || !ShadowArtifactCompatibility::matches($artifact, $model->algorithm, $model->task, $definition)) return null;
         $payload=$feature->payload;
         if (($payload['version'] ?? null) !== FeatureEngine::VERSION
             || (int)($payload['microtimestamp'] ?? -1) !== (int)$feature->microtimestamp

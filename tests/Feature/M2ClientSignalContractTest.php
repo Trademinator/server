@@ -164,3 +164,16 @@ it('returns 401 for an unauthenticated request for subscription intelligence', f
     $this->getJson('/api/v1/client/markets/'.$subscription->getKey())
         ->assertUnauthorized()->assertJsonMissingPath('market');
 });
+
+
+it('preserves recorded legacy signal evidence when new algorithm metadata is absent', function () {
+    [$secret, $subscription, $signal] = m2SignalContractMarket();
+    $attributes = $signal->fresh()->getAttributes();
+    $this->withToken($secret)->getJson('/api/v1/client/markets/'.$subscription->getKey())
+        ->assertOk()->assertJsonPath('market.signal.scoring', $signal->payload['scoring'])
+        ->assertJsonPath('market.signal.action', 'buy')
+        ->assertJsonPath('market.signal.model_id', $signal->model_id)
+        ->assertJsonPath('market.signal.is_current_model', true)
+        ->assertJsonMissingPath('market.signal.algorithm_diagnostics');
+    expect($signal->fresh()->getAttributes())->toBe($attributes);
+});

@@ -22,4 +22,7 @@ interface ResearchLearnerDefinition extends AlgorithmDefinition
     public function statistics(array $state): array;
 
     public function shadowPrediction(array $state, array $vector, int $decisionAt, string $target): array;
+
+    /** Preserve the version-one Client replay payload, including learner-specific evidence. */
+    public function replayPrediction(array $state, array $vector, int $decisionAt, string $target): array;
 }
