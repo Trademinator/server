@@ -74,6 +74,13 @@
                     <p class="guide-help">Ranked by eligibility first, then walk-forward mean, lowest fold and coverage. A research champion must also pass final holdout confirmation; an ineligible candidate can never become champion.</p>
                     <div class="evaluation-candidates">
                         @foreach(($competition['ranked_candidates'] ?? $competition['candidates'] ?? []) as $name => $candidate)
+                            @php
+                                // A failed/empty fold set cannot be described as measured 0% quality.
+                                $evaluatedFolds = isset($candidate['folds'])
+                                    ? count(array_filter($candidate['folds'], static fn (array $fold): bool => ($fold['status'] ?? null) === 'evaluated'))
+                                    : null;
+                                $hasWalkForward = $evaluatedFolds !== null ? $evaluatedFolds > 0 : ($candidate['status'] ?? null) === 'evaluated';
+                            @endphp
                             <section class="evaluation-candidate" aria-label="{{ \App\Domain\Intelligence\AlgorithmDiagnostics::label($name) }} evaluation">
                                 {{-- Row 1: algorithm identity, status and winner --}}
                                 <div class="evaluation-candidate-row evaluation-candidate-heading">
@@ -92,8 +99,8 @@
                                 <div class="evaluation-candidate-row">
                                     <div class="evaluation-candidate-stat"><span>{{ $task === 'outcome' ? 'Macro F1' : 'BUY/SELL precision' }}</span><strong>{{ ($candidate['status'] ?? null) === 'evaluated' && isset($candidate['score']) ? number_format(100*$candidate['score'], 1).'%' : '—' }}</strong></div>
                                     <div class="evaluation-candidate-stat"><span>Coverage</span><strong>{{ ($candidate['status'] ?? null) === 'evaluated' && isset($candidate['coverage']) ? number_format(100*$candidate['coverage'], 1).'%' : '—' }}</strong></div>
-                                    <div class="evaluation-candidate-stat"><span>Walk-forward mean</span><strong>{{ isset($candidate['walk_forward_mean']) ? number_format(100*$candidate['walk_forward_mean'], 1).'%' : '—' }}</strong></div>
-                                    <div class="evaluation-candidate-stat"><span>Lowest fold</span><strong>{{ isset($candidate['walk_forward_min']) ? number_format(100*$candidate['walk_forward_min'], 1).'%' : '—' }}</strong></div>
+                                    <div class="evaluation-candidate-stat"><span>Walk-forward mean</span><strong>{{ $hasWalkForward && isset($candidate['walk_forward_mean']) ? number_format(100*$candidate['walk_forward_mean'], 1).'%' : '—' }}</strong></div>
+                                    <div class="evaluation-candidate-stat"><span>Lowest fold</span><strong>{{ $hasWalkForward && isset($candidate['walk_forward_min']) ? number_format(100*$candidate['walk_forward_min'], 1).'%' : '—' }}</strong></div>
                                 </div>
                                 {{-- Row 3: eligibility and baseline --}}
                                 <div class="evaluation-candidate-row">
@@ -103,7 +110,7 @@
                                     </div>
                                     <div class="evaluation-candidate-stat">
                                         <span>Baseline Δ</span>
-                                        <strong>{{ isset($candidate['baseline_margin']) ? number_format(100*$candidate['baseline_margin'], 1).' pp' : '—' }}</strong>
+                                        <strong>{{ $hasWalkForward && isset($candidate['baseline_margin']) ? number_format(100*$candidate['baseline_margin'], 1).' pp' : '—' }}</strong>
                                     </div>
                                     @if(!empty($candidate['failed_gates']))
                                         <div class="evaluation-candidate-detail"><strong>Failed gates</strong>{{ implode(', ', array_map(fn ($gate) => str_replace('_', ' ', $gate), $candidate['failed_gates'])) }}</div>
@@ -186,7 +193,7 @@
         @endif
         <section class="guide-panel">
             <h2>Live research shadow evaluation</h2>
-            <p class="guide-help">Shadow predictions are research-only and never sent to the Client. Scoring waits for independently finalized labels in a newer frozen dataset.</p>
+            <p class="guide-help">Shadow predictions are research-only and never become production signals or authorize trades. Scoring waits for independently finalized labels.</p>
             @forelse(($shadowSummary ?? []) as $shadow)
                 <p>{{ ucfirst($shadow['task']) }} · {{ \App\Domain\Intelligence\AlgorithmDiagnostics::label($shadow['algorithm']) }}:
                     {{ $shadow['predictions'] }} recorded predictions,
