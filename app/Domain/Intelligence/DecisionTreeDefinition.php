@@ -5,7 +5,7 @@ namespace App\Domain\Intelligence;
 use Rubix\ML\Classifiers\ClassificationTree;
 use Rubix\ML\Graph\Nodes\Outcome;
 
-final class DecisionTreeDefinition extends RubixResearchDefinition
+final class DecisionTreeDefinition extends RubixResearchDefinition implements TunableResearchLearner
 {
     public function id(): string
     {
@@ -24,7 +24,7 @@ final class DecisionTreeDefinition extends RubixResearchDefinition
 
     protected function estimator(): ClassificationTree
     {
-        return new ClassificationTree(ResearchAlgorithmParameters::TREE_HEIGHT, ResearchAlgorithmParameters::TREE_LEAF_SIZE);
+        return $this->estimatorForSettings([]);
     }
 
     protected function estimatorClass(): string
@@ -32,9 +32,19 @@ final class DecisionTreeDefinition extends RubixResearchDefinition
         return ClassificationTree::class;
     }
 
+    public function searchSettings(array $base): array
+    {
+        return array_map(static fn (int $height): array => [...$base, 'max_height' => $height], [4, 8, 12]);
+    }
+
+    protected function estimatorForSettings(array $settings): ClassificationTree
+    {
+        return new ClassificationTree($settings['max_height'] ?? ResearchAlgorithmParameters::TREE_HEIGHT, $settings['max_leaf_size'] ?? ResearchAlgorithmParameters::TREE_LEAF_SIZE);
+    }
+
     public function parameters(int $trainingRows, array $settings = []): array
     {
-        return $this->treeParameters();
+        return $this->treeParameters($settings);
     }
 
     public function statistics(array $state): array

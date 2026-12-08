@@ -1,0 +1,97 @@
+<?php
+
+namespace App\Domain\Intelligence;
+
+/** Validation-only selection and independent holdout confirmation. */
+final class FairTournamentRanking
+{
+    public static function validate(array $folds, array $baselines, string $target, array $thresholds): array
+    {
+        $evaluated = array_values(array_filter($folds, static fn (array $fold): bool => ($fold['status'] ?? null) === 'evaluated'));
+        $scored = array_values(array_filter($evaluated, static fn (array $fold): bool => is_numeric($fold['score'] ?? null)));
+        $scores = array_column($scored, 'score');
+        $complete = count($evaluated) === $thresholds['minimum_folds'] && count($folds) === $thresholds['minimum_folds'];
+        $mean = $scores === [] ? null : array_sum($scores) / count($scores);
+        $minimum = $scores === [] ? null : min($scores);
+        $n = array_sum(array_column($evaluated, 'evaluated'));
+        $supported = array_sum(array_column($evaluated, 'supported'));
+        $coverage = $n ? $supported / $n : null;
+        $directions = array_sum(array_column($evaluated, 'directional_predictions'));
+        $wilson = FairTournamentMetrics::wilson(array_sum(array_column($evaluated, 'directional_correct')), $directions);
+        $baselineScores = array_values(array_filter(array_column($baselines, 'score'), 'is_numeric'));
+        $reference = count($baselineScores) === $thresholds['minimum_folds'] ? array_sum($baselineScores) / count($baselineScores) : null;
+        $calibration = FairTournamentMetrics::pooledCalibration($evaluated);
+        $reasons = [];
+        if (! $complete) {
+            $reasons[] = 'incomplete_walk_forward';
+        }
+        if (count($scores) !== $thresholds['minimum_folds']) {
+            $reasons[] = 'missing_primary_score';
+        }
+        if ($mean === null || $mean < $thresholds['minimum_mean_score']) {
+            $reasons[] = 'low_or_unavailable_validation_quality';
+        }
+        if ($minimum === null || $minimum < $thresholds['minimum_fold_score']) {
+            $reasons[] = 'unstable_or_unavailable_fold_quality';
+        }
+        if ($coverage === null || $coverage < $thresholds['minimum_coverage']) {
+            $reasons[] = 'low_or_unavailable_coverage';
+        }
+        if ($reference === null || $mean === null || $mean <= $reference + $thresholds['minimum_baseline_margin_exclusive']) {
+            $reasons[] = 'baseline_superiority_not_established';
+        }
+        if ($calibration['error'] === null || $calibration['error'] > $thresholds['maximum_calibration_error']) {
+            $reasons[] = 'calibration_unavailable_or_failed';
+        }
+        if ($target === 'action' && ($directions < $thresholds['minimum_directional_predictions']
+                || $wilson === null || $wilson < $thresholds['minimum_directional_wilson_lower_95'])) {
+            $reasons[] = 'insufficient_directional_evidence';
+        }
+
+        return ['complete' => $complete, 'validation_eligible' => $reasons === [], 'failed_gates' => $reasons,
+            'walk_forward_mean' => $mean, 'walk_forward_min' => $minimum, 'walk_forward_coverage' => $coverage,
+            'walk_forward_baseline' => $reference, 'baseline_margin' => $reference !== null && $mean !== null ? $mean - $reference : null,
+            'evaluated_folds' => count($evaluated), 'directional_predictions' => $directions, 'directional_wilson_lower_95' => $wilson,
+            'calibration' => $calibration['bins'], 'calibration_error' => $calibration['error'], 'calibration_samples' => $calibration['supported']];
+    }
+
+    public static function order(array $variants): array
+    {
+        uksort($variants, static function (string $left, string $right) use ($variants): int {
+            $a = $variants[$left]['validation'];
+            $b = $variants[$right]['validation'];
+            foreach (['validation_eligible', 'complete', 'walk_forward_mean', 'walk_forward_min', 'walk_forward_coverage'] as $key) {
+                $cmp = ($b[$key] ?? -1) <=> ($a[$key] ?? -1);
+                if ($cmp) {
+                    return $cmp;
+                }
+            }
+
+            return strcmp($left, $right);
+        });
+
+        return $variants;
+    }
+
+    public static function confirm(array $holdout, string $target, array $thresholds): array
+    {
+        $reasons = [];
+        if (($holdout['status'] ?? null) !== 'evaluated' || ! is_numeric($holdout['score'] ?? null)
+            || $holdout['score'] < $thresholds['minimum_holdout_score']) {
+            $reasons[] = 'holdout_quality_not_established';
+        }
+        if (! is_numeric($holdout['coverage'] ?? null) || $holdout['coverage'] < $thresholds['minimum_holdout_coverage']) {
+            $reasons[] = 'holdout_coverage_not_established';
+        }
+        if (! is_numeric($holdout['calibration_error'] ?? null) || $holdout['calibration_error'] > $thresholds['maximum_calibration_error']) {
+            $reasons[] = 'holdout_calibration_not_established';
+        }
+        if ($target === 'action' && (($holdout['directional_predictions'] ?? 0) < $thresholds['minimum_directional_predictions']
+                || ! is_numeric($holdout['directional_wilson_lower_95'] ?? null)
+                || $holdout['directional_wilson_lower_95'] < $thresholds['minimum_directional_wilson_lower_95'])) {
+            $reasons[] = 'holdout_directional_evidence_not_established';
+        }
+
+        return ['holdout_confirmed' => $reasons === [], 'holdout_failed_gates' => $reasons];
+    }
+}

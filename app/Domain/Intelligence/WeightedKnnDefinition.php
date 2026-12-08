@@ -5,7 +5,7 @@ namespace App\Domain\Intelligence;
 use InvalidArgumentException;
 use RuntimeException;
 
-final class WeightedKnnDefinition implements ProductionLearnerDefinition, ResearchLearnerDefinition
+final class WeightedKnnDefinition implements ProductionLearnerDefinition, TunableResearchLearner
 {
     public function id(): string
     {
@@ -37,11 +37,21 @@ final class WeightedKnnDefinition implements ProductionLearnerDefinition, Resear
         return array_replace(['max_distance' => 0.25, 'min_effective_neighbors' => 3.0, 'min_confidence' => 0.6], $intelligence['knn'] ?? []);
     }
 
+    public function searchSettings(array $base): array
+    {
+        return array_map(static fn (int $k): array => [...$base, 'research_k' => $k], [5, 9, 17]);
+    }
+
+    private function researchK(int $rows, array $settings): int
+    {
+        return min($rows, $settings['research_k'] ?? ResearchAlgorithmParameters::K);
+    }
+
     public function parameters(int $trainingRows, array $settings = []): array
     {
         return [
-            ...KnnDiagnostics::parameters($settings, $trainingRows > 0 ? ResearchAlgorithmParameters::k($trainingRows) : null, 'fixed', false),
-            'k' => AlgorithmDiagnostics::parameter('K (neighbors)', 'integer', $trainingRows > 0 ? ResearchAlgorithmParameters::k($trainingRows) : null,
+            ...KnnDiagnostics::parameters($settings, $trainingRows > 0 ? $this->researchK($trainingRows, $settings) : null, 'fixed', false),
+            'k' => AlgorithmDiagnostics::parameter('K (neighbors)', 'integer', $trainingRows > 0 ? $this->researchK($trainingRows, $settings) : null,
                 'fixed', ['default' => ResearchAlgorithmParameters::K, 'min' => 1]),
         ];
     }
@@ -56,7 +66,7 @@ final class WeightedKnnDefinition implements ProductionLearnerDefinition, Resear
 
     public function fit(array $training, string $target, array $settings): array
     {
-        return ['estimator' => null, 'training' => $training, 'k' => ResearchAlgorithmParameters::k(count($training))];
+        return ['estimator' => null, 'training' => $training, 'k' => $this->researchK(count($training), $settings)];
     }
 
     public function probabilities(array $state, array $batch, string $target, array $settings): array
