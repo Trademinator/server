@@ -18,11 +18,12 @@ final class ModelEvaluation
     {
         $query = DB::table('intelligence_models as im')
             ->join('intelligence_heads as ih', 'ih.model_id', '=', 'im.model_id')
-            ->orderByDesc('im.created_at')->limit(100);
+            ->orderByDesc('im.created_at')->limit(100)
+            ->select('im.model_id', 'im.created_at')->selectRaw(ModelStore::listingReportSql('im.report').' as report');
         $models = [];
-        foreach ($query->get(['im.model_id', 'im.report', 'im.created_at']) as $item) {
-            $report = json_decode($item->report, true);
-            if (! is_array($report) || ! $this->canSee($owner, $userId, $report)) {
+        foreach ($query->get() as $item) {
+            $report = ModelStore::decodeListingReport($item->report);
+            if (! $this->canSee($owner, $userId, $report)) {
                 continue;
             }
             $models[] = ['id' => $item->model_id, 'report' => $report, 'created' => $item->created_at];
@@ -106,6 +107,7 @@ final class ModelEvaluation
                 'scored' => (int) ($counts->scored ?? 0),
                 'correct' => (int) ($counts->correct ?? 0)];
         }
+
         return $summary;
     }
 
@@ -124,7 +126,11 @@ final class ModelEvaluation
             return ['candles' => [], 'action' => [], 'outcome' => []];
         }
         $all = [...$action, ...$outcome];
-        foreach ($extra as $task) foreach ($task as $trace) $all = [...$all, ...$trace];
+        foreach ($extra as $task) {
+            foreach ($task as $trace) {
+                $all = [...$all, ...$trace];
+            }
+        }
         $times = array_column($all, 'decision_at_ms');
         if ($times === []) {
             return ['candles' => [], 'action' => [], 'outcome' => []];
@@ -195,6 +201,7 @@ final class ModelEvaluation
                 $candidateMarkers[$task][$name] = $markers($trace);
             }
         }
+
         return ['candles' => $candles, 'action' => $markers($action), 'outcome' => $markers($outcome),
             'horizon_candles' => $horizon, 'candidates' => $candidateMarkers];
     }

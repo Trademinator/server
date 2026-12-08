@@ -14,7 +14,7 @@
         </form>
         <p><a href="{{ route('owner.evaluations.index') }}">Visual Outcome / Action evaluations →</a></p>
         <p class="owner-muted">{{ \App\Helpers\Decimal::format($models->total()) }} matching {{ $showHistory ? 'model builds' : 'production records' }}.
-            @if (! $showHistory)The table searches, filters and sorts production records. Latest training results are shown alongside them. Markets awaiting publication or their first build are listed below.@endif
+            @if (! $showHistory)The table searches, filters and sorts production records. Latest training results are shown alongside them. List diagnostics are compact; open Validation details for the complete recorded report. Markets awaiting publication or their first build are listed below.@endif
         </p>
         <div class="owner-scroll">
             <table class="owner-table owner-intelligence-table">

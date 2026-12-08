@@ -44,13 +44,14 @@ final class SubscriptionController extends Controller
         if ($keys->isNotEmpty()) {
             $modelReports = DB::table('intelligence_heads as heads')
                 ->join('intelligence_models as models', 'models.model_id', '=', 'heads.model_id')
-                ->whereIn('heads.market_key', $keys->all())->get(['heads.market_key', 'models.report'])
+                ->whereIn('heads.market_key', $keys->all())
+                ->select('heads.market_key')->selectRaw(ModelStore::readinessReportSql('models.report').' as report')->get()
                 ->mapWithKeys(fn ($row): array => [$row->market_key => json_decode($row->report, true, flags: JSON_THROW_ON_ERROR)]);
         }
         $subscriptionReports = $marketKeys->map(
             fn (?string $key): ?array => $key === null ? null : $modelReports->get($key)
         );
-        $trainingReports = $models->latestReports($keys->all());
+        $trainingReports = $models->latestReports($keys->all(), readinessOnly: true);
         $subscriptionTrainingReports = $marketKeys->map(
             fn (?string $key): ?array => $key === null ? null : $trainingReports->get($key)
         );
