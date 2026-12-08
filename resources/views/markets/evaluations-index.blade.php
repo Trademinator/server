@@ -75,15 +75,19 @@
                     <col style="width: 21%">
                     <col style="width: 14%">
                 </colgroup>
-                <thead><tr><th>Market</th><th>Engine</th><th class="evaluation-metric">Outcome macro F1</th><th class="evaluation-metric">Action directional precision</th><th class="evaluation-action">Evaluation</th></tr></thead>
+                <thead><tr><th>Market</th><th>Algorithms</th><th class="evaluation-metric">Outcome validation</th><th class="evaluation-metric">Action validation</th><th class="evaluation-action">Evaluation</th></tr></thead>
                 <tbody>
                     @forelse($models as $item)
-                        @php($r = $item['report'])
+                        @php $r = $item['report']; @endphp
                         <tr>
                             <td data-label="Market">{{ $r['exchange'] ?? '—' }} · {{ $r['symbol'] ?? '—' }} · {{ $r['period'] ?? '—' }}</td>
-                            <td data-label="Engine">{{ $r['knn_engine'] ?? 'Legacy / unspecified' }}</td>
-                            <td class="evaluation-metric" data-label="Outcome macro F1"><span class="evaluation-value">{{ isset($r['outcome']['algorithmic']['holdout']['macro_f1']) ? number_format(100 * $r['outcome']['algorithmic']['holdout']['macro_f1'], 1).'%' : '—' }}</span></td>
-                            <td class="evaluation-metric" data-label="Action directional precision"><span class="evaluation-value">{{ isset($r['action']['algorithmic']['holdout']['semantic_precision']) ? number_format(100 * $r['action']['algorithmic']['holdout']['semantic_precision'], 1).'%' : '—' }}</span></td>
+                            <td data-label="Algorithms"><x-algorithm-target-summary :report="$r" /></td>
+                            @foreach (['outcome', 'action'] as $target)
+                                @php $metric = \App\View\IntelligencePresentation::primaryMetric(\App\View\IntelligencePresentation::diagnostics($r, $target)); @endphp
+                                <td class="evaluation-metric" data-label="{{ ucfirst($target) }} validation"><span class="evaluation-value">{{ $metric ? \App\View\IntelligencePresentation::value($metric) : '—' }}</span>
+                                    @if($metric)<small>{{ $metric['label'] }}</small>@endif
+                                </td>
+                            @endforeach
                             <td class="evaluation-action" data-label="Evaluation"><a href="{{ route($ownerRoute ? 'owner.evaluations.show' : 'human-training.evaluations.show', $item['id']) }}">Open chart</a></td>
                         </tr>
                     @empty <tr><td class="evaluation-empty" colspan="5">No accessible current models.</td></tr> @endforelse

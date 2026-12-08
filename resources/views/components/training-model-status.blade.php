@@ -2,7 +2,7 @@
 
 @php
     $productionReady = \App\Domain\Intelligence\ModelStore::isReadyReport($productionReport);
-    $productionStates = \App\Domain\Intelligence\ModelStore::knnReadiness($productionReport);
+    $productionStates = \App\Domain\Intelligence\ModelStore::intelligenceReadiness($productionReport);
     $productionReason = ! $productionStates['outcome']['ready'] ? $productionStates['outcome']['reason']
         : (! $productionStates['action']['ready'] ? $productionStates['action']['reason'] : 'model_unavailable');
 @endphp
@@ -15,7 +15,7 @@
         </p>
         <p><strong>Recorded validation:</strong>
             @foreach (['outcome' => 'Outcome', 'action' => 'Action'] as $component => $label)
-                {{ $label }}: {{ ucfirst($trainingReport[$component]['status'] ?? 'unavailable') }}
+                {{ \App\View\IntelligencePresentation::targetLabel($trainingReport, $component) }}: {{ ucfirst($trainingReport[$component]['status'] ?? 'unavailable') }}
                 (<code>{{ $trainingReport[$component]['reason'] ?? 'not_recorded' }}</code>){{ $loop->last ? '.' : ' ·' }}
             @endforeach
         </p>

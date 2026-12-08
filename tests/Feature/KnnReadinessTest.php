@@ -21,8 +21,9 @@ it('shows Outcome and Action KNN readiness independently of the combined build s
 
     $view = $this->blade('<x-knn-readiness :report="$report" />', ['report' => $report]);
 
-    $view->assertSee('aria-label="Outcome KNN: '.($outcome ? 'Ready' : 'Not ready'), false)
-        ->assertSee('aria-label="Action KNN: '.($action ? 'Ready' : 'Not ready'), false);
+    $knownLegacy = ($report['validation_version'] ?? null) === IntelligenceTrainer::VERSION;
+    $view->assertSee('aria-label="Outcome'.($knownLegacy && !empty($report['outcome']) ? ' KNN' : '').': '.($outcome ? 'Ready' : 'Not ready'), false)
+        ->assertSee('aria-label="Action'.($knownLegacy && !empty($report['action']) ? ' KNN' : '').': '.($action ? 'Ready' : 'Not ready'), false);
     expect(substr_count((string) $view, '>✓</span>'))->toBe((int) $outcome + (int) $action);
 })->with([
     'both models ready' => [[], true, true],
@@ -45,8 +46,8 @@ it('shows Outcome and Action KNN readiness independently of the combined build s
 
 it('keeps both labelled placeholders when no model has been built', function () {
     $this->blade('<x-knn-readiness />')
-        ->assertSee('Outcome KNN: Not ready — No model built yet')
-        ->assertSee('Action KNN: Not ready — No model built yet')
+        ->assertSee('Outcome: Not ready — No model built yet')
+        ->assertSee('Action: Not ready — No model built yet')
         ->assertDontSee('✓');
 });
 
@@ -54,8 +55,8 @@ it('shows accessible separate readiness totals including zero', function () {
     $this->blade('<x-knn-readiness :counts="$counts" :total="4" />', [
         'counts' => ['outcome' => 3, 'action' => 0],
     ])
-        ->assertSee('Outcome KNN: 3 of 4 ready')
-        ->assertSee('Action KNN: 0 of 4 ready');
+        ->assertSee('Outcome: 3 of 4 ready')
+        ->assertSee('Action: 0 of 4 ready');
 });
 
 it('escapes diagnostic reasons in readiness tooltips', function () {

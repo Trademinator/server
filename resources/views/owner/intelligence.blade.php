@@ -20,12 +20,15 @@
             <table class="owner-table owner-intelligence-table">
                 <thead>
                     <tr>
-                        @foreach (['market' => 'Market', 'reason' => $showHistory ? 'Readiness / build reason' : 'Latest readiness / production reason', 'knowledge_rows' => 'Knowledge rows', 'k' => 'K', 'created_at' => 'Built at'] as $column => $label)
+                        @foreach (['market' => 'Market', 'reason' => $showHistory ? 'Readiness / build reason' : 'Latest readiness / production reason', 'knowledge_rows' => 'Knowledge rows', 'algorithm' => 'Algorithms', 'created_at' => 'Built at'] as $column => $label)
                             @php
                                 $nextDirection = $sort === $column ? ($direction === 'asc' ? 'desc' : 'asc') : ($column === 'created_at' ? 'desc' : 'asc');
                                 $sortLabel = $column === 'reason' ? 'Build reason'.($showHistory ? '' : ' (production record)') : $label;
+                                if ($column === 'algorithm' && $sort === 'k') {
+                                    $sortLabel = 'Algorithms (legacy Outcome K order)';
+                                }
                             @endphp
-                            <th scope="col" @if ($sort === $column) aria-sort="{{ $direction === 'asc' ? 'ascending' : 'descending' }}" @endif>
+                            <th scope="col" @if ($sort === $column || ($column === 'algorithm' && $sort === 'k')) aria-sort="{{ $direction === 'asc' ? 'ascending' : 'descending' }}" @endif>
                                 <a href="{{ route('owner.intelligence', array_replace($filters, ['sort' => $column, 'direction' => $nextDirection])) }}"
                                    aria-label="Sort by {{ $sortLabel }}, {{ $nextDirection === 'asc' ? 'ascending' : 'descending' }}"
                                    title="Sort by {{ $sortLabel }}">
@@ -45,18 +48,18 @@
                             <td data-label="Readiness">
                                 @if (! ($filters['history'] ?? false))
                                     <small>Latest completed build</small>
-                                    <x-knn-readiness :report="$model->training_summary ?? $model->summary" :coingecko="$model->coingecko" />
+                                    <x-intelligence-readiness :report="$model->training_summary ?? $model->summary" :coingecko="$model->coingecko" />
                                     <small>{{ $model->training_summary['reason'] ?? $model->summary['reason'] ?? 'Unknown' }}</small>
                                     @if (($model->training_summary['reason'] ?? null) !== ($model->summary['reason'] ?? null))
                                         <small>Production record reason: {{ $model->summary['reason'] ?? 'Unknown' }}</small>
                                     @endif
                                 @else
-                                    <x-knn-readiness :report="$model->summary" :coingecko="$model->coingecko" />
+                                    <x-intelligence-readiness :report="$model->summary" :coingecko="$model->coingecko" />
                                     <small>{{ $model->summary['reason'] ?? 'Unknown' }}</small>
                                 @endif
                             </td>
-                            <td data-label="Knowledge rows">{{ \App\Helpers\Decimal::format($model->summary['knowledge_rows'] ?? 0) }}</td>
-                            <td data-label="Neighbors">Outcome {{ $model->summary['k'] ?? '—' }}<small>Action {{ $model->summary['action_k'] ?? '—' }}</small></td>
+                            <td data-label="Knowledge rows">{{ isset($model->summary['knowledge_rows']) ? \App\Helpers\Decimal::format($model->summary['knowledge_rows']) : '—' }}</td>
+                            <td data-label="Algorithms"><x-algorithm-target-summary :report="$model->summary" /></td>
                             <td data-label="Built at"><x-display-time :value="$model->created_at" /></td>
                             <td data-label="Report"><a href="{{ route('owner.intelligence.show', $model->model_id) }}">Validation details</a>
                                 @if ($model->training_summary !== null && $model->training_summary['model_id'] !== $model->model_id)
@@ -82,7 +85,7 @@
                         <tr class="owner-intelligence-diagnostics">
                             <td colspan="6">
                                 <details class="owner-details">
-                                    <summary>Auto-label / d / H / K diagnostics</summary>
+                                    <summary>Auto-label / d / H diagnostics</summary>
                                     @if($analysis)
                                         <div class="owner-scroll">
                                             <table class="owner-table">
@@ -92,7 +95,6 @@
                                                     <tr><th scope="row">d</th><td>{{ \App\Helpers\Decimal::format($analysis['distance_observations'] ?? 0) }} / {{ \App\Helpers\Decimal::format($analysis['minimum_distance_observations'] ?? 30) }} minimum observations · min {{ $analysis['distance_min'] ?? '—' }} · mean {{ isset($analysis['distance_mean']) ? \App\Helpers\Decimal::format($analysis['distance_mean'], 2) : '—' }} · median {{ isset($analysis['distance_median']) ? \App\Helpers\Decimal::format($analysis['distance_median'], 2) : '—' }} · max {{ $analysis['distance_max'] ?? '—' }}</td></tr>
                                                     <tr><th scope="row">d frequencies</th><td>@forelse(($analysis['distance_frequencies'] ?? []) as $distance => $frequency)<code>d={{ $distance }} → {{ $frequency }}</code>@if(! $loop->last) · @endif @empty — @endforelse</td></tr>
                                                     <tr><th scope="row">H</th><td>{{ $analysis['horizon'] ?? 'Unavailable' }} <small>{{ $analysis['status'] ?? 'unknown' }}</small></td></tr>
-                                                    <tr><th scope="row">K<sub>O</sub> / K<sub>A</sub></th><td>Outcome {{ $model->summary['k'] ?? '—' }} ({{ $model->summary['outcome']['algorithmic']['selection']['k_min'] ?? '—' }}–{{ $model->summary['outcome']['algorithmic']['selection']['k_max'] ?? '—' }}) · Action {{ $model->summary['action_k'] ?? '—' }} ({{ $model->summary['action']['algorithmic']['selection']['k_min'] ?? '—' }}–{{ $model->summary['action']['algorithmic']['selection']['k_max'] ?? '—' }})</td></tr>
                                                     <tr><th scope="row">History window</th><td>
                                                         @if (($analysis['history_policy'] ?? null) === \App\Domain\Intelligence\KnowledgeWindow::TRAINING_POLICY)
                                                             All available eligible history through <x-display-time :value="$analysis['as_of_ms'] ?? null" unit="milliseconds" />
@@ -108,11 +110,15 @@
                                     @endif
                                     <p class="owner-muted"><strong>d</strong> = candle distance between consecutive opposite BUY/SELL pivots inside one contiguous candle run. Distances never cross a gap.</p>
                                     <p class="owner-muted"><strong>H</strong> = round(Σ(d × frequency) / Σfrequency), using every valid d across all available eligible history. At least 30 valid d observations are required.</p>
-                                    <p class="owner-muted"><strong>K<sub>O</sub></strong> and <strong>K<sub>A</sub></strong> are tuned independently. K<sub>min</sub> = floor(min effective neighbors) + 1; K<sub>max</sub> = min(configured K cap, training warmup size, available rows). Validation selects the final K inside that range.</p>
+
                                 </details>
                                 <details class="owner-details">
-                                    <summary>Outcome / Action KNN holdout diagnostics</summary>
+                                    <summary>Outcome / Action holdout diagnostics</summary>
                                     @include('owner.partials.action-validation', ['report' => $model->summary])
+                                    @foreach (['outcome', 'action'] as $target)
+                                        <h3>{{ \App\View\IntelligencePresentation::targetLabel($model->summary, $target) }} · parameters and statistics</h3>
+                                        <x-algorithm-diagnostics :diagnostics="\App\View\IntelligencePresentation::diagnostics($model->summary, $target)" :feature-keys="$model->summary['keys'] ?? []" :validation="false" />
+                                    @endforeach
                                 </details>
                             </td>
                         </tr>
@@ -133,7 +139,7 @@
                     <article class="owner-untrained-market">
                         <strong>{{ $feed->market->exchange->class }} · {{ $feed->market->symbol }}</strong>
                         <small>{{ $feed->selected_period }} · Latest completed build</small>
-                        <x-knn-readiness :report="$feed->training_report" :coingecko="$feed->coingecko" />
+                        <x-intelligence-readiness :report="$feed->training_report" :coingecko="$feed->coingecko" />
                         <x-training-model-status :training-report="$feed->training_report" />
                         <p><a href="{{ route('owner.intelligence.show', $feed->training_report['model_id']) }}">Latest training details</a></p>
                         @include('owner.partials.knowledge-waterfall', [

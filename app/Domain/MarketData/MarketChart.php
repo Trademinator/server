@@ -143,8 +143,8 @@ final class MarketChart
                 'action', 'reason', 'payload'])
             ->map(function (MarketSignal $signal) use ($period): array {
                 $payload = $signal->payload ?? [];
-                $action = $payload['action_knn'] ?? $payload['scoring']['action'] ?? [];
-                // Exclude optional CoinGecko fusion: this overlay is specifically Outcome KNN.
+                $action = $payload['scoring']['action'] ?? $payload['action_knn'] ?? [];
+                // Exclude optional CoinGecko fusion: this overlay shows the core Outcome prediction.
                 $outcome = $payload['scoring']['outcome_core'] ?? $payload['outcome_knn'] ?? [];
                 $sourceOpen = $this->timeframe->previous((int) $signal->decision_at_ms, $period);
                 $horizon = max(0, min(512, (int) ($payload['horizon_candles'] ?? 0)));

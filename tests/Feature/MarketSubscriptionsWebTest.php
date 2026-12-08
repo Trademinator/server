@@ -113,7 +113,8 @@ it('groups subscriptions in independent collapsible exchanges and links each pai
     expect($list)->toContain('BTC/USD · 15m');
     expect(substr_count($list, 'aria-label="Outcome KNN: Ready"'))->toBe(1);
     expect($list)->toMatch('/BTC\\/USD · 15m.*aria-label="Outcome KNN: Ready"/s');
-    expect(substr_count($list, 'aria-label="Action KNN: Not ready'))->toBe(3);
+    expect(substr_count($list, 'aria-label="Action KNN: Not ready'))->toBe(1);
+    expect(substr_count($list, 'aria-label="Action: Not ready'))->toBe(2);
     expect(substr_count($list, 'aria-label="CoinGecko context: Not ready'))->toBe(3);
     $response->assertSee('/markets/suggestions/review?exchange=kraken&amp;symbol=ADA%2FUSD', false)
         ->assertSee('/markets/suggestions/review?exchange=kraken&amp;symbol=BTC%2FUSD', false)

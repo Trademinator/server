@@ -25,8 +25,8 @@ it('restricts intelligence pages to the active subscription owner and escapes ma
     $this->actingAs($other)->get($url)->assertNotFound();
     $this->actingAs($owner)->get($url)->assertSee('Action<strong>WAITING</strong>', false)->assertSee('0.0%')
         ->assertSee('Training has not completed')->assertSee('What is missing?')
-        ->assertSee('Outcome KNN: Not ready — No model built yet')
-        ->assertSee('Action KNN: Not ready — No model built yet')
+        ->assertSee('Outcome: Not ready — No model built yet')
+        ->assertSee('Action: Not ready — No model built yet')
         ->assertSee('M2/M3 jobs alone do not train an M4 model.')
         ->assertSee('fallback zeros')->assertDontSee('ETA')
         ->assertSee('&lt;script&gt;', false)->assertDontSee('<script>alert(1)</script>', false);
@@ -97,7 +97,7 @@ it('renders actual history counts and failed validation requirements for a legac
         config(['operations.owner_uuid' => $owner->user_id]);
         $this->actingAs($owner)->get(route('markets.intelligence', $subscription->getKey()))
             ->assertOk()->assertSee('Build performance')->assertSee('Total intelligence build')
-            ->assertSee('KNN tuning')->assertSee('Model persistence');
+            ->assertSee('Outcome training and tuning')->assertSee('Model persistence');
     } finally {
         File::deleteDirectory($path);
     }

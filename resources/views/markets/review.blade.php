@@ -43,7 +43,7 @@
             <section class="guide-panel review-subscribe" aria-labelledby="review-summary">
                 <h2 id="review-summary">The match in plain language</h2>
                 <ul>@foreach ($item['reasons'] as $reason)<li>{{ $reason }}</li>@endforeach</ul>
-                <p>The score measures how this pair connects to your holdings and goal. It is not a percentage probability, expected profit, buy/sell signal or KNN confidence score.</p>
+                <p>The score measures how this pair connects to your holdings and goal. It is not a percentage probability, expected profit, buy/sell signal or model confidence score.</p>
                 @if ($item['explore'])
                     <details open><summary>Why this is marked “Explore only”</summary><ul>@foreach ($item['exploration_reasons'] as $reason)<li>{{ $reason }}</li>@endforeach</ul></details>
                 @else
@@ -101,7 +101,7 @@
                         <p>Risk uses p(t) = close(t), measured in {{ $item['quote'] }} per {{ $item['base'] }}.@if ($item['target'] !== $item['quote']) This is not a converted return in your goal currency, {{ $item['target'] }}.@endif</p>
                     @endif
                     <p class="review-formula">Peak(t) = max(p(0), …, p(t))<br>Drawdown = max(1 − p(t) / Peak(t))<br>Holding-window move = max(|p(t) / p(t − w) − 1|)<br>Pass price screen when max(Drawdown, Holding-window move) ≤ {{ $number($item['risk_limit']) }}</p>
-                    <p class="guide-help">w is the holding-window length in candles. These are unannualized observations from this sample. Close-based measures omit intrabar extremes; zero-volume counts do not measure order-book depth. No KNN prediction or backtest profitability is used by this matcher.</p>
+                    <p class="guide-help">w is the holding-window length in candles. These are unannualized observations from this sample. Close-based measures omit intrabar extremes; zero-volume counts do not measure order-book depth. No intelligence prediction or backtest profitability is used by this matcher.</p>
                 </details>
             </section>
 

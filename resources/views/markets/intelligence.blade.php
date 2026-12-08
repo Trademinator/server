@@ -16,12 +16,14 @@
             <h2>Latest recorded signal</h2>
             <p class="guide-notice">{{ $explanation }}</p>
             @php
+                $outcomeLabel = \App\View\IntelligencePresentation::targetLabel($report, 'outcome');
+                $actionLabel = \App\View\IntelligencePresentation::targetLabel($report, 'action');
                 $displayAction = \App\Domain\Intelligence\SignalJournal::hasDecision($signal['action'], $signal['reason'])
                     ? ($signal['action'] === 'hodl' ? 'HOLD' : strtoupper($signal['action']))
                     : 'WAITING';
                 $displayMode = match ($signal['reason']) {
-                    'degraded_action_only' => 'degraded mode · Action KNN only',
-                    'degraded_outcome_only' => 'degraded mode · Outcome KNN only',
+                    'degraded_action_only' => 'degraded mode · '.$actionLabel.' only',
+                    'degraded_outcome_only' => 'degraded mode · '.$outcomeLabel.' only',
                     default => null,
                 };
                 $displayGate = null;
@@ -34,8 +36,8 @@
                     if (in_array($rawAction, ['buy', 'hodl', 'sell'], true)) {
                         $displayAction = $rawAction === 'hodl' ? 'HOLD' : strtoupper($rawAction);
                         $displayMode = match ($rawReason) {
-                            'degraded_action_only' => 'degraded mode · Action KNN only',
-                            'degraded_outcome_only' => 'degraded mode · Outcome KNN only',
+                            'degraded_action_only' => 'degraded mode · '.$actionLabel.' only',
+                            'degraded_outcome_only' => 'degraded mode · '.$outcomeLabel.' only',
                             default => null,
                         };
                         $displayGate = 'awaiting price displacement';
@@ -50,20 +52,18 @@
                 </div>
                 <div class="review-metric">Confidence<strong>{{ \App\Helpers\Decimal::format($signal['confidence'] * 100, 1) }}%</strong></div>
                 <div class="review-metric">Market state<strong>{{ ucwords(str_replace('_', ' ', $signal['regime'] ?? 'neutral')) }}</strong></div>
-                <div class="review-metric">Effective neighbors<strong>{{ \App\Helpers\Decimal::format($signal['effective_neighbors'], 1) }}</strong></div>
+
             </div>
             @if (isset($signal['decision_at_ms']))
                 <p>Closed-candle decision time: <x-display-time :value="$signal['decision_at_ms']" unit="milliseconds" /></p>
             @endif
             <p class="guide-help">Signals are calculated by background workers. This page shows a recorded observation only for the selected period and current model; expired directional or Action-only observations are not reused. The CLI computes a new prediction and can differ until the next recorder run.</p>
             @if ($signal['reason'] === 'degraded_action_only')
-                <p class="guide-notice">Action-only fallback: Action KNN supplied a supported BUY/HOLD/SELL prediction without Outcome KNN confirmation. Its own confidence and evidence gates apply, followed by the normal Client trading safeguards.</p>
+                <p class="guide-notice">Action-only fallback: {{ $actionLabel }} supplied a supported BUY/HOLD/SELL prediction without Outcome confirmation. Its own confidence and evidence gates apply, followed by the normal Client trading safeguards.</p>
             @endif
-            <p class="guide-help">Confidence describes the supported evidence (Action KNN alone in Action-only mode); it is not a calibrated probability of profit. Market state is the supported Outcome class, when available. The Client still applies trading fees, balances and execution rules.</p>
-            @if ($progress['evidence_evaluated'])
-                <x-intelligence-progress label="Effective neighbors required" :value="$signal['effective_neighbors']" :target="$signalSettings['min_effective_neighbors']" :decimals="1" />
-                <x-intelligence-progress label="Final KNN confidence required" :value="$signal['confidence'] * 100" :target="$signalSettings['min_confidence'] * 100" :decimals="1" suffix="%" />
-                <p class="guide-help">These evidence meters can rise or fall with each market state. They are not training progress. Published confidence remains zero while the model abstains.</p>
+            <p class="guide-help">Confidence describes the supported evidence (Action alone in Action-only mode); it is not a calibrated probability of profit. Market state is the supported Outcome class, when available. The Client still applies trading fees, balances and execution rules.</p>
+            @if ($progress['evidence_evaluated'] && $report)
+                <p class="guide-help">Evidence below is recorded for the published model and may rise or fall with market state. It is not training progress.</p>
             @endif
         </section>
         @include('markets.intelligence-readiness')
@@ -71,31 +71,37 @@
         @if($report)
             <section class="guide-panel"><h2>Outcome + Action scoring</h2>
                 <p class="guide-help">Recorded scoring from published model <code>{{ $report['model_id'] ?? 'Not recorded' }}</code>.</p>
-                <p><strong>Outcome KNN</strong> predicts SUPER BEAR, BEAR, NEUTRAL, BULL or SUPER BULL over the market-derived horizon. <strong>Action KNN</strong> predicts BUY, HOLD or SELL. Each component combines algorithmic training and eligible Human Training. A validated human source can support its component when algorithmic validation is unavailable.</p>
-                <p class="guide-help">Latest training validation appears above. The values below describe the recorded production candle and its supported neighbours.</p>
+                <p><strong>{{ $outcomeLabel }}</strong> predicts SUPER BEAR, BEAR, NEUTRAL, BULL or SUPER BULL over the market-derived horizon. <strong>{{ $actionLabel }}</strong> predicts BUY, HOLD or SELL. Each component combines algorithmic training and eligible Human Training. A validated human source can support its component when algorithmic validation is unavailable.</p>
+                <p class="guide-help">Latest training validation is separate from the recorded production candle.</p>
                 <div class="review-table-wrap"><table>
-                    <thead><tr><th scope="col">KNN</th><th scope="col">Prediction</th><th scope="col">Reason</th><th scope="col">Neighbors</th><th scope="col">Effective neighbors</th><th scope="col">Confidence</th><th scope="col">Algorithmic weight</th><th scope="col">Human weight</th></tr></thead>
+                    <thead><tr><th scope="col">Target / learner</th><th scope="col">Prediction</th><th scope="col">Reason</th><th scope="col">Confidence</th><th scope="col">Algorithmic weight</th><th scope="col">Human weight</th></tr></thead>
                     <tbody>
-                        @foreach(['outcome_knn' => 'Outcome KNN', 'action_knn' => 'Action KNN'] as $key => $label)
-                            @php $component = $signal[$key] ?? null; @endphp
+                        @foreach(['outcome', 'action'] as $target)
+                            @php $predictionComponent = \App\View\IntelligencePresentation::component($signal, $target, $report); @endphp
                             <tr>
-                                <th scope="row">{{ $label }}</th>
-                                @if (is_array($component))
-                                    <td>{{ ($component['reason'] ?? null) === 'supported' ? strtoupper(str_replace('_', ' ', $component[$key === 'outcome_knn' ? 'outcome' : 'action'])) : 'Unavailable' }}</td>
-                                    <td>{{ ucwords(str_replace('_', ' ', $component['reason'] ?? 'unknown')) }}</td>
-                                    <td>{{ \App\Helpers\Decimal::format($component['neighbors'] ?? 0, 0) }}</td>
-                                    <td>{{ \App\Helpers\Decimal::format($component['effective_neighbors'] ?? 0, 1) }}</td>
-                                    <td>{{ \App\Helpers\Decimal::format(($component['confidence'] ?? 0) * 100, 1) }}%</td>
-                                    <td>{{ \App\Helpers\Decimal::format(($component['sources']['effective_weights']['algorithmic'] ?? 0) * 100, 1) }}%</td>
-                                    <td>{{ \App\Helpers\Decimal::format(($component['sources']['effective_weights']['human'] ?? 0) * 100, 1) }}%</td>
+                                <th scope="row">{{ \App\View\IntelligencePresentation::targetLabel($report, $target) }}</th>
+                                @if ($predictionComponent !== null)
+                                    <td>{{ ($predictionComponent['reason'] ?? null) === 'supported' ? strtoupper(str_replace('_', ' ', ($predictionComponent[$target] ?? 'unknown') === 'hodl' ? 'hold' : ($predictionComponent[$target] ?? 'unknown'))) : 'Unavailable' }}</td>
+                                    <td>{{ ucwords(str_replace('_', ' ', $predictionComponent['reason'] ?? 'unknown')) }}</td>
+                                    <td>{{ \App\View\IntelligencePresentation::value(['format' => 'percent', 'value' => $predictionComponent['confidence'] ?? null]) }}</td>
+                                    <td>{{ \App\View\IntelligencePresentation::value(['format' => 'percent', 'value' => $predictionComponent['sources']['effective_weights']['algorithmic'] ?? null]) }}</td>
+                                    <td>{{ \App\View\IntelligencePresentation::value(['format' => 'percent', 'value' => $predictionComponent['sources']['effective_weights']['human'] ?? null]) }}</td>
                                 @else
-                                    <td>Not recorded</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td>
+                                    <td>Not recorded</td><td>—</td><td>—</td><td>—</td><td>—</td>
                                 @endif
                             </tr>
                         @endforeach
                     </tbody>
                 </table></div>
-                @if(isset($signal['outcome_knn'], $signal['action_knn']))
+                <x-algorithm-prediction-evidence :signal="$signal" :report="$report" show-thresholds />
+                <details>
+                    <summary>Published model parameters</summary>
+                    @foreach (['outcome', 'action'] as $target)
+                        <h3>{{ \App\View\IntelligencePresentation::targetLabel($report, $target) }}</h3>
+                        <x-algorithm-diagnostics :diagnostics="\App\View\IntelligencePresentation::diagnostics($report, $target)" :feature-keys="$report['keys'] ?? []" :validation="false" :statistics="false" />
+                    @endforeach
+                </details>
+                @if(\App\View\IntelligencePresentation::component($signal, 'outcome', $report) !== null && \App\View\IntelligencePresentation::component($signal, 'action', $report) !== null)
                     <p>{{ ($signal['scoring']['decision_mode'] ?? null) === 'degraded_action_only' ? 'Action-only fallback result' : 'Decision matrix result' }}: <strong>{{ strtoupper($signal['action'] === 'hodl' ? 'hold' : $signal['action']) }}</strong>.</p>
                 @else
                     <p class="guide-help">No current recorded Outcome/Action scoring is available. These are unavailable values, not zero-weight evidence.</p>
@@ -105,7 +111,7 @@
                         (requested: {{ $report['outcome']['schema_selection']['requested_schema'] }}).
                         {{ ucwords(str_replace('_', ' ', $report['outcome']['schema_selection']['reason'])) }}.</p>
                 @endif
-                <p class="guide-help">Human influence follows W_H = min(60%, 60% × √(N_H / 750)). An unavailable human source contributes zero. With both KNNs supported, the 3×5 decision matrix allows Action BUY with Neutral/Bull/Super Bull, but blocks BUY with Bear/Super Bear. If Outcome is unavailable, a supported Action KNN BUY/HOLD/SELL remains actionable on its own evidence.</p>
+                <p class="guide-help">Human influence follows W_H = min(60%, 60% × √(N_H / 750)). An unavailable human source contributes zero. With both targets supported, the 3×5 decision matrix allows Action BUY with Neutral/Bull/Super Bull, but blocks BUY with Bear/Super Bear. If Outcome is unavailable, a supported Action BUY/HOLD/SELL remains actionable on its own evidence.</p>
                 @can('train-intelligence')<a href="{{ route('human-training.index', ['exchange' => $item->market->exchange->class, 'symbol' => $item->market->symbol, 'period' => $period]) }}">Open Human Training</a>@endcan
             </section>
         @endif
@@ -132,16 +138,13 @@
             @endif
         </section>
         @if ($trainingReport)
-            @php
-                $outcomeHoldout = $trainingReport['outcome']['algorithmic']['holdout'] ?? $trainingReport['holdout'] ?? [];
-            @endphp
             <section class="guide-panel">
                 <h2>Model validation · latest training</h2>
                 <dl>
-                    <dt>Intelligence readiness</dt><dd><x-knn-readiness :report="$trainingReport" :coingecko="$coingecko" /></dd>
-                    <dt>Outcome K</dt><dd>{{ $trainingReport['k'] ?? 'No eligible value' }}</dd>
-                    <dt>Action K</dt><dd>{{ $trainingReport['action_k'] ?? 'No eligible value' }}</dd>
-                    <dt>Shared knowledge rows</dt><dd>{{ \App\Helpers\Decimal::format($trainingReport['knowledge_rows']) }} retained examples</dd>
+                    <dt>Intelligence readiness</dt><dd><x-intelligence-readiness :report="$trainingReport" :coingecko="$coingecko" /></dd>
+                    @if (isset($trainingReport['knowledge_rows']))
+                        <dt>Shared knowledge rows</dt><dd>{{ \App\Helpers\Decimal::format($trainingReport['knowledge_rows']) }} retained examples</dd>
+                    @endif
                     @if (isset($trainingReport['training_data']['window']))
                         <dt>History window</dt><dd>
                             @if (($trainingReport['training_data']['window']['policy'] ?? null) === \App\Domain\Intelligence\KnowledgeWindow::TRAINING_POLICY)
@@ -152,17 +155,19 @@
                         </dd>
                     @endif
                     <dt>Training cutoff</dt><dd><x-display-time :value="$trainingReport['trained_as_of_ms']" unit="milliseconds" /></dd>
-                    @if (($outcomeHoldout['evaluated'] ?? 0) > 0)
-                        <dt>Outcome macro F1</dt><dd>{{ \App\Helpers\Decimal::format(($outcomeHoldout['macro_f1'] ?? 0) * 100, 1) }}%</dd>
-                        <dt>Outcome accuracy</dt><dd>{{ \App\Helpers\Decimal::format(($outcomeHoldout['accuracy'] ?? 0) * 100, 1) }}%</dd>
-                        <dt>Outcome coverage</dt><dd>{{ \App\Helpers\Decimal::format(($outcomeHoldout['coverage'] ?? 0) * 100, 1) }}%</dd>
-                    @endif
                 </dl>
-                <p class="guide-help">New builds retain every eligible example within the configured history window. The validation minimum does not cap the knowledge pool.</p>
+                @foreach (['outcome', 'action'] as $target)
+                    @php $diagnostics = \App\View\IntelligencePresentation::diagnostics($trainingReport, $target); @endphp
+                    <h3>{{ \App\View\IntelligencePresentation::targetLabel($trainingReport, $target) }} · training diagnostics</h3>
+                    <x-algorithm-diagnostics :diagnostics="$diagnostics" :feature-keys="$trainingReport['keys'] ?? []" />
+                @endforeach
+                <p class="guide-help">Training uses all eligible examples within the configured history window. The validation minimum is not a history cap.</p>
                 @if ($progress['source'])
                     <p>Dataset schema: <strong>{{ $progress['source']['schema'] }}</strong>. Labeled source rows: <strong>{{ isset($progress['source']['source_rows']) ? \App\Helpers\Decimal::format($progress['source']['source_rows']) : 'Not recorded' }}</strong>.</p>
-                    @if (isset($progress['source']['usable_rows']))
-                        <x-intelligence-progress label="Usable KNN history at last training" :value="$progress['source']['usable_rows']" :target="$progress['minimum']" native />
+                    @if (isset($progress['source']['usable_rows']) && $progress['requirements_available'])
+                        <x-intelligence-progress label="Usable history at last training" :value="$progress['source']['usable_rows']" :target="$progress['minimum']" native />
+                    @elseif (!$progress['requirements_available'])
+                        <p>Training requirements are unavailable for this learner.</p>
                     @else
                         <p>Usable history after pattern exclusions was not recorded by this older model. Rebuild once to see the exact count.</p>
                     @endif
@@ -172,7 +177,7 @@
                     @if (($progress['source']['lead_lag_excluded_rows'] ?? 0) > 0)
                         <p>{{ \App\Helpers\Decimal::format($progress['source']['lead_lag_excluded_rows']) }} earlier rows were excluded so lead/lag evidence was validated before every downstream training decision.</p>
                     @endif
-                    <p class="guide-help">With these model settings, {{ \App\Helpers\Decimal::format($progress['minimum']) }} contiguous, complete, usable rows permit the minimum validation sample; {{ \App\Helpers\Decimal::format($progress['full_fold_minimum']) }} permit a full tuning block. These estimates include label purging and the separate 20% holdout. Validation must still pass.</p>
+                    @if ($progress['requirements_available'])<p class="guide-help">With these model settings, {{ \App\Helpers\Decimal::format($progress['minimum']) }} contiguous, complete, usable rows permit the minimum validation sample; {{ \App\Helpers\Decimal::format($progress['full_fold_minimum']) }} permit a full tuning block. These estimates include label purging and the separate 20% holdout. Validation must still pass.</p>@endif
                     @if (array_sum($progress['source']['skipped'] ?? []) > 0)
                         <details><summary>Rows excluded from the last dataset</summary>
                             <ul class="intelligence-issues">
@@ -185,18 +190,20 @@
                         </details>
                     @endif
                 @endif
-                <h3>Outcome K selection requirements</h3>
-                @if ($progress['tuning'])
-                    <p>{{ $trainingReport['k'] === null ? 'Closest candidate by number of passed checks' : 'Selected candidate' }}: K = {{ $progress['tuning']['k'] }}. All checks must pass for the same candidate.</p>
-                    @include('markets.intelligence-gates', ['gates' => $progress['tuning']['gates']])
-                @else
-                    <p>No tuning results are available yet.</p>
-                @endif
-                <h3>Outcome separate later-period validation</h3>
-                @if ($progress['holdout'])
-                    @include('markets.intelligence-gates', ['gates' => $progress['holdout']])
-                @else
-                    <p>Not evaluated: K selection must pass first.</p>
+                @if (\App\View\IntelligencePresentation::algorithm($trainingReport, 'outcome') === 'weighted_knn' && $progress['requirements_available'])
+                    <h3>Outcome K selection requirements</h3>
+                    @if ($progress['tuning'])
+                        <p>{{ ($trainingReport['outcome']['algorithmic']['k'] ?? $trainingReport['k'] ?? null) === null ? 'Closest candidate by number of passed checks' : 'Selected candidate' }}: K = {{ $progress['tuning']['k'] }}. All checks must pass for the same candidate.</p>
+                        @include('markets.intelligence-gates', ['gates' => $progress['tuning']['gates']])
+                    @else
+                        <p>No tuning results are available yet.</p>
+                    @endif
+                    <h3>Outcome separate later-period validation</h3>
+                    @if ($progress['holdout'])
+                        @include('markets.intelligence-gates', ['gates' => $progress['holdout']])
+                    @else
+                        <p>Not evaluated: K selection must pass first.</p>
+                    @endif
                 @endif
                 @if (($trainingReport['patterns'] ?? []) !== [])
                     <h3>Pattern training history</h3>
@@ -211,7 +218,7 @@
                         } }}</p>
                     @endforeach
                 @endif
-                <p class="guide-help">K is tuned on earlier chronological folds. These later-period results come from a separate held-out block. Models retrain weekly, after successful backfill, and daily for eligible overlapping markets when lead/lag refresh is enabled.</p>
+                <p class="guide-help">Tuned parameters use earlier chronological folds. Later-period results come from a separate held-out block. Models retrain weekly, after successful backfill, and daily for eligible overlapping markets when lead/lag refresh is enabled.</p>
             </section>
             @if (auth()->user()->isOwner() && isset($trainingReport['build_performance']))
                 @php
@@ -220,7 +227,8 @@
                         'dataset_ms' => 'Dataset construction / loading',
                         'patterns_ms' => 'Pattern models',
                         'lead_lag_ms' => 'Lead / lag',
-                        'knn_tuning_ms' => 'KNN tuning',
+                        'knn_tuning_ms' => 'Outcome training and tuning',
+                        'action_knn_ms' => 'Action training and tuning',
                         'holdout_ms' => 'Holdout validation',
                         'human_guidance_ms' => 'Human Outcome Training',
                         'candle_guidance_ms' => 'Human Action Training',

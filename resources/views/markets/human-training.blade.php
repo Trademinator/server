@@ -46,10 +46,10 @@
             </section>
         </div>
         <section class="guide-panel"><h2>How the two kinds of labels are used</h2>
-            <p><strong>Outcome Training</strong> uses Super Bull, Bull, Neutral, Bear and Super Bear to describe your expectation over the displayed horizon. Those labels train the human source of Outcome KNN.</p>
+            <p><strong>Outcome Training</strong> uses Super Bull, Bull, Neutral, Bear and Super Bear to describe your expectation over the displayed horizon. Those labels train the human source of Outcome intelligence.</p>
             <p><strong>Action Training</strong> stores BUY, HOLD or SELL on the exact selected candle together with that candle’s immutable feature vector. Unlabelled candles mean no human opinion; they are never silently converted to HOLD. Saved candle actions can be changed or removed.</p>
-            <p>The next model build trains algorithmic and human sources independently for each KNN. Human influence grows with the amount of Human Training and is capped at 60%; algorithmic evidence always retains at least 40% when both sources are available.</p>
-            <p class="guide-help">Human labels remain retrospective research inputs, not exchange orders, fills, or probabilities of profit. Outcome KNN and Action KNN are reconciled by the Server decision matrix before a SELL, HOLD or BUY suggestion is emitted.</p>
+            <p>The next model build trains algorithmic and human sources independently for each prediction target. Human influence grows with the amount of Human Training and is capped at 60%; algorithmic evidence always retains at least 40% when both sources are available.</p>
+            <p class="guide-help">Human labels remain retrospective research inputs, not exchange orders, fills, or probabilities of profit. Outcome and Action predictions are reconciled by the Server decision matrix before a SELL, HOLD or BUY suggestion is emitted.</p>
         </section>
         @if($statistics !== null)
             <section class="guide-panel"><h2>Trainer agreement</h2>

@@ -79,7 +79,7 @@ it('shows a fresh Action-only HOLD with its actual neighbours, even when the ove
         ->assertOk()->assertSee('Action<strong>HOLD</strong>', false)
         ->assertSee('degraded mode · Action KNN only')
         ->assertSee('Action-only fallback result')
-        ->assertSee('Only Action KNN has sufficient evidence')
+        ->assertSee('Only Action has sufficient evidence')
         ->assertSee('Holdout Failed')->assertSee('60.4')
         ->assertSee('Action KNN: Ready')->assertSee('Outcome KNN: Not ready')
         ->assertDontSee('The model is currently unavailable. No directional signal is being issued.');
@@ -89,7 +89,7 @@ it('shows a fresh Action-only HOLD with its actual neighbours, even when the ove
         ->and($card['label'])->toBe('HOLD (Action-only)');
 
     $this->get('/dashboard')->assertOk()->assertSee('HOLD (Action-only)')
-        ->assertSee('Only Action KNN has sufficient evidence')
+        ->assertSee('Only Action has sufficient evidence')
         ->assertDontSee('The model is currently unavailable. No directional signal is being issued.');
 });
 
@@ -163,5 +163,5 @@ it('keeps abstentions distinct from supported degraded decisions', function () {
         ->and(SignalJournal::hasDecision('buy', 'degraded_action_only'))->toBeTrue()
         ->and(SignalJournal::label('buy', 'degraded_action_only'))->toBe('BUY (Action-only)')
         ->and(SignalJournal::label('hodl', 'knn_abstention'))->toBe('Waiting for evidence')
-        ->and(SignalJournal::explain('degraded_action_only'))->toContain('Outcome KNN cannot confirm');
+        ->and(SignalJournal::explain('degraded_action_only'))->toContain('Outcome cannot confirm');
 });
