@@ -99,6 +99,7 @@ final class DistributedTournament
                         'version' => 'durable-steps-v1', 'job_timeout_seconds' => self::JOB_TIMEOUT,
                         'running_lease_seconds' => self::RUNNING_LEASE, 'queued_lease_seconds' => self::QUEUED_LEASE,
                         'maximum_attempts_per_step' => self::MAX_ATTEMPTS, 'maximum_dispatches_per_step' => self::MAX_DISPATCHES,
+                        'retained_fit_version' => EvaluatedResearchFit::VERSION,
                     ];
                     $id = $this->runs->begin($hash, $cohort, $manifest);
                     $marketId = DB::table('markets as m')->join('exchanges as e', 'e.exchange_id', '=', 'm.exchange_id')
@@ -280,7 +281,8 @@ final class DistributedTournament
                 }
                 $plan = $manifest['candidates'][$target][$step->algorithm][$step->variant_id];
                 $result = $this->fair->evaluateSplit($cohort['rows'], $target, $step->algorithm, $step->variant_id, $plan, $split,
-                    $manifest['thresholds'][$target], $manifest['runtime'], $deadline, true, $step->kind === 'holdout');
+                    $manifest['thresholds'][$target], $manifest['runtime'], $deadline, true, $step->kind === 'holdout',
+                    $step->kind === 'holdout' && ($manifest['distributed_policy']['retained_fit_version'] ?? null) === EvaluatedResearchFit::VERSION);
                 if (in_array($result['reason'] ?? '', ['candidate_timeout', 'candidate_subprocess_failed', 'temporary_file_unavailable', 'incomplete_candidate_input', 'evaluation_budget_exhausted'], true)
                     || str_starts_with($result['reason'] ?? '', 'candidate_error:')) {
                     throw new RuntimeException($result['reason']);
@@ -388,6 +390,7 @@ final class DistributedTournament
                     'phase' => 'completed', 'active_market_key' => null, 'updated_at' => now(),
                 ]);
             }
+            $result = app(EvaluatedResearchFit::class)->persist($step, $result, $cohort);
             $bytes = ComparisonDigest::encode($result);
             $this->update($step->step_id, [
                 'status' => 'completed', 'lease_token' => null, 'lease_until' => null,

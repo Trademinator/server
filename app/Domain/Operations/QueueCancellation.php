@@ -71,6 +71,9 @@ LUA, 2, $key, $driver->controlKey($queue, 'cancel_cursor'));
         if ($row['name'] === 'PublishTournamentShadow' && isset($properties['datasetId'], $properties['dispatchLockOwner'])) {
             Cache::restoreLock(\App\Jobs\PublishTournamentShadow::lockKey($properties['datasetId']), $properties['dispatchLockOwner'])->release();
         }
+        if ($row['name'] === 'RunFairShadow' && isset($properties['sessionId'], $properties['mode'], $properties['dispatchLockOwner'])) {
+            Cache::restoreLock(\App\Jobs\RunFairShadow::lockKey($properties['sessionId'], $properties['mode']), $properties['dispatchLockOwner'])->release();
+        }
         if ($row['name'] === 'RunTournamentShadow' && isset($properties['modelId'], $properties['mode'], $properties['dispatchLockOwner'])) {
             Cache::restoreLock(\App\Jobs\RunTournamentShadow::lockKey($properties['modelId'], $properties['mode']), $properties['dispatchLockOwner'])->release();
         }

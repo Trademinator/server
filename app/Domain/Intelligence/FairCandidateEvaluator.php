@@ -64,6 +64,12 @@ final class FairCandidateEvaluator
             ], $train);
             $state = $definition->fit($training, $target, $settings);
             unset($training);
+            $fit = null;
+            if ($input['retain_fitted_state'] ?? false) {
+                $fit = EvaluatedResearchFit::freeze($state, $input);
+                // Score the rehydrated bytes that will actually be retained.
+                $state = EvaluatedResearchFit::decode($fit)['state'];
+            }
             $fitMs = (hrtime(true) - $start) / 1e6;
             $observations = [];
             $predictAt = hrtime(true);
@@ -88,6 +94,7 @@ final class FairCandidateEvaluator
                 'peak_memory_mb' => round(memory_get_peak_usage(true) / 1048576, 1),
                 'statistics' => $stats,
                 ...($input['retain_observations'] ? ['observations' => $observations] : []),
+                ...($fit !== null ? ['fitted_artifact' => $fit] : []),
             ];
         } catch (Throwable $error) {
             return [...$meta, 'status' => 'failed', 'reason' => $error::class.': '.$error->getMessage(), 'score' => null,

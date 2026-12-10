@@ -16,6 +16,12 @@ final class FairTournamentMetrics
         if (! in_array($actual, $classes, true)) {
             throw new InvalidArgumentException('Invalid held-out target label.');
         }
+
+        return ['decision_at_ms' => $row['decision_at_ms'], 'actual' => $actual, ...self::prediction($classes, $scores, $minimum)];
+    }
+
+    public static function prediction(array $classes, array $scores, float $minimum): array
+    {
         foreach ($scores as $class => $score) {
             if (! in_array($class, $classes, true) || (! is_int($score) && ! is_float($score))
                 || ! is_finite((float) $score) || $score < 0 || $score > 1) {
@@ -35,7 +41,6 @@ final class FairTournamentMetrics
         $supported = $prediction !== null && ! $tie && $confidence >= $minimum;
 
         return [
-            'decision_at_ms' => $row['decision_at_ms'], 'actual' => $actual,
             'predicted' => $supported ? $prediction : null, 'confidence' => $confidence,
             'supported' => $supported, 'reason' => $supported ? 'supported' : ($scores === [] ? 'no_supported_distribution' : ($tie ? 'tied_votes' : 'weak_consensus')),
         ];

@@ -729,6 +729,13 @@ final class MarketPurge
             $runIds = DB::table('intelligence_tournament_runs')->whereIn('dataset_id', $plan['dataset_ids'])->select('run_id');
             $counts['tournament_distributed_runs'] = DB::table('tournament_distributed_runs')->whereIn('run_id', $runIds)->count();
             $counts['tournament_evaluation_steps'] = DB::table('tournament_evaluation_steps')->whereIn('run_id', $runIds)->count();
+            if (Schema::hasTable('tournament_evaluated_fits')) {
+                $counts['tournament_evaluated_fits'] = DB::table('tournament_evaluated_fits')->whereIn('run_id', $runIds)->count();
+                $sessions = DB::table('fair_shadow_sessions')->whereIn('run_id', $runIds)->select('session_id');
+                foreach (['fair_shadow_sessions', 'fair_shadow_observations', 'fair_shadow_labels', 'fair_shadow_paper_bars'] as $table) {
+                    $counts[$table] = DB::table($table)->whereIn('session_id', $sessions)->count();
+                }
+            }
         }
         if (Schema::hasTable('tournament_shadow_predictions')) {
             $predictionScope = function ($query) use ($plan): void {
