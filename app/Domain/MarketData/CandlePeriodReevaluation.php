@@ -13,6 +13,9 @@ use function Trademinator\Time\periods_to_seconds;
 
 final class CandlePeriodReevaluation
 {
+    // Audit metadata only. The deployed code always runs the current algorithm.
+    public const int VERSION = 7;
+
     public function __construct(
         private readonly ExchangeRepository $exchanges,
         private readonly TickerRepository $tickers,
@@ -29,7 +32,6 @@ final class CandlePeriodReevaluation
         $feed->loadMissing('market.exchange');
         $market = $feed->market;
         $exchange = $market->exchange;
-        $version = max(1, (int) config('candle_period.selection_version', 2));
 
         if (! $market->subscriptions()->where('active', true)->exists()) {
             return $this->result($feed, 'inactive', 'Market has no active subscriptions.');
@@ -64,7 +66,13 @@ final class CandlePeriodReevaluation
             $shorterFlatRatio = min($maximumTrueFlatRatio,
                 max(0.0, (float) config('candle_period.shorter_reentry_flat_ratio', 0.05)));
             $confirmationWindows = max(1, min(4, (int) config('candle_period.shorter_confirmation_windows', 2)));
-            $toMs = now()->getTimestampMs();
+            $nowMs = now()->getTimestampMs();
+            $cutoff = $feed->selection_evaluation_cutoff_ms;
+            $maximumAgeMs = max(1, (int) config('candle_period.reevaluation_hours', 24)) * 3_600_000;
+            // Keep the comparison and all its confirmation windows fixed across retries.
+            // An abandoned cycle must not eventually publish a stale decision.
+            $toMs = $cutoff !== null && $cutoff <= $nowMs && $cutoff > $nowMs - $maximumAgeMs
+                ? $cutoff : $nowMs;
             $attempts = $flatFailures = $depthResults = [];
 
             // Fallback is a separate comparison round: never rank 60-day and 90-day scores together.
@@ -122,7 +130,7 @@ final class CandlePeriodReevaluation
 
                 if ($pending) {
                     if (! $dryRun) {
-                        $this->scheduleRetry($feed, (int) config('candle_period.backfill_retry_minutes', 15));
+                        $this->scheduleRetry($feed, (int) config('candle_period.backfill_retry_minutes', 15), $toMs, $attempts);
                     }
 
                     return $this->result($feed, $dryRun ? 'needs_backfill' : 'pending',
@@ -140,7 +148,7 @@ final class CandlePeriodReevaluation
                         ?: (periods_to_seconds($a['period']) <=> periods_to_seconds($b['period'])));
                     $winner = $candidates[0];
 
-                    return $this->accept($feed, $winner['period'], $version, $days,
+                    return $this->accept($feed, $winner['period'], $days,
                         $winner['sample_from_ms'], $winner['sample_to_ms'],
                         [...$winner['quality'], 'runs' => $winner['runs']], $winner['economic'],
                         (float) config('candle_period.quality_threshold', 0.7),
@@ -149,7 +157,7 @@ final class CandlePeriodReevaluation
             }
 
             if (! $dryRun) {
-                $this->scheduleRetry($feed, (int) config('candle_period.no_candidate_retry_minutes', 360));
+                $this->scheduleRetry($feed, (int) config('candle_period.no_candidate_retry_minutes', 360), null, $attempts);
             }
 
             return $this->result($feed, 'no_candidate',
@@ -168,6 +176,18 @@ final class CandlePeriodReevaluation
         $attempt = ['period' => $period, 'days' => $days, 'flat_limit' => $flatLimit,
             'confirmation_window' => $confirmationWindow];
         $candles = $this->window($feed->market->exchange->class, $feed->market->symbol, $period, $fromMs, $toMs);
+        $recentDays = min($days, max(1, (int) config('candle_period.recent_flat_days', 7)));
+        $flatness = $this->flatness($candles, $period, $fromMs, $toMs, $recentDays);
+        $attempt += $flatness;
+
+        // Treat every possible missing candle as non-flat. If even that best case
+        // exceeds the cap, neither a backfill nor a tail refresh can rescue it.
+        if ($flatness['flat_lower_bound'] > $flatLimit || $flatness['recent_flat_lower_bound'] > $flatLimit) {
+            return ['attempt' => [...$attempt, 'status' => 'flat_failed',
+                'flat_failure_window' => $flatness['flat_lower_bound'] > $flatLimit ? 'evaluation' : 'recent',
+                'flat_evidence' => 'lower_bound']];
+        }
+
         $historyState = $this->historyState($feed, $period, $fromMs, $candles);
         if ($historyState === 'pending') {
             if (! $dryRun) {
@@ -188,15 +208,31 @@ final class CandlePeriodReevaluation
             return ['attempt' => [...$attempt, 'status' => 'needs_refresh']];
         }
 
+        if ($flatness['recent_true_flat_ratio'] !== null && $flatness['recent_true_flat_ratio'] > $flatLimit) {
+            return ['attempt' => [...$attempt, 'status' => 'flat_failed',
+                'flat_failure_window' => 'recent', 'flat_evidence' => 'observed']];
+        }
+        if ($flatness['recent_coverage_ratio'] < (float) config('candle_period.minimum_coverage', 0.8)) {
+            return ['attempt' => [...$attempt, 'status' => 'coverage_failed']];
+        }
+
         $diagnostics = [];
         $quality = $this->quality->choose([$period => $candles], (float) $feed->market->tick_size,
             (float) config('candle_period.quality_threshold', 0.7), 0,
             (float) config('candle_period.minimum_coverage', 0.8), $flatLimit, $diagnostics);
         $attempt['true_flat_ratio'] = $diagnostics[$period]['true_flat_ratio'] ?? null;
         if ($quality === null) {
-            return ['attempt' => [...$attempt, 'status' => $diagnostics[$period]['status'] ?? 'quality_failed']];
+            $status = $diagnostics[$period]['status'] ?? 'quality_failed';
+
+            return ['attempt' => [...$attempt, 'status' => $status,
+                ...($status === 'flat_failed' ? ['flat_failure_window' => 'evaluation', 'flat_evidence' => 'observed'] : [])]];
         }
 
+        $quality['quality'] += [
+            'recent_window_days' => $recentDays,
+            'recent_true_flat_ratio' => $flatness['recent_true_flat_ratio'],
+            'recent_coverage_ratio' => $flatness['recent_coverage_ratio'],
+        ];
         $runs = $this->runs->evaluate($candles, $period);
         $economic = $this->viability->evaluate($candles, $takerFee,
             (float) config('candle_period.minimum_action_ratio', 0.02), $period);
@@ -215,6 +251,41 @@ final class CandlePeriodReevaluation
             'sample_from_ms' => (int) $candles[0]['microtimestamp'],
             'sample_to_ms' => (int) $candles[array_key_last($candles)]['microtimestamp'],
         ]];
+    }
+
+    /**
+     * Count flat candles without requiring complete history. A fixed-duration
+     * window can contain at most floor(duration / period) fully closed candles.
+     * The repository yields unique chronological candle timestamps.
+     *
+     * @param  list<array<string, mixed>>  $candles
+     * @return array<string, mixed>
+     */
+    private function flatness(array $candles, string $period, int $fromMs, int $toMs, int $recentDays): array
+    {
+        $step = periods_to_seconds($period) * 1000;
+        $recentFrom = max($fromMs, $toMs - $recentDays * 86_400_000);
+        $count = count($candles);
+        $expected = max(1, $count, intdiv($toMs - $fromMs, $step));
+        $flats = $recentCount = $recentFlats = 0;
+        foreach ($candles as $candle) {
+            $flat = CandleQuality::isTrueFlat($candle);
+            $flats += (int) $flat;
+            if ((int) $candle['microtimestamp'] >= $recentFrom) {
+                $recentCount++;
+                $recentFlats += (int) $flat;
+            }
+        }
+        $recentExpected = max(1, $recentCount, intdiv($toMs - $recentFrom, $step));
+
+        return [
+            'true_flat_ratio' => $count === 0 ? null : $flats / $count,
+            'flat_lower_bound' => $flats / $expected,
+            'recent_window_days' => $recentDays,
+            'recent_true_flat_ratio' => $recentCount === 0 ? null : $recentFlats / $recentCount,
+            'recent_flat_lower_bound' => $recentFlats / $recentExpected,
+            'recent_coverage_ratio' => $recentCount / $recentExpected,
+        ];
     }
 
     /** @param list<array<string, mixed>> $candles */
@@ -278,7 +349,7 @@ final class CandlePeriodReevaluation
         return 'pending';
     }
 
-    private function accept(MarketFeed $feed, string $period, int $version, int $days,
+    private function accept(MarketFeed $feed, string $period, int $days,
         int $sampleFromMs, int $sampleToMs,
         array $quality, array $economic, float $threshold, float $coverage, bool $dryRun, array $attempts): array
     {
@@ -289,11 +360,14 @@ final class CandlePeriodReevaluation
                 $attempts, $period, $days, $economic);
         }
 
-        DB::transaction(function () use ($feed, $period, $version, $sampleFromMs, $sampleToMs, $quality, $economic, $threshold, $coverage): void {
+        DB::transaction(function () use ($feed, $period, $sampleFromMs, $sampleToMs, $quality, $economic, $threshold, $coverage): void {
             $locked = MarketFeed::query()->whereKey($feed->market_id)->lockForUpdate()->firstOrFail();
             $locked->forceFill([
                 'selected_period' => $period,
-                'selection_version' => $version,
+                'selection_version' => self::VERSION,
+                'selection_evaluation_cutoff_ms' => null,
+                'selection_health' => 'healthy',
+                'selection_health_reason' => null,
                 'selection_checked_at' => now(),
                 'selection_next_attempt_at' => null,
                 'next_pull_at' => now(),
@@ -308,7 +382,7 @@ final class CandlePeriodReevaluation
                 'sample_to_ms' => $sampleToMs,
                 'threshold' => $threshold,
                 'minimum_coverage' => $coverage,
-                'quality' => json_encode([...$quality, 'economic' => $economic, 'selection_version' => $version], JSON_THROW_ON_ERROR),
+                'quality' => json_encode([...$quality, 'economic' => $economic, 'selection_version' => self::VERSION], JSON_THROW_ON_ERROR),
                 'created_at' => now(),
             ]);
 
@@ -343,13 +417,46 @@ final class CandlePeriodReevaluation
         return $this->result($feed, $status, $reason);
     }
 
-    private function scheduleRetry(MarketFeed $feed, int $minutes): void
+    private function scheduleRetry(MarketFeed $feed, int $minutes, ?int $cutoffMs = null, array $attempts = []): void
     {
-        MarketFeed::query()->whereKey($feed->market_id)->update([
+        MarketFeed::query()->whereKey($feed->market_id)->where('selected_period', $feed->selected_period)->update([
             'selection_checked_at' => now(),
             'selection_next_attempt_at' => now()->addMinutes(max(1, $minutes)),
+            'selection_evaluation_cutoff_ms' => $cutoffMs,
+            ...$this->selectionHealth($feed, $attempts),
         ]);
         $feed->refresh();
+    }
+
+    /**
+     * Health is separate from collection state: keep collecting the existing
+     * period, but never describe a rejected selection as a healthy one.
+     *
+     * @return array{selection_health: string, selection_health_reason: ?string}
+     */
+    private function selectionHealth(MarketFeed $feed, array $attempts): array
+    {
+        $health = $feed->selection_health ?? 'unverified';
+        $reason = $feed->selection_health_reason;
+        if ($feed->selected_period === null) {
+            return ['selection_health' => 'unverified', 'selection_health_reason' => null];
+        }
+        foreach (array_reverse($attempts) as $attempt) {
+            if ($attempt['period'] !== $feed->selected_period) {
+                continue;
+            }
+            $status = $attempt['status'];
+            if ($status === 'passed') {
+                return ['selection_health' => 'healthy', 'selection_health_reason' => null];
+            }
+            if (! in_array($status, ['needs_backfill', 'needs_refresh'], true)) {
+                return ['selection_health' => 'degraded', 'selection_health_reason' => $status];
+            }
+            // Older definitive failures in this same cycle still apply.
+        }
+
+        return ['selection_health' => $health === 'degraded' ? $health : 'unverified',
+            'selection_health_reason' => $health === 'degraded' ? $reason : null];
     }
 
     /** @param list<array<string, mixed>> $attempts
@@ -388,6 +495,8 @@ final class CandlePeriodReevaluation
             'exchange' => $feed->market->exchange->class,
             'symbol' => $feed->market->symbol,
             'current_period' => $feed->selected_period,
+            ...($attempts === [] ? ['selection_health' => $feed->selection_health ?? 'unverified',
+                'selection_health_reason' => $feed->selection_health_reason] : $this->selectionHealth($feed, $attempts)),
             // Result means a candidate that actually passed. Keep it null while
             // evaluation is pending, blocked or waiting for candidate history.
             'selected_period' => $period,

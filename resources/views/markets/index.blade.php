@@ -205,6 +205,7 @@
                                     <span class="market-badge {{ $subscription->active ? 'is-active' : '' }}">{{ $subscription->active ? 'Active' : 'Inactive' }}</span>
                                     Feed: {{ $subscription->market->feed->status ?? 'pending' }}{{ $subscription->market->feed?->selected_period ? '' : ' · Period: selecting' }}
                                 </p>
+                                @if ($subscription->market->feed?->selection_health === 'degraded')<p class="market-meta">Candle period degraded · Reevaluation pending</p>@elseif ($subscription->market->feed?->selected_period && $subscription->market->feed?->selection_health !== 'healthy')<p class="market-meta">Candle period awaiting verification</p>@endif
                                 <p class="market-meta">Badges: latest training readiness. Production: {{ \App\Domain\Intelligence\ModelStore::isReadyReport($subscriptionReports->get($subscription->getKey())) ? 'Available' : 'Unavailable' }}.</p>
                             </div>
                             <div class="market-actions">

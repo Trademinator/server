@@ -32,8 +32,8 @@ $scheduleArtisan('trademinator:dispatch-market-feeds')
 $scheduleArtisan('trademinator:backfill-ohlcv')
     ->everyMinute()->onOneServer()->withoutOverlapping(5);
 
-// Algorithm versions are reevaluated in small shared-market batches. The
-// current selected period remains live until a replacement fully qualifies.
+// Due, outdated and pending selections are reevaluated in small shared-market batches.
+// The current selected period remains live until a replacement fully qualifies.
 $scheduleArtisan('trademinator:evaluate-candle-period --outdated-only')
     ->everyFifteenMinutes()->onOneServer()->withoutOverlapping(15);
 
@@ -90,7 +90,6 @@ $scheduleArtisan('trademinator:fair-shadow score')
     ->everyFifteenMinutes()->onOneServer()->withoutOverlapping(15);
 $scheduleArtisan('trademinator:fair-shadow labels')
     ->everyFifteenMinutes()->onOneServer()->withoutOverlapping(15);
-
 
 // Shadow research never affects published intelligence or Client actions.
 // Jobs run on separate tournament workers via the scheduler's asynchronous connection.

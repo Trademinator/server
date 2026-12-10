@@ -38,7 +38,6 @@ function hysteresisFeed(string $currentPeriod, float $recentFlat, ?float $previo
 {
     config([
         'candle_period.periods' => ['5m', '15m'],
-        'candle_period.selection_version' => 4,
         'candle_period.quality_threshold' => 0.7,
         'candle_period.minimum_coverage' => 0.8,
         'candle_period.minimum_candles' => 50,

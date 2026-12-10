@@ -30,6 +30,7 @@
                 <dt>Subscription</dt><dd>{{ $item['subscribed'] ? 'Active' : 'Not subscribed' }}</dd>
                 <dt>Shared feed</dt><dd>{{ $feed?->status ?? 'pending' }}</dd>
                 <dt>Selected candle period</dt><dd>{{ $feed?->selected_period ?? 'Selecting automatically' }}</dd>
+                @if ($feed?->selected_period)<dt>Candle period health</dt><dd>{{ ucfirst($feed->selection_health ?? 'unverified') }} @if ($feed->selection_health === 'degraded')· Reevaluation pending@endif</dd>@endif
                 <dt>Stored price increment</dt><dd>{{ $number($market['tick_size']) }} {{ $item['quote'] }}</dd>
             </dl>
             <p class="guide-help">Price increments come from the stored market record. Exchange availability and current trading limits have not been verified here.</p>

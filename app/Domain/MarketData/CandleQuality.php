@@ -6,6 +6,20 @@ use InvalidArgumentException;
 
 final class CandleQuality
 {
+    /** Count only valid numeric OHLC values as true flats in partial history. */
+    public static function isTrueFlat(array $candle): bool
+    {
+        foreach (['open', 'high', 'low', 'close'] as $field) {
+            if (! isset($candle[$field]) || ! is_numeric($candle[$field]) || ! is_finite((float) $candle[$field])) {
+                return false;
+            }
+        }
+
+        return (float) $candle['open'] === (float) $candle['high']
+            && (float) $candle['high'] === (float) $candle['low']
+            && (float) $candle['low'] === (float) $candle['close'];
+    }
+
     /** @return array{score: float, true_flat_ratio: float, longest_flat_run_ratio: float, zero_volume_ratio: float, unique_close_ratio: float, median_range_ticks: float, median_range_relative: float, sample_size: int} */
     public function evaluate(array $candles, float $tickSize): array
     {

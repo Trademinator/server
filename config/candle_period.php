@@ -1,9 +1,7 @@
 <?php
 
 return [
-    // Bump this whenever automatic period-selection semantics change. Existing
-    // shared feeds keep their current period until the new version succeeds.
-    'selection_version' => max(6, (int) env('CANDLE_PERIOD_SELECTION_VERSION', 6)),
+    // The algorithm version is owned by CandlePeriodReevaluation::VERSION.
     'periods' => ['1m', '3m', '5m', '15m', '30m', '1h', '4h', '1d'],
     'quality_threshold' => env('CANDLE_PERIOD_QUALITY_THRESHOLD', 0.7),
     'minimum_coverage' => env('CANDLE_PERIOD_MINIMUM_COVERAGE', 0.8),
@@ -13,6 +11,8 @@ return [
     'minimum_action_ratio' => env('CANDLE_PERIOD_MINIMUM_ACTION_RATIO', 0.02),
     // Hard cap on O=H=L=C candles, regardless of the blended quality score.
     'max_true_flat_ratio' => env('CANDLE_PERIOD_MAX_TRUE_FLAT_RATIO', 0.10),
+    'recent_flat_days' => 7,
+    'reevaluation_hours' => 24,
     // Stricter cap and non-overlapping historical windows when moving to a shorter period.
     'shorter_reentry_flat_ratio' => env('CANDLE_PERIOD_SHORTER_REENTRY_FLAT_RATIO', 0.05),
     'shorter_confirmation_windows' => env('CANDLE_PERIOD_SHORTER_CONFIRMATION_WINDOWS', 2),
