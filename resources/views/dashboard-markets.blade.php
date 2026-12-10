@@ -15,6 +15,7 @@
                                 <div>
                                     <h3>{{ $market->symbol }}</h3>
                                     <p class="flex items-center gap-2"><span class="dashboard-exchange-logo" aria-hidden="true">@if ($card['logo_url'])<img src="{{ $card['logo_url'] }}" height="24" loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="">@endif<span>{{ mb_strtoupper(mb_substr($market->exchange->name, 0, 1)) }}</span></span>{{ $market->exchange->name }} · {{ $market->feed?->selected_period ?? 'Selecting period' }}</p>
+                                    @if ($market->feed?->selection_health === 'degraded')<p class="dashboard-warning">Candle period degraded · Reevaluation pending</p>@elseif ($market->feed?->selected_period && $market->feed?->selection_health !== 'healthy')<p class="guide-help">Candle period awaiting verification</p>@endif
                                     <div class="flex flex-wrap gap-2 mt-2">
                                         @if ($owner)<span class="guide-badge">{{ $card['is_mine'] ? 'Mine' : 'User market' }}</span>
                                         @else<span class="guide-badge">Following</span>@endif

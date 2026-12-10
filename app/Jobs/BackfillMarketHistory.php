@@ -212,6 +212,7 @@ final class BackfillMarketHistory implements ShouldQueue
                         && ! $depth->spanIsSufficient($state->period, (int) $oldest, (int) $latest)) {
                         MarketFeed::query()->whereKey($state->market_id)->where('selected_period', $state->period)->update([
                             'selected_period' => null, 'selection_version' => 0, 'selection_next_attempt_at' => now(),
+                            'selection_evaluation_cutoff_ms' => null, 'selection_health' => 'unverified', 'selection_health_reason' => null,
                             'status' => 'pending', 'next_pull_at' => now(),
                             'last_error' => 'Selected candle period has insufficient retrievable history; automatic reselection requested.',
                             'updated_at' => now(),
