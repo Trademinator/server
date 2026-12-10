@@ -886,6 +886,26 @@ Description: Research-only versioned challenger publishing, candle prediction an
 
 Queue legacy research champion fitting using `trademinator:shadow publish --dataset=DATASET_UUID`. Scheduled publication considers eligible subscribed selected-period heads with source files and unpublished legacy leaders (default batch limit four). Predict and score deduplicate outstanding jobs per model/mode. The legacy publisher does not consume fair-run history. `trademinator:shadow predict` dispatches research-only inference jobs to the tournament queue; `trademinator:shadow score` dispatches delayed scoring jobs. Scores require a **newer** frozen research dataset with finalized labels and label-availability times after the original prediction; no retroactive scoring against the training snapshot. Nothing modifies the published KNN or Client trading logic.
 
+## trademinator:fair-shadow
+
+Publish only a confirmed validation-selected target from a newly completed distributed comparison with a retained exact evaluated fit:
+
+    php -d memory_limit=512M artisan trademinator:fair-shadow publish RUN_UUID --target=action --candles=100 --slippage-bps=5
+    php -d memory_limit=128M artisan trademinator:fair-shadow inspect SESSION_UUID
+    php artisan trademinator:fair-shadow stop SESSION_UUID --force
+
+Use outcome or action independently. The session pins the actual current published automatic incumbent and identical feature/label contract. Publication refuses old runs without retained fit bytes, nonconfirmed leaders, incompatible models, stale candle anchors or grids beyond the incumbent lifetime/30 days. A short candle count can be used for a technical acceptance test, not a production qualification claim. No automatic session publication, challenger promotion or Client order is enabled.
+
+The scheduler queues fair-shadow capture every minute, score and labels every 15 minutes. These commands enqueue deduplicated work; they do not fit or predict inline. An optional session UUID scopes a dispatch:
+
+    php artisan trademinator:fair-shadow capture SESSION_UUID
+    php artisan trademinator:fair-shadow score SESSION_UUID
+    php artisan trademinator:fair-shadow labels SESSION_UUID
+
+Capture records all expected slots, including missed/unavailable ones, and never predicts after the following close. Independent finalized labels must mature after the actual recorded prediction. Action uses checksummed canonical label sets and requests bounded resumable refresh slices when pending (daily rebuild cadence); this may update shared derived label-set diagnostics but never production heads or signals. Scoring can be pending for an unfinished pivot. A session closes after all recorded evidence is accounted for or after a 30-day scoring grace; stopping a session preserves evidence. Cancelling an individual queued wakeup does not cancel the session.
+
+Paper comparison uses the identical other incumbent automatic target with the decision matrix, hypothetical 10,000 quote capital, frozen taker fee and configurable per-fill slippage. It fills at the next original candle open strictly after prediction and marks at close. Missed pairs hold for both arms; missing mark bars stop the contiguous paper prefix. No leverage, measured spread, liquidity or exchange minimums are modeled. Inspect reports measured paired classification, completeness, latency, costs, net return and drawdown, with explicit missing/invalid evidence and research-only qualification. It does not claim actual Client performance.
+
 ## trademinator:signal
 
 Signature: `trademinator:signal {exchange} {symbol} {period} {--raw : Compute a raw, unfiltered KNN proposal without advancing signal memory} {--recorded : Read the latest recorded Server observation without running inference}`

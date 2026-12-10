@@ -20,6 +20,10 @@ $scheduleArtisan = static fn (string $command) => Schedule::exec(sprintf(
     $command,
 ));
 
+// Dispatch fresh-candle shadow wakeups early; the work stays on the tournament queue.
+$scheduleArtisan('trademinator:fair-shadow capture')
+    ->everyMinute()->onOneServer()->withoutOverlapping(5);
+
 // Every application node may run schedule:run. The shared cache elects one;
 // the feed table's atomic claim also protects against duplicate dispatches.
 $scheduleArtisan('trademinator:dispatch-market-feeds')
@@ -81,6 +85,12 @@ $scheduleArtisan('trademinator:prune-portable-archives')
 // Replenish only explicitly created fair research runs; no automatic mass training.
 $scheduleArtisan('trademinator:tournament-work')
     ->everyMinute()->onOneServer()->withoutOverlapping(5);
+
+$scheduleArtisan('trademinator:fair-shadow score')
+    ->everyFifteenMinutes()->onOneServer()->withoutOverlapping(15);
+$scheduleArtisan('trademinator:fair-shadow labels')
+    ->everyFifteenMinutes()->onOneServer()->withoutOverlapping(15);
+
 
 // Shadow research never affects published intelligence or Client actions.
 // Jobs run on separate tournament workers via the scheduler's asynchronous connection.

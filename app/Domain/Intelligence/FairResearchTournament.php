@@ -283,7 +283,7 @@ final class FairResearchTournament
     }
 
     public function evaluateSplit(array $rows, string $target, string $algorithm, string $variant, array $plan,
-        array $split, array $thresholds, array $runtime, int $deadline, bool $isolate, bool $retain): array
+        array $split, array $thresholds, array $runtime, int $deadline, bool $isolate, bool $retain, bool $retainFit = false): array
     {
         $splitHash = $split['split_sha256'];
         $input = [
@@ -295,6 +295,7 @@ final class FairResearchTournament
             'parameters' => $plan['splits'][$splitHash]['parameters'], 'seed' => $plan['splits'][$splitHash]['seed'],
             'runtime' => $runtime, 'minimum_probability' => $thresholds['minimum_prediction_probability'],
             'retain_observations' => $retain,
+            ...($retainFit ? ['retain_fitted_state' => true] : []),
         ];
         $failure = static fn (string $reason): array => [
             'status' => 'unavailable', 'reason' => $reason, 'score' => null,

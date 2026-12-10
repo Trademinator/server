@@ -201,6 +201,8 @@ The worker drains the existing queue populated by `trademinator:tournament-dispa
 
 The `redis-tournament` connection uses the same Redis store and queue keys as the old `redis --queue=tournament` consumer, with a minimum 1,200-second reservation for the longest legacy 900-second job. Set `REDIS_TOURNAMENT_RETRY_AFTER` only for a larger value. Do not shorten the default training reservation. Pause/drain old tournament consumers before switching the positional connection, refresh configuration and update all worker code before enabling the scheduler. Do not mix training and tournament queues on this short-reservation connection. No new Redis instance or queue-name migration is required; existing reserved payload scores are not rewritten. If `OWNER_QUEUE_CONNECTIONS` is explicitly set, include `redis-tournament` for its preferred monitoring alias.
 
+M5.4.5 adds minute fair-shadow capture and 15-minute score/independent Action-label refresh schedules to the existing scheduler, only for explicitly published active sessions. They enqueue work on the same tournament connection; no new cron entries are needed. Capture and label slices use 180-second job timeouts (label build slices 120 seconds), scoring 600 seconds; the 1,200-second Redis reservation still covers all jobs. Short candle periods remain sensitive to worker and feature availability: late candles count as misses, not historical predictions. Apply the additive fit/session/evidence migration once and update all worker code before dispatching new fair runs. Existing runs, legacy shadows, current production heads and the deferred E patch remain unchanged.
+
 ## Historical OHLCV backfill worker
 
 Apply the migration and refresh deployment configuration before enabling the updated scheduler:
