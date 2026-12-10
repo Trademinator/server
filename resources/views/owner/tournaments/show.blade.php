@@ -103,6 +103,7 @@
         <section class="owner-panel"><h2>Rankings pending</h2><p>No verified terminal report. A running or failed attempt cannot supply a confirmed research leader.</p>
             @foreach(['outcome','action'] as $target)
                 <h3>{{ ucfirst($target) }} frozen search plan</h3>
+                @include('owner.tournaments.shadow-requirement',['requirement'=>$requirements[$target] ?? null])
                 @foreach($m['candidates'][$target] ?? [] as $algorithm => $variants)
                     <p>{{ $fmt::label($algorithm) }} · {{ count($variants) }} frozen configurations</p>
                 @endforeach

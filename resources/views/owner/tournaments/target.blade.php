@@ -6,6 +6,8 @@
         <div class="owner-stat"><span>Holdout-confirmed research leader</span><strong>{{ $fmt::label($task['research_leader']) }}</strong></div>
         <div class="owner-stat"><span>Evaluation</span><strong>{{ $task['complete_evaluation'] ? 'Complete' : 'Incomplete' }}</strong><span>Production promotion: not authorized</span></div>
     </div>
+    @include('owner.tournaments.shadow-requirement',['requirement'=>$requirements[$target] ?? null])
+    <p class="owner-muted">Current shadow requirement is advisory only. It does not qualify a newly fitted artifact or change the historical tournament ranking.</p>
     @if($task['research_leader'] === null)
         <p class="owner-notice owner-warning">{{ !$task['complete_evaluation'] ? 'Incomplete validation or holdouts: no champion.' : ($task['validation_leader'] === null ? 'No candidate satisfied the validation selection requirements.' : 'The preselected validation leader failed final holdout confirmation. No holdout-based fallback is permitted.') }}</p>
     @endif
@@ -28,7 +30,7 @@
                 <small>Validation: {{ implode(', ', array_map($fmt::reason(...), $v['failed_gates'] ?? [])) ?: 'No failed gates' }}</small>
                 <small>Holdout: {{ implode(', ', array_map($fmt::reason(...), $c['holdout_failed_gates'] ?? [])) ?: 'No failed gates' }}</small>
                 <small>{{ $pointer === [] ? 'No retained fit' : ($matched ? 'Fit pointer matches stored digest' : 'Fit pointer missing or mismatched') }}</small>
-                @if($task['research_leader']===$name && $matched && !$cohortError)<small>Potential shadow candidate — publication checks still required</small>@endif
+                @if($task['research_leader']===$name && $matched && !$cohortError)<small>Retained research fit — publication checks required if replacement is proposed</small>@endif
             </td></tr>
     @endforeach
     </tbody></table></div>

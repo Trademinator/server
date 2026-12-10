@@ -19,7 +19,7 @@ final class OwnerTournamentReport
 
     private const MAX_COHORT_BYTES = 8 * 1024 * 1024;
 
-    public function __construct(private FairShadowSession $shadows) {}
+    public function __construct(private FairShadowSession $shadows, private ShadowComparisonRequirement $shadowRequirement) {}
 
     public static function label(?string $algorithm): string
     {
@@ -141,7 +141,8 @@ final class OwnerTournamentReport
         $page = $query->orderBy('r.created_at', $filters['direction'])->orderBy('r.run_id', $filters['direction'])
             ->paginate(self::PAGE_SIZE, ['r.run_id', 'r.dataset_id', 'r.market_key', 'r.cohort_sha256', 'r.status', 'r.created_at', 'r.finished_at']);
         $progress = $this->progressFor($page->getCollection()->pluck('run_id')->all());
-        $page->through(function (object $row) use ($progress): array {
+        $shadowContext = $this->shadowRequirement->context($page->getCollection()->pluck('market_key')->all());
+        $page->through(function (object $row) use ($progress, $shadowContext): array {
             $summary = (array) $row;
             $summary += ['integrity' => 'unavailable', 'kind' => 'unknown', 'market' => [], 'leaders' => [], 'mode' => null];
             try {
@@ -150,6 +151,11 @@ final class OwnerTournamentReport
                 $summary['kind'] = $run['kind'];
                 $summary['market'] = $run['market'];
                 $summary['mode'] = $run['manifest']['execution_mode'] ?? null;
+                if ($run['kind'] === 'fair') {
+                    foreach (TournamentComparison::TARGETS as $target => $_) {
+                        $summary['requirements'][$target] = $this->shadowRequirement->assess($run, $target, $shadowContext);
+                    }
+                }
                 if ($run['kind'] === 'fair' && $run['report'] !== null) {
                     foreach (TournamentComparison::TARGETS as $target => $_) {
                         $task = $run['report']['tasks'][$target];
@@ -162,6 +168,7 @@ final class OwnerTournamentReport
                             'coverage' => $candidate['holdout']['coverage'] ?? null,
                             'fit_pointer' => isset($candidate['holdout']['evaluated_fit']['sha256']),
                             'complete' => $task['complete_evaluation'],
+                            'shadow_requirement' => $summary['requirements'][$target],
                         ];
                     }
                 }
@@ -169,6 +176,7 @@ final class OwnerTournamentReport
                 // Do not present unverifiable scores or expose raw parse/database errors.
                 $summary['integrity'] = 'unavailable';
                 $summary['leaders'] = [];
+                $summary['requirements'] = [];
             }
             $summary['progress'] = $progress[$row->run_id] ?? null;
 
