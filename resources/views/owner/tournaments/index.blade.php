@@ -1,7 +1,7 @@
 <x-owner.layout title="Intelligence tournaments">
     @include('owner.tournaments.nav', ['active' => $filters['scope']])
     <section class="owner-panel">
-        <p class="owner-muted">Research only. Rankings are independent for Outcome and Action within an immutable cohort and evaluator. A confirmed leader is not a production approval. The latest leaderboard shows the newest fair attempt per market and candle period, including active or failed attempts.</p>
+        <p class="owner-muted">Research only. Rankings are independent for Outcome and Action within an immutable cohort and evaluator. A confirmed leader is not a production approval. The latest leaderboard shows the newest fair attempt per market and candle period, including active or failed attempts. Shadow indicators are current advisory assessments against the published incumbent, not historical qualification decisions or promotion approvals.</p>
         <form class="owner-filters" method="GET" action="{{ route('owner.tournaments.index') }}">
             <input type="hidden" name="scope" value="{{ $filters['scope'] }}">
             @if ($filters['market_key'] !== '')<input type="hidden" name="market_key" value="{{ $filters['market_key'] }}">@endif
@@ -74,8 +74,10 @@
                                     @elseif (!$leader['complete'])
                                         <small>Incomplete evaluation</small>
                                     @endif
+                                    @include('owner.tournaments.shadow-requirement',['requirement'=>$leader['shadow_requirement']])
                                 @else
                                     <small>{{ $run['kind'] === 'legacy' ? 'Legacy — not a fair ranking' : 'No verified terminal ranking' }}</small>
+                                    @include('owner.tournaments.shadow-requirement',['requirement'=>$run['requirements'][$target] ?? null])
                                 @endif
                             </td>
                         @endforeach

@@ -170,3 +170,15 @@
 .owner-tournament-details summary:focus-visible { outline: 3px solid #e6a21c; outline-offset: 3px; }
 .owner-tournament-details .owner-scroll { margin-block: 12px; }
 .dark .owner-tournament-details { border-color: #43536b; }
+
+
+/* Text labels distinguish shadow planning states; color is supplemental. */
+.owner-shadow-requirement { margin-block: 8px; }
+.owner-shadow-requirement small { display: block; margin-top: 4px; color: #526176; }
+.owner-shadow-not_required { color: #14532d; background: #dcfce7; }
+.owner-shadow-required, .owner-shadow-blocked { color: #78350f; background: #fef3c7; }
+.owner-shadow-active { color: #1e3a8a; background: #dbeafe; }
+.dark .owner-shadow-requirement small { color: #b7c6da; }
+.dark .owner-shadow-not_required { color: #bbf7d0; background: #14532d; }
+.dark .owner-shadow-required, .dark .owner-shadow-blocked { color: #fde68a; background: #78350f; }
+.dark .owner-shadow-active { color: #bfdbfe; background: #1e3a8a; }

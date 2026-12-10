@@ -114,7 +114,7 @@ it('renders live durable progress, then exact stored rankings, worker history, a
     expect($model['status'])->toBe('ready');
     $hash = app(TournamentComparison::class)->freeze($source['dataset_id'], 240);
     $run = app(DistributedTournament::class)->start($hash);
-    $this->actingAs($owner)->get('/owner/tournaments')->assertOk()->assertSee($run)->assertSee('BTC/USD')->assertSee('73 scheduled steps terminal');
+    $this->actingAs($owner)->get('/owner/tournaments')->assertOk()->assertSee($run)->assertSee('BTC/USD')->assertSee('73 scheduled steps terminal')->assertSee('Shadow decision pending');
     $this->get('/owner/tournaments/'.$run)->assertOk()->assertSee('Rankings pending')->assertSee('data-tournament-progress', false)->assertSee('Frozen comparison cohort')->assertDontSee('lease_token');
     $this->getJson('/owner/tournaments/'.$run.'/progress')->assertOk()->assertHeader('Cache-Control', 'no-store, private')
         ->assertJsonPath('status', 'running')->assertJsonPath('progress.total', 73)->assertJsonPath('progress.completed', 0)
@@ -122,7 +122,10 @@ it('renders live durable progress, then exact stored rankings, worker history, a
     finishOwnerTournament($run);
     $stored = DB::table('intelligence_tournament_runs')->where('run_id', $run)->first();
     $report = json_decode($stored->report, true);
-    $this->get('/owner/tournaments/'.$run)->assertOk()->assertSee('Outcome leaderboard')->assertSee('Action leaderboard')
+    $expected = $report['tasks']['action']['research_leader'] === 'weighted_knn'
+        ? 'Shadow not required — retain incumbent' : 'Shadow required for replacement';
+    $this->get('/owner/tournaments?scope=history&q='.$run)->assertOk()->assertSee($expected);
+    $this->get('/owner/tournaments/'.$run)->assertOk()->assertSee($expected)->assertSee('Outcome leaderboard')->assertSee('Action leaderboard')
         ->assertSee('Fit pointer matches stored digest')->assertSee('Worker participation')->assertSee('Frozen research thresholds')
         ->assertSee('Candidate parameters and fold evidence')->assertSee('Production promotion: not authorized')->assertSee($stored->report_sha256)
         ->assertDontSee('data-tournament-progress=', false)->assertDontSee('artifact_base64')->assertDontSee('lease_token');
@@ -152,6 +155,8 @@ it('renders live durable progress, then exact stored rankings, worker history, a
     }
     $service = app(FairShadowSession::class);
     $id = $service->publish($run, 'outcome', 3, '5');
+    $this->get('/owner/tournaments/'.$run)->assertOk()->assertSee('Shadow already active')->assertSee('Open active shadow session')->assertSee($id);
+    $this->get('/owner/tournaments?scope=history&q='.$run)->assertOk()->assertSee('Shadow already active');
     $this->travelTo('2024-01-01 04:06:10 UTC');
     expect($service->capture($id))->toBe(1);
     $this->travelTo('2024-01-01 04:08:10 UTC');

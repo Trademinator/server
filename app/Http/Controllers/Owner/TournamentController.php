@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Owner;
 
 use App\Domain\Intelligence\OwnerTournamentReport;
+use App\Domain\Intelligence\ShadowComparisonRequirement;
+use App\Domain\Intelligence\TournamentComparison;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -75,7 +77,14 @@ final class TournamentController extends Controller
         $fits = $reports->fitPointers($run);
         $sessions = $reports->sessions([], $run)->appends(array_diff_key($filters, ['shadow_page' => true]));
 
-        return view('owner.tournaments.show', compact('detail', 'cohort', 'cohortError', 'progress', 'steps', 'workers', 'fits', 'sessions', 'filters'));
+        $shadowRequirement = app(ShadowComparisonRequirement::class);
+        $context = $shadowRequirement->context([$detail['row']->market_key]);
+        $requirements = [];
+        foreach (TournamentComparison::TARGETS as $target => $_) {
+            $requirements[$target] = $shadowRequirement->assess($detail, $target, $context, $cohortError);
+        }
+
+        return view('owner.tournaments.show', compact('detail', 'cohort', 'cohortError', 'progress', 'steps', 'workers', 'fits', 'sessions', 'filters', 'requirements'));
     }
 
     public function compare(Request $request, OwnerTournamentReport $reports): View
