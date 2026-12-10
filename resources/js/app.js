@@ -75,3 +75,11 @@ if (dashboardChart || dashboardSuggestions || dashboardMarkets) {
         if (dashboardSuggestions) dashboardSuggestions.querySelector('[role="status"]').textContent = 'Open pair suggestions to see your matches.'
     })
 }
+
+
+const tournamentProgress = document.querySelector('[data-tournament-progress]')
+if (tournamentProgress) {
+    import('./components/tournament-progress').then(({ mountTournamentProgress }) => mountTournamentProgress(tournamentProgress)).catch(() => {
+        tournamentProgress.querySelector('[data-progress-message]').textContent = 'Live refresh unavailable. Refresh the full report manually.'
+    })
+}

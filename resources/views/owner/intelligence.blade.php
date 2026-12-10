@@ -13,6 +13,7 @@
             @if ($filters['q'] !== '')<a href="{{ route('owner.intelligence', array_diff_key($filters, ['q' => true])) }}">Clear search</a>@endif
         </form>
         <p><a href="{{ route('owner.evaluations.index') }}">Visual Outcome / Action evaluations →</a></p>
+        <p><a href="{{ route('owner.tournaments.index') }}">Research tournament leaderboard and shadow history →</a></p>
         <p class="owner-muted">{{ \App\Helpers\Decimal::format($models->total()) }} matching {{ $showHistory ? 'model builds' : 'production records' }}.
             @if (! $showHistory)The table searches, filters and sorts production records. Latest training results are shown alongside them. List diagnostics are compact; open Validation details for the complete recorded report. Markets awaiting publication or their first build are listed below.@endif
         </p>

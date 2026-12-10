@@ -906,6 +906,12 @@ Capture records all expected slots, including missed/unavailable ones, and never
 
 Paper comparison uses the identical other incumbent automatic target with the decision matrix, hypothetical 10,000 quote capital, frozen taker fee and configurable per-fill slippage. It fills at the next original candle open strictly after prediction and marks at close. Missed pairs hold for both arms; missing mark bars stop the contiguous paper prefix. No leverage, measured spread, liquidity or exchange minimums are modeled. Inspect reports measured paired classification, completeness, latency, costs, net return and drawdown, with explicit missing/invalid evidence and research-only qualification. It does not claim actual Client performance.
 
+## Owner tournament leaderboard and history
+
+The verified server owner can open /owner/tournaments (Owner → Tournaments). The default view lists the newest fair attempt per market/candle period, with independent Outcome and Action confirmed leaders; Run history retains all attempts, including legacy snapshots. Filter by market, cohort digest, status, evaluator or search. Open an attempt to inspect frozen sample/target splits, validation-only ranking, chosen and explored parameter variants, holdout gates, fitted-artifact pointer, historical incumbent evidence and paginated distributed step/worker history. Active run progress updates every 20 seconds while visible; refresh the full page after completion.
+
+Same-cohort history provides a two-attempt comparison for matching completed fair evaluation contracts. Other cohorts/evaluators/runtimes are not ranked together. Legacy projections and unpaired legacy shadows have separate views. Shadow sessions link to the original run and display the independently scored paired evidence, capture completeness and paper costs/returns/drawdown, without claiming production approval. Session detail and observation pages use bounded verified reads. Raw estimator bytes and lock tokens remain private. The UI has no write or promotion operations; use the existing CLI commands for explicit research dispatch, session publication or stopping. M5.4.7 governs production qualification.
+
 ## trademinator:signal
 
 Signature: `trademinator:signal {exchange} {symbol} {period} {--raw : Compute a raw, unfiltered KNN proposal without advancing signal memory} {--recorded : Read the latest recorded Server observation without running inference}`

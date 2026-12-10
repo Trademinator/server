@@ -22,7 +22,7 @@
         </tbody></table></section>
         <section class="owner-panel"><h2>Current production models</h2>
             <x-intelligence-readiness :counts="$modelTotals" :total="$modelTotals['total']" />
-            <p class="owner-muted">Readiness of the {{ \App\Helpers\Decimal::format($modelTotals['total']) }} current production model records and their CoinGecko context. Latest training attempts are shown separately in the <a href="{{ route('owner.intelligence') }}">intelligence report</a>.</p>
+            <p class="owner-muted">Readiness of the {{ \App\Helpers\Decimal::format($modelTotals['total']) }} current production model records and their CoinGecko context. Latest training attempts are shown separately in the <a href="{{ route('owner.intelligence') }}">intelligence report</a>. Research comparisons are separate in the <a href="{{ route('owner.tournaments.index') }}">tournament leaderboard</a>.</p>
         </section>
     </div>
 </x-owner.layout>
