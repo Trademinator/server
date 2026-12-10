@@ -19,6 +19,7 @@ use App\Http\Controllers\Owner\MarketEventController;
 use App\Http\Controllers\Owner\QueueJobController;
 use App\Http\Controllers\Owner\ReportController;
 use App\Http\Controllers\Owner\StatusController;
+use App\Http\Controllers\Owner\TournamentController;
 use App\Http\Controllers\Owner\UserController;
 use App\Http\Controllers\Settings;
 use App\Http\Middleware\ConfirmFailedJobPassword;
@@ -132,6 +133,13 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'verified', 'server-
     Route::post('history-recovery/{market}', [HistoryRecoveryController::class, 'store'])->whereUuid('market')
         ->middleware(['throttle:6,1,history-recovery', ConfirmHistoryRecoveryPassword::class])->name('history-recovery.store');
     Route::get('intelligence', [ReportController::class, 'intelligence'])->name('intelligence');
+    Route::get('tournaments', [TournamentController::class, 'index'])->name('tournaments.index');
+    Route::get('tournaments/compare', [TournamentController::class, 'compare'])->name('tournaments.compare');
+    Route::get('tournaments/legacy/{dataset}', [TournamentController::class, 'legacy'])->whereUuid('dataset')->name('tournaments.legacy');
+    Route::get('tournaments/shadow/{session}', [TournamentController::class, 'shadow'])->whereUuid('session')->name('tournaments.shadow');
+    Route::get('tournaments/{run}/progress', [TournamentController::class, 'progress'])->whereUuid('run')
+        ->middleware('throttle:12,1,owner-tournament-progress')->name('tournaments.progress');
+    Route::get('tournaments/{run}', [TournamentController::class, 'show'])->whereUuid('run')->name('tournaments.show');
     Route::post('intelligence/actions/{market}', [KnowledgeActionController::class, 'store'])
         ->whereUuid('market')->middleware('throttle:6,1,owner-knowledge-actions')->name('intelligence.action');
     Route::get('evaluations', [EvaluationController::class, 'index'])->name('evaluations.index');

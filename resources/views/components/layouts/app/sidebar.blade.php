@@ -53,6 +53,9 @@
                         <x-navlist.item before="phosphor-brain" :href="route('owner.intelligence')" :current="request()->routeIs('owner.intelligence*')">
                             {{ __('Intelligence') }}
                         </x-navlist.item>
+                        <x-navlist.item before="phosphor-chart-bar" :href="route('owner.tournaments.index')" :current="request()->routeIs('owner.tournaments.*')">
+                            {{ __('Tournaments') }}
+                        </x-navlist.item>
                         <x-navlist.item before="phosphor-stack" :href="route('owner.queue-backlog')" :current="request()->routeIs('owner.queue-backlog', 'owner.failed-jobs.*')">
                             {{ __('Queue backlog') }}
                         </x-navlist.item>

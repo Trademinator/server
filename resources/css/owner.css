@@ -162,3 +162,11 @@
 
 .owner-intelligence-market-name { color: #187448; font-weight: 800; }
 .dark .owner-intelligence-market-name { color: #79dfaa; }
+
+
+/* Tournament evidence uses the existing owner theme and native disclosures. */
+.owner-tournament-details { border: 1px solid #dce3eb; border-radius: 8px; margin-block: 12px; padding: 12px; min-width: 0; }
+.owner-tournament-details summary { cursor: pointer; font-weight: 700; }
+.owner-tournament-details summary:focus-visible { outline: 3px solid #e6a21c; outline-offset: 3px; }
+.owner-tournament-details .owner-scroll { margin-block: 12px; }
+.dark .owner-tournament-details { border-color: #43536b; }
