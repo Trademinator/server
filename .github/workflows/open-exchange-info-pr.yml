@@ -1,0 +1,20 @@
+name: Open exchange information PR
+on:
+  push:
+    branches:
+      - feature/client-exchange-information
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  open-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open exact Server API pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr create --repo Trademinator/server \
+            --base main --head feature/client-exchange-information \
+            --title "Client API: expose reviewed exchange information and spot fees" \
+            --body "Adds authenticated GET /api/v1/client/exchanges, exposing public registered exchange identities and reviewed spot fee ceilings from config/exchange_fees.php. NDAX flat maker/taker rates and CAD fee denomination are explicit; unknown fields remain null. No private configuration, credentials or subscription requirement. Client PR Trademinator/client#4 consumes the fallback. Validation: 14 feature tests, 108 assertions, Pint and PHP syntax passed. No production deployment."
