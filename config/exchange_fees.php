@@ -17,9 +17,14 @@ return [
     'taker_overrides' => [
         'ndax' => [
             'rate' => 0.002,
-            'reviewed_at' => '2026-10-01',
+            // Published flat rate covers both spot maker and taker. The CAD
+            // denomination is documented in Ndax's public buy/sell help.
+            'spot_maker_ceiling' => '0.002',
+            'spot_fee_side' => 'quote',
+            'spot_fee_side_quote_currencies' => ['CAD'],
+            'reviewed_at' => '2026-12-12',
             'source' => 'https://ndax.io/en/fees',
-            'note' => 'NDAX publishes a flat 0.20% fee per buy or sell.',
+            'note' => 'NDAX publishes a flat 0.20% fee per buy or sell, with no maker/taker split. CAD buy and sell help confirms the fee is in CAD: https://ndax.io/en/support/trading_and_investing/buy-cryptocurrency and https://ndax.io/en/support/trading_and_investing/sell-cryptocurrency.',
         ],
         'cryptocom' => [
             'rate' => 0.005,
@@ -29,6 +34,7 @@ return [
         ],
         'poloniex' => [
             'rate' => 0.002,
+            'spot_maker_ceiling' => '0.002',
             'reviewed_at' => '2026-11-05',
             'source' => 'https://www.poloniex.com/fee',
             'note' => 'Poloniex VIP 0 spot maker/taker fee is 0.20%; VIP tiers and TRX/HTX deductions may reduce the actual fee.',

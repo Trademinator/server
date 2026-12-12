@@ -1,0 +1,77 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use App\Models\Exchange;
+use Illuminate\Http\JsonResponse;
+
+/** Public exchange metadata only. No stored exchange configuration or credentials. */
+final class ClientExchangeController extends Controller
+{
+    public function __invoke(): JsonResponse
+    {
+        $overrides = config('exchange_fees.taker_overrides', []);
+        $exchanges = Exchange::query()->select(['class', 'name'])->orderBy('class')->orderBy('name')->get()
+            ->filter(fn (Exchange $exchange): bool => preg_match('/^[a-z][a-z0-9]{1,40}$/D', $exchange->class) === 1)
+            ->unique('class')->values()->map(fn (Exchange $exchange): array => [
+                'class' => $exchange->class,
+                'name' => $exchange->name,
+                'fees' => $this->fees($overrides[$exchange->class] ?? null),
+            ])->all();
+
+        return response()->json(['api_version' => 1, 'exchanges' => $exchanges]);
+    }
+
+    private function fees(mixed $entry): ?array
+    {
+        if (! is_array($entry)) {
+            return null;
+        }
+
+        $taker = self::rate($entry['rate'] ?? null);
+        $maker = self::rate($entry['spot_maker_ceiling'] ?? null);
+        $date = $entry['reviewed_at'] ?? null;
+        $source = $entry['source'] ?? null;
+        if ($taker === null || ! is_string($date) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date)
+            || ! checkdate((int) substr($date, 5, 2), (int) substr($date, 8, 2), (int) substr($date, 0, 4))
+            || ! is_string($source) || ! filter_var($source, FILTER_VALIDATE_URL) || parse_url($source, PHP_URL_SCHEME) !== 'https') {
+            // Missing/invalid reviewed evidence is not a zero fee.
+            return null;
+        }
+
+        $side = $entry['spot_fee_side'] ?? null;
+        $quotes = $entry['spot_fee_side_quote_currencies'] ?? [];
+        if (! in_array($side, ['base', 'quote', 'get', 'give'], true) || ! is_array($quotes)
+            || ! array_is_list($quotes) || $quotes === []
+            || array_filter($quotes, fn ($quote) => ! is_string($quote) || ! preg_match('/^[A-Z0-9]{1,32}$/D', $quote)) !== []) {
+            $side = null;
+            $quotes = [];
+        }
+
+        return [
+            'scope' => 'spot',
+            'percentage' => true,
+            'published_taker_ceiling' => $taker,
+            'published_maker_ceiling' => $maker,
+            'fee_side' => $side,
+            'fee_side_quote_currencies' => $quotes,
+            'reviewed_at' => $date,
+            'source' => $source,
+        ];
+    }
+
+    private static function rate(mixed $value): ?string
+    {
+        if (is_float($value) || is_int($value)) {
+            $value = is_finite((float) $value) ? (string) $value : null;
+        }
+        if (! is_string($value) || ! preg_match('/^0(?:\.\d{1,24})?$/D', $value)) {
+            return null;
+        }
+
+        return $value;
+    }
+}

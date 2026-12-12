@@ -31,6 +31,7 @@ Use HTTPS outside local development.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/coingecko-mappings` | Read shared CoinGecko identities by exchange and market. |
+| `GET` | `/exchanges` | Return public exchange identities and reviewed spot fee ceilings. |
 | `GET` | `/risk-factor` | Return the authenticated user's questionnaire-derived Risk Factor `R`. |
 | `GET` | `/markets` | List the authenticated user's market subscriptions. |
 | `GET` | `/markets/{subscription}` | Return one subscription, Client configuration, and the latest Server intelligence signal. |
@@ -49,6 +50,49 @@ POST /api/v1/client/markets/{subscription}/decision
 It returns HTTP `404`.
 
 Do not send live wallet balances, positions, managed quantities, live order-book snapshots, account fee tiers, or exchange constraints to a `/decision` route. Live execution checks are Client-local.
+
+## Exchange information
+
+```http
+GET /api/v1/client/exchanges
+Authorization: Bearer tmk_...
+Accept: application/json
+```
+
+Returns the registered exchange classes (one entry per class) and public
+display names, without requiring market subscriptions. The optional `fees`
+object is sourced from `config/exchange_fees.php`; absent or invalid
+published evidence is `null`, not a zero fee.
+
+```json
+{
+  "api_version": 1,
+  "exchanges": [
+    {
+      "class": "ndax",
+      "name": "NDAX",
+      "fees": {
+        "scope": "spot",
+        "percentage": true,
+        "published_taker_ceiling": "0.002",
+        "published_maker_ceiling": "0.002",
+        "fee_side": "quote",
+        "fee_side_quote_currencies": ["CAD"],
+        "reviewed_at": "2026-12-12",
+        "source": "https://ndax.io/en/fees"
+      }
+    }
+  ]
+}
+```
+
+Rates are decimal fractions, not percent or basis points. A maker ceiling
+or fee-side convention is nullable unless explicitly reviewed; the quote
+currency list restricts the applicability of the fee-side evidence.
+No exchange credentials, account configuration, live wallet data,
+market-specific limits, or order authorization are returned. The endpoint
+does not contact exchanges or change existing intelligence/training rules.
+The standard Client API bearer authentication and rate limit apply.
 
 ---
 
