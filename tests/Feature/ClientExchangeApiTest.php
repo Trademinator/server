@@ -3,6 +3,7 @@
 use App\Models\ClientApiKey;
 use App\Models\Exchange;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 function exchangeInformationBearer(): string
@@ -21,6 +22,7 @@ function exchangeInformationBearer(): string
 
 beforeEach(function () {
     config(['client.enabled' => true]);
+    $this->travelTo(Carbon::parse('2026-12-12 12:00:00', 'UTC'));
 });
 
 it('requires the existing Client API authentication', function () {
@@ -36,6 +38,11 @@ it('returns reviewed spot ceilings and public exchange identities without subscr
     $response = $this->withToken(exchangeInformationBearer())->getJson('/api/v1/client/exchanges')
         ->assertOk()->assertJsonPath('api_version', 1)
         ->assertJsonPath('exchanges.0.class', 'bitso')->assertJsonPath('exchanges.0.fees', null)
+        ->assertJsonPath('exchanges.0.spot_fee_convention.symbols', ['XRP/USD'])
+        ->assertJsonPath('exchanges.0.spot_fee_convention.fee_side', 'get')
+        ->assertJsonPath('exchanges.0.spot_fee_convention.evidence_status', 'documented_examples')
+        ->assertJsonPath('exchanges.0.spot_fee_convention.source', 'https://docs.bitso.com/bitso-api/docs/user-trades')
+        ->assertJsonPath('exchanges.1.spot_fee_convention', null)
         ->assertJsonPath('exchanges.1.class', 'ndax')
         ->assertJsonPath('exchanges.1.fees.published_taker_ceiling', '0.002')
         ->assertJsonPath('exchanges.1.fees.published_maker_ceiling', '0.002')
@@ -63,4 +70,32 @@ it('does not invent a maker bound or fee denomination and reflects configuration
     config(['exchange_fees.taker_overrides.kraken.rate' => '1.0']);
     $this->withToken($token)->getJson('/api/v1/client/exchanges')->assertOk()
         ->assertJsonPath('exchanges.0.fees', null);
+});
+
+it('publishes scoped Bitso denomination independently of the training fee overrides', function () {
+    Exchange::query()->create(['name' => 'Bitso', 'class' => 'bitso', 'config' => '{}']);
+    $token = exchangeInformationBearer();
+
+    expect(config('exchange_fees.taker_overrides.bitso'))->toBeNull();
+    $response = $this->withToken($token)->getJson('/api/v1/client/exchanges')
+        ->assertOk()->assertJsonPath('exchanges.0.fees', null)
+        ->assertJsonPath('exchanges.0.spot_fee_convention.symbols', ['XRP/USD'])
+        ->assertJsonPath('exchanges.0.spot_fee_convention.percentage', true);
+    expect($response->json('exchanges.0.spot_fee_convention'))->not->toHaveKey('published_taker_ceiling');
+
+    foreach ([
+        ['symbols', ['*']],
+        ['symbols', ['XRP/USD', 'XRP/USD']],
+        ['fee_side', 'unknown'],
+        ['percentage', false],
+        ['evidence_status', 'controlled_live'],
+        ['reviewed_at', '2026-12-13'],
+        ['source', 'http://example.com'],
+    ] as [$field, $value]) {
+        $original = config('exchange_fees.spot_fee_conventions.bitso');
+        config(['exchange_fees.spot_fee_conventions.bitso.'.$field => $value]);
+        $this->withToken($token)->getJson('/api/v1/client/exchanges')
+            ->assertOk()->assertJsonPath('exchanges.0.spot_fee_convention', null);
+        config(['exchange_fees.spot_fee_conventions.bitso' => $original]);
+    }
 });
