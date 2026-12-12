@@ -14,12 +14,14 @@ final class ClientExchangeController extends Controller
     public function __invoke(): JsonResponse
     {
         $overrides = config('exchange_fees.taker_overrides', []);
+        $conventions = config('exchange_fees.spot_fee_conventions', []);
         $exchanges = Exchange::query()->select(['class', 'name'])->orderBy('class')->orderBy('name')->get()
             ->filter(fn (Exchange $exchange): bool => preg_match('/^[a-z][a-z0-9]{1,40}$/D', $exchange->class) === 1)
             ->unique('class')->values()->map(fn (Exchange $exchange): array => [
                 'class' => $exchange->class,
                 'name' => $exchange->name,
                 'fees' => $this->fees($overrides[$exchange->class] ?? null),
+                'spot_fee_convention' => $this->convention($conventions[$exchange->class] ?? null),
             ])->all();
 
         return response()->json(['api_version' => 1, 'exchanges' => $exchanges]);
@@ -60,6 +62,44 @@ final class ClientExchangeController extends Controller
             'fee_side_quote_currencies' => $quotes,
             'reviewed_at' => $date,
             'source' => $source,
+        ];
+    }
+
+    private function convention(mixed $entry): ?array
+    {
+        if (! is_array($entry)) {
+            return null;
+        }
+
+        $symbols = $entry['symbols'] ?? null;
+        $side = $entry['fee_side'] ?? null;
+        $date = $entry['reviewed_at'] ?? null;
+        $source = $entry['source'] ?? null;
+        $additionalSource = $entry['additional_source'] ?? null;
+
+        if (! is_array($symbols) || ! array_is_list($symbols) || $symbols === []
+            || array_filter($symbols, fn ($symbol) => ! is_string($symbol) || ! preg_match('/^[A-Z0-9][A-Z0-9._-]{0,31}\/[A-Z0-9][A-Z0-9._-]{0,31}$/D', $symbol)) !== []
+            || count(array_unique($symbols)) !== count($symbols)
+            || ! in_array($side, ['base', 'quote', 'get', 'give'], true)
+            || ($entry['percentage'] ?? null) !== true
+            || ($entry['evidence_status'] ?? null) !== 'documented_examples'
+            || ! is_string($date) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date)
+            || ! checkdate((int) substr($date, 5, 2), (int) substr($date, 8, 2), (int) substr($date, 0, 4))
+            || $date > now('UTC')->format('Y-m-d')
+            || ! is_string($source) || ! filter_var($source, FILTER_VALIDATE_URL) || parse_url($source, PHP_URL_SCHEME) !== 'https'
+            || ! is_string($additionalSource) || ! filter_var($additionalSource, FILTER_VALIDATE_URL) || parse_url($additionalSource, PHP_URL_SCHEME) !== 'https') {
+            return null;
+        }
+
+        return [
+            'scope' => 'spot',
+            'symbols' => $symbols,
+            'percentage' => true,
+            'fee_side' => $side,
+            'evidence_status' => 'documented_examples',
+            'reviewed_at' => $date,
+            'source' => $source,
+            'additional_source' => $additionalSource,
         ];
     }
 

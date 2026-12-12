@@ -89,6 +89,15 @@ published evidence is `null`, not a zero fee.
 Rates are decimal fractions, not percent or basis points. A maker ceiling
 or fee-side convention is nullable unless explicitly reviewed; the quote
 currency list restricts the applicability of the fee-side evidence.
+The optional sibling field spot_fee_convention is separate from fees.
+For Bitso XRP/USD it supplies scope: spot, symbols: ["XRP/USD"],
+percentage: true, fee_side: get, evidence_status: documented_examples,
+a review date and the two documented trade-example source URLs. It can
+exist while fees is null; it does not define a maker or taker rate or
+modify training fee ceilings. The exact pair scope and provisional evidence
+status must be respected. The Client still requires authenticated rates
+and separate controlled qualification of actual fee denominations.
+
 No exchange credentials, account configuration, live wallet data,
 market-specific limits, or order authorization are returned. The endpoint
 does not contact exchanges or change existing intelligence/training rules.

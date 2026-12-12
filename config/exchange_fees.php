@@ -14,6 +14,19 @@ return [
     | Rates are decimal fractions: 0.002 = 0.20%, 0.005 = 0.50%.
     |
     */
+    // Denomination evidence is independent of the training fee ceilings.
+    // XRP/USD remains provisional until controlled execution confirms it.
+    'spot_fee_conventions' => [
+        'bitso' => [
+            'symbols' => ['XRP/USD'],
+            'fee_side' => 'get',
+            'percentage' => true,
+            'evidence_status' => 'documented_examples',
+            'reviewed_at' => '2026-12-12',
+            'source' => 'https://docs.bitso.com/bitso-api/docs/user-trades',
+            'additional_source' => 'https://docs.bitso.com/bitso-api/docs/list-user-trades',
+        ],
+    ],
     'taker_overrides' => [
         'ndax' => [
             'rate' => 0.002,
