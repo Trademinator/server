@@ -5,8 +5,19 @@ namespace App\Domain\Intelligence;
 /** Validation-only selection and independent holdout confirmation. */
 final class FairTournamentRanking
 {
+    public static function usesRelativeQuality(array $thresholds): bool
+    {
+        $policy = $thresholds['quality_policy'] ?? null;
+        if ($policy !== null && $policy !== RelativePrimaryQuality::VERSION) {
+            throw new \RuntimeException('Unknown frozen tournament quality policy.');
+        }
+
+        return $policy === RelativePrimaryQuality::VERSION;
+    }
+
     public static function validate(array $folds, array $baselines, string $target, array $thresholds): array
     {
+        $relative = self::usesRelativeQuality($thresholds);
         $evaluated = array_values(array_filter($folds, static fn (array $fold): bool => ($fold['status'] ?? null) === 'evaluated'));
         $scored = array_values(array_filter($evaluated, static fn (array $fold): bool => is_numeric($fold['score'] ?? null)));
         $scores = array_column($scored, 'score');
@@ -28,16 +39,16 @@ final class FairTournamentRanking
         if (count($scores) !== $thresholds['minimum_folds']) {
             $reasons[] = 'missing_primary_score';
         }
-        if ($mean === null || $mean < $thresholds['minimum_mean_score']) {
+        if (! $relative && ($mean === null || $mean < $thresholds['minimum_mean_score'])) {
             $reasons[] = 'low_or_unavailable_validation_quality';
         }
-        if ($minimum === null || $minimum < $thresholds['minimum_fold_score']) {
+        if (! $relative && ($minimum === null || $minimum < $thresholds['minimum_fold_score'])) {
             $reasons[] = 'unstable_or_unavailable_fold_quality';
         }
         if ($coverage === null || $coverage < $thresholds['minimum_coverage']) {
             $reasons[] = 'low_or_unavailable_coverage';
         }
-        if ($reference === null || $mean === null || $mean <= $reference + $thresholds['minimum_baseline_margin_exclusive']) {
+        if (! $relative && ($reference === null || $mean === null || $mean <= $reference + $thresholds['minimum_baseline_margin_exclusive'])) {
             $reasons[] = 'baseline_superiority_not_established';
         }
         if ($calibration['error'] === null || $calibration['error'] > $thresholds['maximum_calibration_error']) {
@@ -75,9 +86,10 @@ final class FairTournamentRanking
 
     public static function confirm(array $holdout, string $target, array $thresholds): array
     {
+        $relative = self::usesRelativeQuality($thresholds);
         $reasons = [];
         if (($holdout['status'] ?? null) !== 'evaluated' || ! is_numeric($holdout['score'] ?? null)
-            || $holdout['score'] < $thresholds['minimum_holdout_score']) {
+            || ($relative ? ! RelativePrimaryQuality::measurable($holdout, $target) : $holdout['score'] < $thresholds['minimum_holdout_score'])) {
             $reasons[] = 'holdout_quality_not_established';
         }
         if (! is_numeric($holdout['coverage'] ?? null) || $holdout['coverage'] < $thresholds['minimum_holdout_coverage']) {

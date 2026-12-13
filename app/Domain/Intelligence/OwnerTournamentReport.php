@@ -169,6 +169,7 @@ final class OwnerTournamentReport
                             'fit_pointer' => isset($candidate['holdout']['evaluated_fit']['sha256']),
                             'complete' => $task['complete_evaluation'],
                             'shadow_requirement' => $summary['requirements'][$target],
+                            'relative_holdout' => $task['relative_holdout'] ?? null,
                         ];
                     }
                 }

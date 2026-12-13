@@ -125,7 +125,8 @@ it('renders live durable progress, then exact stored rankings, worker history, a
     $expected = $report['tasks']['action']['research_leader'] === 'weighted_knn'
         ? 'Shadow not required — retain incumbent' : 'Shadow required for replacement';
     $this->get('/owner/tournaments?scope=history&q='.$run)->assertOk()->assertSee($expected);
-    $this->get('/owner/tournaments/'.$run)->assertOk()->assertSee($expected)->assertSee('Outcome leaderboard')->assertSee('Action leaderboard')
+    $this->get('/owner/tournaments/'.$run)->assertOk()->assertSee($expected)->assertSee('Relative holdout confirmation')
+        ->assertSee('No minimum primary score or mandatory improvement margin')->assertSee('Outcome leaderboard')->assertSee('Action leaderboard')
         ->assertSee('Fit pointer matches stored digest')->assertSee('Worker participation')->assertSee('Frozen research thresholds')
         ->assertSee('Candidate parameters and fold evidence')->assertSee('Production promotion: not authorized')->assertSee($stored->report_sha256)
         ->assertDontSee('data-tournament-progress=', false)->assertDontSee('artifact_base64')->assertDontSee('lease_token');
@@ -168,6 +169,7 @@ it('renders live durable progress, then exact stored rankings, worker history, a
     $this->get('/owner/tournaments/'.$run)->assertOk()->assertSee($id);
     $this->get('/owner/tournaments/shadow/'.$id)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
         ->assertSee('Paired paper-trading results')->assertSee('Maximum close-mark drawdown')->assertSee('Incomplete paired evidence')
+        ->assertSee('Relative quality pending / unavailable')->assertSee('paired_evidence_incomplete')
         ->assertSee('Observation, label and price history')->assertSee('Pinned head still current')->assertSee('2/3')->assertSee('missed')->assertDontSee('active_key');
     $this->assertDatabaseCount('tournament_evaluated_fits', 8);
     $this->assertDatabaseCount('fair_shadow_observations', 3);

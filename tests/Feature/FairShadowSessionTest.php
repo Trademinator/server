@@ -170,6 +170,8 @@ it('preserves evaluated fit bytes and prospectively captures and scores actual p
         ->and($o['paper']['marked_candles'])->toBe(3)
         ->and($a['paper']['marked_candles'])->toBe(3)
         ->and($o['complete_paired_evidence'])->toBeFalse()
+        ->and($o['relative_quality']['reason'])->toBe('paired_evidence_incomplete')
+        ->and($a['relative_quality']['quality_gate_passed'])->toBeNull()
         ->and($a['production_eligible'])->toBeFalse();
     foreach (DB::table('fair_shadow_observations')->where('status', 'paired')->get() as $row) {
         $point = json_decode($row->evidence, true);
@@ -185,6 +187,8 @@ it('preserves evaluated fit bytes and prospectively captures and scores actual p
     expect($service->score($complete))->toBe(2);
     $confirmed = $service->inspect($complete);
     expect($confirmed['status'])->toBe('closed')->and($confirmed['complete_paired_evidence'])->toBeTrue()
+        ->and($confirmed['relative_quality']['basis'])->toBe('actual_pinned_current_incumbent_prospective_pairs')
+        ->and($confirmed['relative_quality']['production_eligible'])->toBeFalse()
         ->and($confirmed['production_eligible'])->toBeFalse();
     $stop = $service->publish($id, 'action', 1, '5');
     expect($service->stop($stop))->toBeTrue()->and($service->capture($stop))->toBe(0);

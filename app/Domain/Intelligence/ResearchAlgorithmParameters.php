@@ -43,6 +43,16 @@ final class ResearchAlgorithmParameters
         ];
     }
 
+    /** New fair comparisons only; historical/legacy manifests keep their own gates. */
+    public static function relativeThresholds(string $target): array
+    {
+        $thresholds = self::validationThresholds($target);
+        unset($thresholds['minimum_mean_score'], $thresholds['minimum_fold_score'],
+            $thresholds['minimum_holdout_score'], $thresholds['minimum_baseline_margin_exclusive']);
+
+        return [...$thresholds, 'quality_policy' => RelativePrimaryQuality::VERSION];
+    }
+
     public static function thresholdDiagnostics(array $thresholds): array
     {
         $definitions = [

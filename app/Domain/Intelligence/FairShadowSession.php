@@ -725,6 +725,18 @@ final class FairShadowSession
         $complete = $integrity && $session->status !== 'cancelled' && $all && $counts['paired'] === $m['expected_candles']
             && $counts['scored'] === $m['expected_candles'] && $paper['marked_candles'] === $m['expected_candles'];
 
+        $current = true;
+        try {
+            $this->assertCurrent($m);
+        } catch (RuntimeException) {
+            $current = false;
+        }
+        // Recheck history after reading the evidence; a concurrent revision is
+        // not eligible for an affirmative gate until the next inspection.
+        $currentRevision = $this->sets->revision($m['exchange'], $m['symbol'], $m['period']);
+        $relativeIntegrity = $integrity && $currentRevision === $revision;
+        $relativeQuality = RelativePrimaryQuality::prospective($m['target'], $metrics, $complete, $current, $relativeIntegrity);
+
         return ['session_id' => $id, 'status' => $session->status, 'manifest' => $m,
             'counts' => [...$counts, 'pending_labels' => $pending, 'unrecorded_candles' => $m['expected_candles'] - count($points)],
             'label_refresh' => ['in_progress_as_of_ms' => $session->label_build_as_of_ms, 'next_due_ms' => $session->next_label_build_ms],
@@ -737,6 +749,7 @@ final class FairShadowSession
             'history_integrity_current' => $integrity,
             'pending_label_basis' => $pending > 0 ? ($m['target'] === 'action' ? 'await_independent_compatible_finalized_action_label_set' : 'await_independent_closed_outcome_horizon') : null,
             'paper' => $paper, 'complete_paired_evidence' => $complete,
+            'relative_quality' => $relativeQuality,
             'qualification' => 'research_only_pending_m5_4_7_thresholds', 'production_eligible' => false];
     }
 

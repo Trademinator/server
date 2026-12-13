@@ -47,6 +47,7 @@
             @endforeach
         </tbody></table></div>
         <p>Challenger minus incumbent score: {{ $fmt::percentage($detail['score_delta']) }} (percentage-point difference).</p>
+        @include('owner.tournaments.relative-quality',['quality'=>$detail['relative_quality'] ?? null,'note'=>'Equal or better than the actual incumbent satisfies the primary quality gate only. Keep the incumbent on a tie; sufficient evidence, readiness, risk and promotion requirements remain separate.'])
         <dl class="owner-details">@foreach($detail['paired_counts'] as $key=>$value)<dt>{{ str_replace('_',' ',$key) }}</dt><dd>{{ $value }}</dd>@endforeach</dl>
         @foreach(['incumbent','challenger'] as $arm)
             <details class="owner-tournament-details"><summary>{{ ucfirst($arm) }} class metrics and calibration</summary>
