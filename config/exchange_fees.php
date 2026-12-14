@@ -17,6 +17,17 @@ return [
     // Denomination evidence is independent of the training fee ceilings.
     // XRP/USD remains provisional until controlled execution confirms it.
     'spot_fee_conventions' => [
+        'cryptocom' => [
+            // The default spot fee is the received asset. M5 explicitly requests
+            // that asset. This is documentation, not controlled live evidence.
+            'symbols' => ['ETH/USD'],
+            'fee_side' => 'get',
+            'percentage' => true,
+            'evidence_status' => 'documented_examples',
+            'reviewed_at' => '2026-12-14',
+            'source' => 'https://help.crypto.com/en/articles/9755982-arbitrage-trading-bot',
+            'additional_source' => 'https://exchange-docs.crypto.com/exchange/v1/rest-ws/index-insto-8556ea5c-4dbb-44d4-beb0-20a4d31f63a7.html',
+        ],
         'bitso' => [
             'symbols' => ['XRP/USD'],
             'fee_side' => 'get',

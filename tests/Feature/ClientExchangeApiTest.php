@@ -99,3 +99,16 @@ it('publishes scoped Bitso denomination independently of the training fee overri
         config(['exchange_fees.spot_fee_conventions.bitso' => $original]);
     }
 });
+
+it('publishes reviewed Crypto.com ETH/USD received fee convention separately from existing taker ceiling', function () {
+    $this->travelTo(Carbon::parse('2026-12-14 12:00:00', 'UTC'));
+    Exchange::query()->create(['name' => 'Crypto.com', 'class' => 'cryptocom', 'config' => '{}']);
+    $this->withToken(exchangeInformationBearer())->getJson('/api/v1/client/exchanges')
+        ->assertOk()->assertJsonPath('exchanges.0.class', 'cryptocom')
+        ->assertJsonPath('exchanges.0.fees.published_taker_ceiling', '0.005')
+        ->assertJsonPath('exchanges.0.fees.published_maker_ceiling', null)
+        ->assertJsonPath('exchanges.0.spot_fee_convention.symbols', ['ETH/USD'])
+        ->assertJsonPath('exchanges.0.spot_fee_convention.percentage', true)
+        ->assertJsonPath('exchanges.0.spot_fee_convention.fee_side', 'get')
+        ->assertJsonPath('exchanges.0.spot_fee_convention.evidence_status', 'documented_examples');
+});
