@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Intelligence\AlgorithmDiagnostics;
+use App\Domain\Intelligence\IntelligenceTrainer;
 use App\Domain\Intelligence\ModelStore;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -87,6 +88,71 @@ it('projects readiness in SQL without hydrating large report diagnostics', funct
         ->where('models.model_id', $id)->value('report');
     expect(json_decode($published, true, flags: JSON_THROW_ON_ERROR)['action']['status'])->toBe('ready');
 });
+
+it('preserves nullable schema fallback without treating the literal null string as missing', function (?string $schema, bool $ready, string $reason) {
+    $this->freezeTime();
+    $key = ModelStore::marketKey('bitso', 'BTC/MXN', '4h');
+    $id = (string) Str::uuid7();
+    $report = [
+        'status' => 'ready', 'validation_version' => IntelligenceTrainer::VERSION,
+        'rubix_ml_major' => \Rubix\ML\VERSION, 'trained_as_of_ms' => now()->getTimestampMs(),
+        'keys' => ['candle.direction'], 'training_data' => ['schema' => 'custom'],
+        'outcome' => ['schema' => $schema, 'status' => 'ready', 'reason' => 'validated'],
+        'action' => ['status' => 'ready', 'reason' => 'validated'],
+    ];
+    latestReportFixture($key, $id, '2026-11-26 00:12:40', $report);
+
+    $compact = app(ModelStore::class)->latestReports([$key], readinessOnly: true)->get($key);
+
+    expect($compact['outcome']['schema'])->toBe($schema);
+    $expected = ['outcome' => ['ready' => $ready, 'reason' => $reason],
+        'action' => ['ready' => $ready, 'reason' => $reason]];
+    expect(ModelStore::intelligenceReadiness($report))->toBe($expected);
+    expect(ModelStore::intelligenceReadiness($compact))->toBe($expected);
+})->with([
+    'explicit null falls back to training schema' => [null, true, 'validated'],
+    'explicit schema remains ready' => ['custom', true, 'validated'],
+    'literal null is an unsupported schema' => ['null', false, 'model_schema_outdated'],
+]);
+
+it('preserves strict provenance comparisons when projecting nullable and typed metadata', function (string|int|null $sourceHash, string|int|null $provenanceHash, bool $ready, string $reason) {
+    $this->freezeTime();
+    $key = ModelStore::marketKey('bitso', 'BTC/MXN', '4h');
+    $id = (string) Str::uuid7();
+    $trainedAt = now()->getTimestampMs();
+    $provenance = [
+        'version' => 'production-target-v1', 'target' => 'outcome', 'algorithm' => 'weighted_knn',
+        'policy' => 'readiness-test-v1', 'dataset_id' => null,
+        'source_rows_sha256' => $provenanceHash, 'trained_as_of_ms' => $trainedAt,
+    ];
+    $report = [
+        'status' => 'ready', 'dataset_id' => null, 'source_rows_sha256' => $sourceHash,
+        'validation_version' => IntelligenceTrainer::VERSION,
+        'rubix_ml_major' => \Rubix\ML\VERSION, 'trained_as_of_ms' => $trainedAt,
+        'keys' => ['candle.direction'], 'training_data' => ['schema' => 'custom'],
+        'outcome' => ['status' => 'ready', 'reason' => 'validated',
+            'algorithmic' => ['algorithm' => 'weighted_knn', 'provenance' => $provenance]],
+        'action' => ['status' => 'ready', 'reason' => 'validated'],
+    ];
+    latestReportFixture($key, $id, '2026-11-26 00:12:40', $report);
+
+    $compact = app(ModelStore::class)->latestReports([$key], readinessOnly: true)->get($key);
+
+    expect($compact['dataset_id'])->toBeNull();
+    expect($compact['source_rows_sha256'])->toBe($sourceHash);
+    expect($compact['trained_as_of_ms'])->toBe($trainedAt);
+    expect($compact['outcome']['algorithmic']['provenance'])->toBe($provenance);
+    $expected = ['outcome' => ['ready' => $ready, 'reason' => $reason],
+        'action' => ['ready' => $ready, 'reason' => $reason]];
+    expect(ModelStore::intelligenceReadiness($report))->toBe($expected);
+    expect(ModelStore::intelligenceReadiness($compact))->toBe($expected);
+})->with([
+    'matching null metadata' => [null, null, true, 'validated'],
+    'matching literal null strings' => ['null', 'null', true, 'validated'],
+    'matching integer metadata' => [42, 42, true, 'validated'],
+    'different metadata types' => ['42', 42, false, 'unsupported_model_algorithm'],
+    'null differs from the literal null string' => [null, 'null', false, 'unsupported_model_algorithm'],
+]);
 
 it('selects one deterministic latest attempt per requested market and period in one query', function () {
     $fourHourKey = ModelStore::marketKey('bitso', 'BTC/MXN', '4h');

@@ -36,7 +36,9 @@ class ReportController extends Controller
             ->where('next_pull_at', '<', now()->subMinutes(15))->count();
         $modelTotals = ['total' => 0, 'outcome' => 0, 'action' => 0, 'coingecko' => 0];
         $models = DB::table('intelligence_models as models')->join('intelligence_heads as heads', 'heads.model_id', '=', 'models.model_id')
-            ->select('models.model_id', 'models.report')->orderBy('models.model_id')->lazy(100);
+            ->select('models.model_id')
+            ->selectRaw(ModelStore::readinessReportSql('models.report').' as report')
+            ->orderBy('models.model_id')->lazy(100);
         foreach ($models->chunk(100) as $batch) {
             $reports = $batch->map(fn ($model): array => json_decode($model->report, true, flags: JSON_THROW_ON_ERROR));
             $contexts = $contextReadiness->forStreams($reports);
