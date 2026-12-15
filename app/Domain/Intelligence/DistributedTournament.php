@@ -67,6 +67,25 @@ final class DistributedTournament
 
     public function start(string $hash): string
     {
+        return $this->startFrozen($hash);
+    }
+
+    /** @return array{market: string, reason?: string, run_id?: string} */
+    public function requestEligible(string $datasetId, int $maxRows, bool $preview): array
+    {
+        $request = $this->comparisons->forEligibleDispatch($datasetId, $maxRows, $preview);
+        if ($preview || isset($request['reason'])) {
+            return $request;
+        }
+
+        return [
+            'market' => $request['market'],
+            'run_id' => $this->startFrozen($request['hash'], $request['balance']),
+        ];
+    }
+
+    private function startFrozen(string $hash, ?array $balance = null): string
+    {
         $this->assertQueue();
         $cohort = $this->comparisons->load($hash);
         $market = TournamentComparison::marketKey($cohort);
@@ -76,7 +95,7 @@ final class DistributedTournament
         }
 
         try {
-            $balance = app(TournamentBalanceComparison::class)->freeze($cohort);
+            $balance ??= app(TournamentBalanceComparison::class)->freeze($cohort);
             $startLock = Cache::lock('trademinator:distributed-tournament:start', 60);
             if (! $startLock->get()) {
                 throw new RuntimeException('Another distributed tournament is being prepared.');

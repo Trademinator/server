@@ -261,13 +261,17 @@ it('rejects synchronous dispatch and allows only an explicit bounded cohort or e
     config(['queue.default' => 'database']);
     $this->artisan('trademinator:tournament-dispatch')->assertFailed();
     $this->artisan('trademinator:tournament-dispatch', ['cohort' => $hash, '--eligible' => true])->assertFailed();
+    $this->artisan('trademinator:tournament-dispatch', ['cohort' => $hash, '--dry-run' => true])->assertFailed();
+    $this->assertDatabaseEmpty('tournament_distributed_runs');
+    Queue::assertNothingPushed();
     $this->artisan('trademinator:tournament-dispatch', ['cohort' => $hash])->assertSuccessful();
     Queue::assertPushed(EvaluateTournamentStep::class, 12);
     $this->assertDatabaseCount('tournament_distributed_runs', 1);
     $this->assertDatabaseEmpty('intelligence_tournaments');
 });
 
-it('starts only subscribed ready selected-period heads with present source artifacts when eligible dispatch is requested', function () {
+function configureDistributedTraining(): void
+{
     config([
         'intelligence.knn.min_train_size' => 36, 'intelligence.knn.test_size' => 12,
         'intelligence.knn.min_validation_rows' => 5, 'intelligence.knn.min_directional_predictions' => 1,
@@ -275,6 +279,112 @@ it('starts only subscribed ready selected-period heads with present source artif
         'intelligence.min_horizon_distance_observations' => 1, 'lead_lag.enabled' => false,
         'human_training.enabled' => false,
     ]);
+}
+
+it('checks purged Action training rows, distinct labels and every test period before scheduling', function () {
+    $source = IntelligenceFixtures::snapshot();
+    $cohort = app(TournamentComparison::class)->prepare($source['dataset_id'], 240);
+    IntelligenceFixtures::balanceMarket($cohort['rows']);
+    $service = app(TournamentBalanceComparison::class);
+    $task = $cohort['targets']['action'];
+
+    $cohort['targets']['action']['folds'] = array_slice($task['folds'], 0, 2);
+    expect($service->preflight($cohort)['reason'])->toContain('needs 3 validation folds');
+    $cohort['targets']['action'] = $task;
+    $cohort['targets']['action']['folds'][0]['train'] = array_slice($task['folds'][0]['train'], 0, 19);
+    expect($service->preflight($cohort)['reason'])->toContain('Action fold 1 has 19 training rows, need 20');
+    $cohort['targets']['action']['folds'][0]['train'] = array_slice($task['folds'][0]['train'], 0, 20);
+    $cohort['targets']['action']['folds'][2]['test'] = array_slice($task['folds'][2]['test'], 0, 4);
+    expect($service->preflight($cohort)['reason'])->toContain('Action fold 3 has 4 test rows, need 5');
+    $cohort['targets']['action'] = $task;
+    $cohort['targets']['action']['holdout']['test'] = [];
+    expect($service->preflight($cohort)['reason'])->toContain('Action holdout has 0 test rows');
+    $cohort['targets']['action'] = $task;
+    foreach ($task['folds'][0]['train'] as $index) {
+        $cohort['rows'][$index]['action'] = 'hodl';
+    }
+    expect($service->preflight($cohort)['reason'])->toContain('fewer than two distinct training labels');
+    Queue::assertNothingPushed();
+});
+
+it('requires market rules and complete replay candles including the holdout without starting an unusable run', function () {
+    $source = IntelligenceFixtures::snapshot();
+    $attempt = app(DistributedTournament::class)->requestEligible($source['dataset_id'], 240, false);
+    expect($attempt['reason'])->toBe('market_rules_unavailable');
+    $this->assertDatabaseEmpty('tournament_comparison_cohorts');
+    $this->assertDatabaseEmpty('intelligence_tournament_runs');
+    $this->assertDatabaseEmpty('tournament_evaluation_steps');
+    Queue::assertNothingPushed();
+
+    $cohort = app(TournamentComparison::class)->prepare($source['dataset_id'], 240);
+    IntelligenceFixtures::balanceMarket($cohort['rows']);
+    $service = app(TournamentBalanceComparison::class);
+    $cohort['targets']['outcome']['folds'] = [];
+    expect($service->preflight($cohort)['balance']['windows'])->toHaveCount(4);
+    $cohort['history_as_of_ms'] = $cohort['targets']['action']['holdout']['test_until_ms'];
+    expect($service->preflight($cohort)['reason'])->toContain('Action holdout has missing or unverified execution candles');
+    $cohort['targets']['action']['holdout']['test_from_ms'] = $cohort['targets']['action']['folds'][2]['test_until_ms'];
+    expect($service->preflight($cohort)['reason'])->toContain('Action fold 3 has missing or unverified execution candles');
+});
+
+it('explains incomplete trading rules even when a preview also lacks history', function (array $overrides, string $reason) {
+    $source = IntelligenceFixtures::snapshot();
+    $cohort = app(TournamentComparison::class)->prepare($source['dataset_id'], 240);
+    IntelligenceFixtures::balanceMarket($cohort['rows'], $overrides);
+    $service = app(TournamentBalanceComparison::class);
+    expect($service->preflight($cohort)['reason'])->toContain($reason)
+        ->and($service->freeze($cohort)['reason'])->toBe('market_rules_unavailable');
+    $cohort['targets']['action']['folds'][0]['train'] = [];
+    expect($service->preflight($cohort, preview: true)['reason'])->toContain('0 training rows', $reason);
+    $this->assertDatabaseEmpty('tournament_comparison_cohorts');
+    Queue::assertNothingPushed();
+})->with([
+    'unknown fee currency' => [['feeSide' => null], 'fee_side'],
+    'unknown quote minimum' => [['limits' => ['cost' => ['min' => null]]], 'min_cost'],
+    'missing maker rate' => [['maker' => null], 'percentage fee rates'],
+]);
+
+it('previews eligible markets without persisting work and fills the limit past a higher priority daily market', function () {
+    configureDistributedTraining();
+    $rows = [];
+    IntelligenceFixtures::balanceMarket($rows);
+    $exchange = Exchange::query()->where('class', 'kraken')->sole();
+    $dailyStart = IntelligenceFixtures::START - 243 * 86_400_000;
+    foreach ([['ETH/USD', '1d', 2, $dailyStart], ['BTC/USD', '1m', 1, IntelligenceFixtures::START]] as [$symbol, $period, $subscribers, $start]) {
+        $source = IntelligenceFixtures::snapshot(period: $period, symbol: $symbol, start: $start);
+        $model = app(IntelligenceTrainer::class)->train($source['dataset_id']);
+        expect($model['status'])->toBe('ready');
+        $market = Market::query()->create(['exchange_id' => $exchange->getKey(), 'symbol' => $symbol, 'tick_size' => '0.01']);
+        MarketFeed::query()->create(['market_id' => $market->getKey(), 'selected_period' => $period, 'status' => 'active']);
+        foreach (User::factory()->count($subscribers)->create() as $user) {
+            MarketSubscription::query()->create(['user_id' => $user->getKey(), 'market_id' => $market->getKey(), 'active' => true]);
+        }
+    }
+    $options = ['--eligible' => true, '--limit' => 1];
+    $this->artisan('trademinator:tournament-dispatch', $options + ['--dry-run' => true])
+        ->expectsOutputToContain('Skipped kraken ETH/USD 1d (Action fold 1')
+        ->expectsOutputToContain('Ready: kraken BTC/USD 1m')
+        ->expectsOutputToContain('1 ready, 1 skipped, 0 errors')->assertSuccessful();
+    $this->assertDatabaseEmpty('tournament_comparison_cohorts');
+    $this->assertDatabaseEmpty('intelligence_tournament_runs');
+    $this->assertDatabaseEmpty('tournament_distributed_runs');
+    $this->assertDatabaseEmpty('tournament_evaluation_steps');
+    Queue::assertNothingPushed();
+
+    $this->artisan('trademinator:tournament-dispatch', $options)
+        ->expectsOutputToContain('Skipped kraken ETH/USD 1d')->assertSuccessful();
+    $this->assertDatabaseCount('tournament_comparison_cohorts', 1);
+    $this->assertDatabaseCount('tournament_distributed_runs', 1);
+    $this->assertDatabaseHas('intelligence_tournament_runs', ['dataset_id' => $source['dataset_id'], 'status' => 'running']);
+    Queue::assertPushed(EvaluateTournamentStep::class, 12);
+
+    $this->artisan('trademinator:tournament-dispatch', $options + ['--dry-run' => true])
+        ->expectsOutputToContain('0 ready, 1 skipped, 0 errors')->assertSuccessful();
+    Queue::assertPushed(EvaluateTournamentStep::class, 12);
+});
+
+it('starts only subscribed ready selected-period heads with present source artifacts when eligible dispatch is requested', function () {
+    configureDistributedTraining();
     $source = IntelligenceFixtures::snapshot(240);
     $model = app(IntelligenceTrainer::class)->train($source['dataset_id']);
     expect($model['status'])->toBe('ready');
@@ -290,6 +400,8 @@ it('starts only subscribed ready selected-period heads with present source artif
     $this->artisan('trademinator:tournament-dispatch', ['--eligible' => true])->assertSuccessful();
     $this->assertDatabaseEmpty('tournament_distributed_runs');
     $feed->forceFill(['selected_period' => '1m'])->save();
+    $rows = [];
+    IntelligenceFixtures::balanceMarket($rows);
     $this->artisan('trademinator:tournament-dispatch', ['--eligible' => true, '--max-rows' => 120, '--limit' => 1])->assertSuccessful();
     $this->assertDatabaseCount('tournament_distributed_runs', 1);
     $this->assertDatabaseHas('intelligence_tournament_runs', ['dataset_id' => $source['dataset_id'], 'status' => 'running']);
@@ -305,6 +417,19 @@ it('starts only subscribed ready selected-period heads with present source artif
     $this->assertDatabaseCount('tournament_distributed_runs', 1);
 
     $manifest = json_decode($run->manifest, true, flags: JSON_THROW_ON_ERROR);
+    $balance = $manifest['thresholds']['action']['balance'];
+    expect($balance['status'])->toBe('ready')->and($balance['windows'])->toHaveCount(4);
+    foreach ([['status' => 'unavailable', 'reason' => 'market_rules_unavailable'],
+        ['status' => 'ready', 'missing' => ['fold' => 'missing_or_unverified_candles']]] as $unusable) {
+        $manifest['thresholds']['action']['balance'] = $unusable;
+        $bytes = ComparisonDigest::encode($manifest);
+        DB::table('intelligence_tournament_runs')->where('run_id', $run->run_id)->update([
+            'manifest' => $bytes, 'manifest_sha256' => hash('sha256', $bytes),
+        ]);
+        $this->artisan('trademinator:tournament-dispatch', ['--eligible' => true, '--dry-run' => true])
+            ->expectsOutputToContain('Ready: kraken BTC/USD 1m')->assertSuccessful();
+        $this->assertDatabaseCount('tournament_distributed_runs', 1);
+    }
     $manifest['selection_policy'] = RelativePrimaryQuality::SELECTION_POLICY;
     $manifest['distributed_policy']['version'] = 'durable-steps-relative-v2';
     unset($manifest['thresholds']['action']['balance']);

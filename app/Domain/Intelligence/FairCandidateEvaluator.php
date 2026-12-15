@@ -8,6 +8,26 @@ use Throwable;
 
 final class FairCandidateEvaluator
 {
+    private const MIN_TRAIN_ROWS = 20;
+
+    private const MIN_TEST_ROWS = 5;
+
+    /** Keep dispatch and isolated evaluation on exactly the same history requirements. */
+    public static function historyProblem(array $train, array $test, string $target): ?string
+    {
+        if (count($train) < self::MIN_TRAIN_ROWS) {
+            return count($train).' training rows, need '.self::MIN_TRAIN_ROWS;
+        }
+        if (count($test) < self::MIN_TEST_ROWS) {
+            return count($test).' test rows, need '.self::MIN_TEST_ROWS;
+        }
+        if (count(array_unique(array_column($train, $target))) < 2) {
+            return 'fewer than two distinct training labels';
+        }
+
+        return null;
+    }
+
     public static function runtime(): array
     {
         return [
@@ -40,7 +60,7 @@ final class FairCandidateEvaluator
         if ($definition->id() === 'neural_network' && extension_loaded('tensor')) {
             return [...$meta, 'status' => 'unavailable', 'reason' => 'native_tensor_seed_not_verified', 'score' => null];
         }
-        if (count($train) < 20 || count($test) < 5 || count(array_unique(array_column($train, $target))) < 2) {
+        if (self::historyProblem($train, $test, $target) !== null) {
             return [...$meta, 'status' => 'insufficient_history', 'reason' => 'insufficient_training_or_test_rows', 'score' => null];
         }
 

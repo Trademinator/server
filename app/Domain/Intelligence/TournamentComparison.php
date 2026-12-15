@@ -114,7 +114,27 @@ final class TournamentComparison
     /** Persist exactly one immutable copy of a verified bounded comparison. */
     public function freeze(string $datasetId, int $maxRows = ResearchTournament::DEFAULT_MAX_ROWS): string
     {
+        return $this->persist($this->prepare($datasetId, $maxRows));
+    }
+
+    /** @return array{market: string, reason?: string, hash?: string, balance?: array} */
+    public function forEligibleDispatch(string $datasetId, int $maxRows, bool $preview): array
+    {
         $cohort = $this->prepare($datasetId, $maxRows);
+        $market = implode(' ', [$cohort['exchange'], $cohort['symbol'], $cohort['period']]);
+        $check = app(TournamentBalanceComparison::class)->preflight($cohort, $preview);
+        if (isset($check['reason'])) {
+            return ['market' => $market, 'reason' => $check['reason']];
+        }
+        if ($preview) {
+            return ['market' => $market];
+        }
+
+        return ['market' => $market, 'hash' => $this->persist($cohort), 'balance' => $check['balance']];
+    }
+
+    private function persist(array $cohort): string
+    {
         $bytes = ComparisonDigest::encode($cohort);
         $hash = hash('sha256', $bytes);
         DB::transaction(function () use ($cohort, $hash, $bytes): void {

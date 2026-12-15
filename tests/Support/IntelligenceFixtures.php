@@ -24,11 +24,12 @@ final class IntelligenceFixtures
 {
     public const START = 1704067200000;
 
-    public static function snapshot(int $count = 240, bool $contradictory = false, bool $patterns = false, string $period = '1m'): array
+    public static function snapshot(int $count = 240, bool $contradictory = false, bool $patterns = false, string $period = '1m',
+        string $symbol = 'BTC/USD', int $start = self::START): array
     {
         $rows = [];
         $timeframe = new CandleTimeframe;
-        $timestamp = self::START;
+        $timestamp = $start;
         for ($i = 0; $i < $count; $i++) {
             $state = $i % 3;
             $decision = $timeframe->next($timestamp, $period);
@@ -48,7 +49,7 @@ final class IntelligenceFixtures
         $id = (string) Str::uuid7();
         $bytes = implode('', array_map(fn (array $row): string => json_encode($row)."\n", $rows));
         $manifest = ['dataset_id' => $id, 'format_version' => 'm3-dataset-v1',
-            'exchange' => 'kraken', 'symbol' => 'BTC/USD', 'period' => $period, 'keys' => ['candle.body'],
+            'exchange' => 'kraken', 'symbol' => $symbol, 'period' => $period, 'keys' => ['candle.body'],
             'feature_version' => FeatureEngine::VERSION, 'schema' => 'custom',
             'label_definition' => (new SemanticLabels(2, 3))->metadata(),
             'as_of_ms' => $timeframe->next($timeframe->next($timeframe->next($timestamp, $period), $period), $period), 'rows' => $count,
@@ -63,7 +64,7 @@ final class IntelligenceFixtures
     }
 
     /** Provide varied decision boundaries and a local market for tests requiring a unique Action leader. */
-    public static function balanceMarket(array &$rows): void
+    public static function balanceMarket(array &$rows, array $marketOverrides = []): void
     {
         foreach ($rows as $i => &$row) {
             if ($i >= 80 && $i < 180 && $i % 7 === 0) {
@@ -77,10 +78,10 @@ final class IntelligenceFixtures
         $exchange = Mockery::mock(ExchangeRepository::class);
         $exchange->shouldReceive('setExchange')->andReturnNull();
         $exchange->shouldReceive('describe')->andReturn(['timeframes' => ['1m' => 1], 'precisionMode' => \ccxt\TICK_SIZE]);
-        $exchange->shouldReceive('spotMarkets')->andReturn(['BTC/USD' => [
+        $exchange->shouldReceive('spotMarkets')->andReturn(['BTC/USD' => array_replace_recursive([
             'spot' => true, 'maker' => 0.001, 'taker' => 0.002, 'feeSide' => 'quote', 'percentage' => true,
             'precision' => ['price' => 0.01, 'amount' => 0.00001], 'limits' => ['amount' => ['min' => 0.0001], 'cost' => ['min' => 1]],
-        ]]);
+        ], $marketOverrides)]);
         $history = Mockery::mock(TickerRepository::class);
         $history->shouldReceive('streamHistory')->andReturnUsing(static function ($exchange, $symbol, $period, $from, $to): Generator {
             for ($at = $from; $at <= $to; $at += 60000) {
