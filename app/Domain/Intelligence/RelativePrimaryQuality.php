@@ -162,8 +162,7 @@ final class RelativePrimaryQuality
         }
 
         return [...$result, 'basis' => 'actual_pinned_current_incumbent_prospective_pairs',
-            // No minimum sample count, paper/risk gates or activation policy
-            // have been agreed. Even a better score is not authorization.
+            // Prediction quality alone is never enough to authorize a switch.
             'production_eligible' => false, 'qualification' => 'relative_quality_gate_only_pending_remaining_production_gates'];
     }
 }

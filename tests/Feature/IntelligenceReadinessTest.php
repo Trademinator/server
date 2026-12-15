@@ -80,7 +80,7 @@ it('shows Action input requirements independently of the informational Outcome h
     expect($progress['history']['immature'])->toBe(13);
     expect($progress['eta'])->toBeNull();
     expect($progress['eta_note'])->toContain('cannot be inferred from the Outcome horizon');
-    expect($progress['next_training']->format('Y-m-d H:i:s'))->toBe('2024-01-01 04:00:00');
+    expect($progress['next_training']->format('Y-m-d H:i:s'))->toBe('2024-01-06 11:30:00');
 
     config(['intelligence.horizon' => 50]);
     $longerOutcome = readiness();
@@ -152,12 +152,12 @@ it('keeps unknown period, disabled scheduling and a nonpersistent queue explicit
     expect(implode(' ', $progress['issues']))->toContain('disabled')->toContain('persistent queue');
 });
 
-it('uses calendar-month boundaries and the configured scheduler timezone', function () {
+it('uses calendar-month boundaries and Toronto summer time for weekly training', function () {
     $this->travelTo('2024-09-01 00:00:00 UTC');
     readinessFeatures(8, '1M');
     config(['intelligence.horizon' => 2, 'intelligence.knn.min_train_size' => 3,
         'intelligence.max_model_age_days' => 730,
-        'intelligence.knn.min_validation_rows' => 1, 'app.schedule_timezone' => 'America/Toronto']);
+        'intelligence.knn.min_validation_rows' => 1, 'app.schedule_timezone' => 'UTC']);
 
     $progress = readiness(period: '1M');
 
@@ -165,7 +165,7 @@ it('uses calendar-month boundaries and the configured scheduler timezone', funct
     expect($progress['history']['action_candidates'])->toBe(7);
     expect($progress['history']['potential'])->toBe(5);
     expect($progress['eta'])->toBeNull();
-    expect($progress['next_training']->format('Y-m-d H:i:s'))->toBe('2024-09-02 08:00:00');
+    expect($progress['next_training']->format('Y-m-d H:i:s'))->toBe('2024-09-07 10:30:00');
 });
 
 it('preserves legacy model counts without confusing the retained pool with total history', function () {

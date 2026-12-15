@@ -30,6 +30,20 @@ final class ModelPromotionPolicy
             return false;
         }
 
+        $current = $incumbent['action']['algorithmic']['provenance'] ?? [];
+        $next = $candidate['action']['algorithmic']['provenance'] ?? [];
+        if (($current['policy'] ?? null) === WeeklyAction::POLICY || ($next['policy'] ?? null) === WeeklyAction::POLICY) {
+            // A stale or failed model never restores the previous learner. Only this
+            // exact policy may refresh through the ordinary training path.
+            return WeeklyAction::approved($current) && WeeklyAction::approved($next)
+                && ComparisonDigest::hash($current['contract']) === ComparisonDigest::hash($next['contract'])
+                && ($candidate['action']['algorithmic']['status'] ?? null) === 'ready'
+                && ($candidate['action']['algorithmic']['holdout']['eligible'] ?? false)
+                && (($candidate['trained_as_of_ms'] ?? 0) > ($incumbent['trained_as_of_ms'] ?? 0)
+                    || (($candidate['compacted_from_model_id'] ?? null) === ($incumbent['model_id'] ?? null)
+                        && $next['fit_sha256'] === $current['fit_sha256'] && $candidate['dataset_id'] === $incumbent['dataset_id']));
+        }
+
         if ($incumbent === null || ! ModelStore::isReadyReport($incumbent)) {
             return true;
         }

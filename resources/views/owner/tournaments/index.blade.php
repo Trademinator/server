@@ -1,7 +1,11 @@
 <x-owner.layout title="Intelligence tournaments">
     @include('owner.tournaments.nav', ['active' => $filters['scope']])
     <section class="owner-panel">
-        <p class="owner-muted">Research only. Rankings are independent for Outcome and Action within an immutable cohort and evaluator. A confirmed leader is not a production approval. The latest leaderboard shows the newest fair attempt per market and candle period, including active or failed attempts. Shadow indicators are current advisory assessments against the published incumbent, not historical qualification decisions or promotion approvals.</p>
+        @if ($filters['scope'] === 'weekly')
+            <p class="owner-notice">On Saturdays in Toronto, automatic Action switches begin at 06:00, rebuilds start at 06:30 and new tournaments start from 08:00. Both models start with 1,000 quote units and face the same candles, fees and order rules. The challenger must match or beat the incumbent’s directional precision. Realized profit decides first, then remaining base units. There is no minimum sale count. An exact tie or incomplete comparison keeps the incumbent.</p>
+        @else
+            <p class="owner-muted">Rankings are independent for Outcome and Action. Only a verified weekly Action comparison can change the production algorithm. Manual sessions remain research only.</p>
+        @endif
         <form class="owner-filters" method="GET" action="{{ route('owner.tournaments.index') }}">
             <input type="hidden" name="scope" value="{{ $filters['scope'] }}">
             @if ($filters['market_key'] !== '')<input type="hidden" name="market_key" value="{{ $filters['market_key'] }}">@endif
@@ -28,6 +32,46 @@
         <p class="owner-muted">{{ $page->total() }} matching {{ $filters['scope'] === 'shadow' ? 'sessions' : 'records' }} · {{ $page->perPage() }} per page</p>
         @if ($filters['scope'] === 'shadow')
             @include('owner.tournaments.sessions', ['sessions' => $page])
+        @elseif ($filters['scope'] === 'weekly')
+            <div class="owner-scroll"><table class="owner-table">
+                <thead><tr><th>Week and market</th><th>Decision</th><th>Production models</th><th>Evidence</th></tr></thead>
+                <tbody>
+                @forelse ($page as $row)
+                    <tr>
+                        <td><strong>{{ $row->exchange }} {{ $row->symbol }} {{ $row->period }}</strong>
+                            <small>{{ $row->week_start }} · Toronto</small><code>{{ $row->cycle_id }}</code></td>
+                        <td><span class="owner-badge">{{ ucfirst($row->state) }}</span>
+                            <small>{{ str_replace('_', ' ', $row->reason) }}</small><x-display-time :value="$row->updated_at" /></td>
+                        <td>Incumbent <code>{{ $row->incumbent_id }}</code>
+                            @if ($row->activated_id)<small>Activated <code>{{ $row->activated_id }}</code></small>
+                                <small class="{{ in_array($row->health, ['verified', 'superseded'], true) ? 'owner-muted' : 'owner-warning' }}">
+                                    {{ ucfirst(str_replace('_', ' ', $row->health)) }} · <x-display-time :value="$row->checked_at" />
+                                </small>
+                            @endif</td>
+                        <td>
+                            @if ($row->run_id)<a href="{{ route('owner.tournaments.show', $row->run_id) }}">Tournament</a>@endif
+                            @if ($row->session_id)<a href="{{ route('owner.tournaments.shadow', $row->session_id) }}">Paired shadow</a>@endif
+                            <details><summary>Decision history</summary>
+                            @foreach ($row->history as $event)
+                                <p><x-display-time :value="$event['at']" /> · {{ str_replace('_', ' ', $event['reason']) }}</p>
+                                @if ($event['detail'] === null)
+                                    <strong>Evidence verification failed</strong>
+                                @else
+                                    @if (isset($event['detail']['algorithm']))
+                                        <small>{{ \App\Domain\Intelligence\OwnerTournamentReport::label($event['detail']['algorithm']) }} vs {{ \App\Domain\Intelligence\OwnerTournamentReport::label($event['detail']['baseline']) }}</small>
+                                    @endif
+                                    @foreach ($event['detail']['balances'] ?? [] as $arm => $account)
+                                        <small>{{ ucfirst($arm) }} · realized {{ $account['realized_profit'] }} · base {{ $account['base'] }} · {{ $account['sells'] }} sales</small>
+                                    @endforeach
+                                    <small>SHA-256 <code>{{ $event['hash'] }}</code></small>
+                                @endif
+                            @endforeach
+                            </details>
+                        </td>
+                    </tr>
+                @empty<tr><td colspan="4">No weekly decisions match.</td></tr>@endforelse
+                </tbody>
+            </table></div>
         @elseif ($filters['scope'] === 'legacy')
             <p class="owner-notice owner-warning">Legacy compatibility projections are mutable latest reports, not immutable fair rankings. Archived snapshots and recorded legacy attempts are in Run history.</p>
             <div class="owner-scroll"><table class="owner-table"><thead><tr><th>Market</th><th>Evaluator</th><th>Updated</th><th>Dataset / report</th></tr></thead><tbody>

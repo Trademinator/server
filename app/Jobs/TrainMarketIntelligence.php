@@ -22,7 +22,7 @@ final class TrainMarketIntelligence implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
 
-    public const CRON = '0 4 * * 1';
+    public const CRON = '30 6 * * 6';
 
     public int $tries = 3;
 

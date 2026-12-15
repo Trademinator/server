@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Intelligence\WeeklyTournament;
 use App\Jobs\TrainMarketIntelligence;
 use Illuminate\Console\Application as ConsoleApplication;
 use Illuminate\Foundation\Inspiring;
@@ -59,9 +60,9 @@ $scheduleArtisan('trademinator:refresh-market-discovery')
 // uses a local file lock and a shared cache lock around database synchronization.
 $scheduleArtisan('trademinator:refresh-exchanges')->dailyAt('03:20');
 
-// CPU-heavy training is drained on the intelligence queue by cron workers.
+// Refresh the current policy after the Saturday switch and before new comparisons.
 $scheduleArtisan('trademinator:dispatch-market-intelligence')
-    ->cron(TrainMarketIntelligence::CRON)->onOneServer()->withoutOverlapping(10);
+    ->cron(TrainMarketIntelligence::CRON)->timezone(WeeklyTournament::ZONE)->onOneServer()->withoutOverlapping(10);
 
 $scheduleArtisan('trademinator:dispatch-market-intelligence --expired')
     ->hourly()->onOneServer()->withoutOverlapping(10);
@@ -82,7 +83,11 @@ $scheduleArtisan('trademinator:archive-eligible-tickers')
 $scheduleArtisan('trademinator:prune-portable-archives')
     ->dailyAt('04:40')->onOneServer()->withoutOverlapping(60)->runInBackground();
 
-// Replenish only explicitly created fair research runs; no automatic mass training.
+// The coordinator advances evidence all week. Activation and new cycles use the Toronto Saturday window.
+$scheduleArtisan('trademinator:tournament-weekly')
+    ->everyFiveMinutes()->onOneServer()->withoutOverlapping(20)->runInBackground();
+
+// Replenish distributed evaluation steps for manual and weekly runs.
 $scheduleArtisan('trademinator:tournament-work')
     ->everyMinute()->onOneServer()->withoutOverlapping(5);
 
@@ -91,7 +96,7 @@ $scheduleArtisan('trademinator:fair-shadow score')
 $scheduleArtisan('trademinator:fair-shadow labels')
     ->everyFifteenMinutes()->onOneServer()->withoutOverlapping(15);
 
-// Shadow research never affects published intelligence or Client actions.
+// Legacy shadow research remains separate from weekly qualification.
 // Jobs run on separate tournament workers via the scheduler's asynchronous connection.
 $scheduleArtisan('trademinator:shadow publish')
     ->dailyAt('05:15')->onOneServer()->withoutOverlapping(30);

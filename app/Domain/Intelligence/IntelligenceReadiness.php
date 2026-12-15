@@ -272,8 +272,8 @@ final class IntelligenceReadiness
         if (! config('intelligence.enabled') || in_array(config('queue.default'), ['sync', 'null'], true)) {
             return null;
         }
-        $timezone = config('app.schedule_timezone', config('app.timezone'));
-        $next = (new CronExpression(TrainMarketIntelligence::CRON))->getNextRunDate(now()->toDateTimeImmutable(), timeZone: $timezone);
+        $next = (new CronExpression(TrainMarketIntelligence::CRON))->getNextRunDate(
+            now(WeeklyTournament::ZONE)->toDateTimeImmutable(), timeZone: WeeklyTournament::ZONE);
 
         return CarbonImmutable::instance($next)->utc();
     }

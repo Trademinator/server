@@ -30,7 +30,7 @@ final class ProductionTargetPair
     public function assertApproved(): void
     {
         foreach ([$this->outcome, $this->action] as $learner) {
-            if (! ProductionTargetSelector::supports($learner->target(), $learner->id())) {
+            if (! ($learner instanceof WeeklyAction) && ! ProductionTargetSelector::supports($learner->target(), $learner->id())) {
                 throw new InvalidArgumentException('Unsupported production algorithm for '.$learner->target().'.');
             }
         }
@@ -51,6 +51,7 @@ final class ProductionTargetPair
         $report['status'] = $learner->ready($training) ? 'ready' : 'abstaining';
         $report['settings'] = $learner->settings();
         $report['provenance'] = [
+            ...($learner instanceof WeeklyAction ? $learner->provenance($training['fit']) : []),
             'version' => 'production-target-v1',
             'target' => $target, 'algorithm' => $learner->id(), 'policy' => $learner->policy(),
             'dataset_id' => $manifest['dataset_id'],

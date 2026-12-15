@@ -71,7 +71,7 @@ final class DistributedTournament
     }
 
     /** @return array{market: string, reason?: string, run_id?: string, assumptions?: list<string>} */
-    public function requestEligible(string $datasetId, int $maxRows, bool $preview): array
+    public function requestEligible(string $datasetId, int $maxRows, bool $preview, ?object $cycle = null): array
     {
         $request = $this->comparisons->forEligibleDispatch($datasetId, $maxRows, $preview);
         if ($preview || isset($request['reason'])) {
@@ -80,12 +80,12 @@ final class DistributedTournament
 
         return [
             'market' => $request['market'],
-            'run_id' => $this->startFrozen($request['hash'], $request['balance']),
+            'run_id' => $this->startFrozen($request['hash'], $request['balance'], $cycle),
             'assumptions' => $request['balance']['rules']['assumptions'] ?? [],
         ];
     }
 
-    private function startFrozen(string $hash, ?array $balance = null): string
+    private function startFrozen(string $hash, ?array $balance = null, ?object $cycle = null): string
     {
         $this->assertQueue();
         $cohort = $this->comparisons->load($hash);
@@ -102,11 +102,14 @@ final class DistributedTournament
                 throw new RuntimeException('Another distributed tournament is being prepared.');
             }
             try {
-                return DB::transaction(function () use ($hash, $cohort, $market, $balance): string {
+                return DB::transaction(function () use ($hash, $cohort, $market, $balance, $cycle): string {
                     $existing = DB::table('tournament_distributed_runs as d')
                         ->join('intelligence_tournament_runs as r', 'r.run_id', '=', 'd.run_id')
                         ->where('d.active_market_key', $market)->first(['r.run_id', 'r.cohort_sha256']);
                     if ($existing !== null) {
+                        if ($cycle !== null) {
+                            throw new RuntimeException('Another run is already active.');
+                        }
                         if ($existing->cohort_sha256 === $hash) {
                             return $existing->run_id;
                         }
@@ -144,6 +147,13 @@ final class DistributedTournament
                         DB::table('tournament_evaluation_steps')->insert($batch);
                     }
                     $this->advance($id, 'validation');
+                    if ($cycle !== null) {
+                        if ($cycle->market_key !== $market || $cycle->incumbent_id !== ($manifest['incumbent']['model_id'] ?? null)) {
+                            throw new RuntimeException('Weekly incumbent changed while freezing the cohort.');
+                        }
+                        WeeklyTournament::advance($cycle, 'evaluating', 'distributed_tournament_started',
+                            ['cohort' => $hash], ['run_id' => $id, 'dataset_id' => $cohort['dataset_id']]);
+                    }
 
                     return $id;
                 }, 3);

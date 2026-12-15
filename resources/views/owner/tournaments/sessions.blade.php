@@ -15,7 +15,7 @@
                 <small><a href="{{ route('owner.tournaments.shadow', $s->session_id) }}"><code>{{ $s->session_id }}</code></a></small>
                 <small><a href="{{ route('owner.tournaments.show', $s->run_id) }}">Source tournament</a></small></td>
                 <td>{{ ucfirst($s->target) }} · {{ isset($m['algorithm']) ? \App\Domain\Intelligence\OwnerTournamentReport::label($m['algorithm']) : 'Unavailable' }}</td>
-                <td><span class="owner-badge">{{ $incomplete ? 'Closed · incomplete' : $s->status }}</span><small>{{ $m === null ? 'Manifest unavailable' : 'Research only' }}</small><small><x-display-time :value="$s->updated_at" /></small></td>
+                <td><span class="owner-badge">{{ $incomplete ? 'Closed · incomplete' : $s->status }}</span><small>{{ $m === null ? 'Manifest unavailable' : (isset($m['weekly_cycle']) ? 'Saturday review' : 'Research only') }}</small><small><x-display-time :value="$s->updated_at" /></small></td>
                 <td>{{ $c['fair_shadow_observations']['paired'] ?? 0 }}/{{ $expected ?? '—' }}
                     <small>{{ $c['fair_shadow_observations']['missed'] ?? 0 }} missed · {{ $c['fair_shadow_observations']['unavailable'] ?? 0 }} unavailable</small></td>
                 <td>{{ $c['fair_shadow_labels']['scored'] ?? 0 }} scored · {{ $c['fair_shadow_labels']['invalid'] ?? 0 }} invalid

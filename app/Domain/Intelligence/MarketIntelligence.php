@@ -45,7 +45,7 @@ final class MarketIntelligence
         if ($contextFallback !== null && ! in_array($contextFallback, ['none', 'technical'], true)) {
             throw new InvalidArgumentException('Deprecated context fallback must be none or technical.');
         }
-        $selectedTargets = $this->targets->forTraining();
+        $selectedTargets = $this->targets->forMarket($this->targets->forTraining(), $this->models->currentReport($exchange, $symbol, $period));
         // Validate input profile before computing a generation or reading features.
         // Enhanced and Full use OHLCV-only KNN vectors; CoinGecko is an advisor.
         FeatureSchema::keys($schema);
@@ -173,7 +173,7 @@ final class MarketIntelligence
             return [...SignalAbstention::action('model_version_mismatch'), ...$context,
                 'model_id' => $error->modelId, 'rebuild_required' => true];
         } catch (ModelUnavailable $error) {
-            if ($error->reason !== 'unsupported_model_algorithm') {
+            if (! in_array($error->reason, ['unsupported_model_algorithm', 'qualified_action_fit_invalid'], true)) {
                 throw $error;
             }
 

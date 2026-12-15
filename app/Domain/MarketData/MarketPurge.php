@@ -249,6 +249,7 @@ final class MarketPurge
             $delete('human_training_snapshots', fn ($q) => $in($q, 'snapshot_id', $plan['snapshot_ids']));
 
             $delete('intelligence_heads', fn ($q) => $in($q, 'market_key', $plan['market_keys']));
+            $delete('weekly_tournament_cycles', fn ($q) => $in($q, 'market_key', $plan['market_keys']));
             foreach (['intelligence_tournament_runs', 'tournament_comparison_cohorts'] as $table) {
                 $delete($table, function ($q) use ($in, $plan): void {
                     $q->where(function ($nested) use ($in, $plan): void {
@@ -724,6 +725,11 @@ final class MarketPurge
             'coin_gecko_market_mappings' => ['market_id', $plan['market_ids']],
         ] as $table => [$column, $ids]) {
             $counts[$table] = ! Schema::hasTable($table) || $ids === [] ? 0 : DB::table($table)->whereIn($column, $ids)->count();
+        }
+        if (Schema::hasTable('weekly_tournament_cycles')) {
+            $cycles = DB::table('weekly_tournament_cycles')->whereIn('market_key', $plan['market_keys']);
+            $counts['weekly_tournament_cycles'] = $cycles->count();
+            $counts['weekly_tournament_events'] = DB::table('weekly_tournament_events')->whereIn('cycle_id', $cycles->select('cycle_id'))->count();
         }
         if (Schema::hasTable('tournament_distributed_runs')) {
             $runIds = DB::table('intelligence_tournament_runs')->whereIn('dataset_id', $plan['dataset_ids'])->select('run_id');

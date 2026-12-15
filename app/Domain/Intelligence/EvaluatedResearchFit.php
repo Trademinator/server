@@ -105,15 +105,21 @@ final class EvaluatedResearchFit
 
     public function load(string $run, array $pointer): array
     {
+        return $this->verified($run, $pointer)['artifact'];
+    }
+
+    public function verified(string $run, array $pointer): array
+    {
         $row = DB::table('tournament_evaluated_fits')->where('run_id', $run)->where('step_id', $pointer['step_id'] ?? '')->first();
         if ($row === null || ($pointer['version'] ?? null) !== self::VERSION || ! hash_equals($row->artifact_sha256, $pointer['sha256'] ?? '')) {
             throw new RuntimeException('Exact evaluated fit unavailable; run a new distributed comparison.');
         }
-        $artifact = self::decode(['version' => self::VERSION, 'sha256' => $row->artifact_sha256, 'base64' => $row->artifact_base64]);
+        $encoded = ['version' => self::VERSION, 'sha256' => $row->artifact_sha256, 'base64' => $row->artifact_base64];
+        $artifact = self::decode($encoded);
         if (($pointer['training_sha256'] ?? null) !== $artifact['training_sha256'] || ($pointer['trained_until_ms'] ?? null) !== $artifact['trained_until_ms']) {
             throw new RuntimeException('Evaluated fit provenance mismatch.');
         }
 
-        return $artifact;
+        return compact('artifact', 'encoded');
     }
 }

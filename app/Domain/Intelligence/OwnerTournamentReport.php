@@ -103,6 +103,35 @@ final class OwnerTournamentReport
         });
     }
 
+    public function weekly(array $filters): LengthAwarePaginator
+    {
+        $query = DB::table('weekly_tournament_cycles as w')
+            ->leftJoin('intelligence_models as m', 'm.model_id', '=', 'w.incumbent_id')->select('w.*');
+        $fields = ['w.cycle_id', 'w.run_id', 'w.session_id', 'w.incumbent_id', 'w.activated_id', 'w.state', 'w.reason'];
+        if ($filters['market_key'] !== '') {
+            $query->where('w.market_key', $filters['market_key']);
+        }
+        foreach (['exchange', 'symbol', 'period'] as $field) {
+            $expr = $this->jsonField('m.report', $field);
+            $fields[] = $expr;
+            $query->selectRaw("$expr as $field");
+        }
+        $this->search($query, $filters['q'], $fields);
+        $page = $query->orderBy('w.week_start', $filters['direction'])->orderByDesc('w.updated_at')->orderBy('w.cycle_id')->paginate(self::PAGE_SIZE);
+        $events = DB::table('weekly_tournament_events')->whereIn('cycle_id', $page->getCollection()->pluck('cycle_id'))
+            ->orderBy('created_at')->orderBy('event_id')->get()->groupBy('cycle_id');
+        foreach ($page as $row) {
+            $row->history = [];
+            foreach ($events[$row->cycle_id] ?? [] as $event) {
+                $detail = hash_equals($event->sha256, hash('sha256', $event->evidence))
+                    ? (json_decode($event->evidence, true)['detail'] ?? null) : null;
+                $row->history[] = ['at' => $event->created_at, 'reason' => $event->reason, 'hash' => $event->sha256, 'detail' => $detail];
+            }
+        }
+
+        return $page;
+    }
+
     public function history(array $filters): LengthAwarePaginator
     {
         $query = DB::table('intelligence_tournament_runs as r');

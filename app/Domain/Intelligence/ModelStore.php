@@ -39,10 +39,14 @@ final class ModelStore
     public static function supportsProductionTarget(array $report, string $target): bool
     {
         $id = ProductionTargetSelector::storedIdentity($report, $target);
-        if (! ProductionTargetSelector::supports($target, $id)) {
+        $provenance = $report[$target]['algorithmic']['provenance'] ?? null;
+        if (($provenance['policy'] ?? null) === WeeklyAction::POLICY) {
+            if ($target !== 'action' || ! WeeklyAction::approved($provenance)) {
+                return false;
+            }
+        } elseif (! ProductionTargetSelector::supports($target, $id)) {
             return false;
         }
-        $provenance = $report[$target]['algorithmic']['provenance'] ?? null;
 
         return $provenance === null || (is_array($provenance)
             && ($provenance['version'] ?? null) === 'production-target-v1'
@@ -188,6 +192,29 @@ final class ModelStore
     /** Recheck the optional guard inside the transaction before publication can commit. */
     public function save(array $artifact, ?Closure $beforeCommit = null): array
     {
+        return $this->persist($artifact, $beforeCommit);
+    }
+
+    /** The activation and its decision are committed with the same head update. */
+    public function activateWeekly(string $cycleId): array
+    {
+        $qualification = app(WeeklyQualification::class);
+        $approval = $qualification->authorize($cycleId);
+        $source = $approval['model'];
+        $artifact = WeeklyAction::activate($source, $approval['session'], $approval['fit'], $approval['holdout']);
+        $artifact['knowledge'] = $this->knowledge($source);
+        foreach (['action', 'outcome'] as $target) {
+            $artifact[$target]['human']['knowledge'] = $this->humanKnowledge($source, $target);
+        }
+        $artifact['coingecko_insight']['estimator'] = $this->coinGeckoEstimator($source);
+
+        return $this->persist($artifact, null, function (string $id, ?array $current) use ($qualification, $approval): void {
+            $qualification->commit($id, $current, $approval);
+        });
+    }
+
+    private function persist(array $artifact, ?Closure $beforeCommit, ?Closure $qualified = null): array
+    {
         if (! self::supportsProductionAlgorithms($artifact)) {
             throw new InvalidArgumentException('Cannot publish an unsupported production algorithm.');
         }
@@ -225,7 +252,7 @@ final class ModelStore
             unset($artifact['coingecko_insight']['estimator']);
             $bytes = serialize($artifact);
             $report = $artifact;
-            unset($report['patterns'], $report['lead_lag']['models'], $report['knowledge_sha256']);
+            unset($report['weekly_action_fit'], $report['patterns'], $report['lead_lag']['models'], $report['knowledge_sha256']);
             unset(
                 $report['human_guidance']['estimator'], $report['candle_guidance']['estimator'],
                 $report['outcome']['human']['estimator'], $report['action']['human']['estimator'],
@@ -235,7 +262,7 @@ final class ModelStore
                 || ! chmod($path.'.tmp', 0600) || ! rename($path.'.tmp', $path)) {
                 throw new RuntimeException('Cannot publish intelligence model.');
             }
-            DB::transaction(function () use ($id, $artifact, $bytes, $report, $beforeCommit): void {
+            DB::transaction(function () use ($id, $artifact, $bytes, $report, $beforeCommit, $qualified): void {
                 $beforeCommit?->__invoke();
                 $key = self::marketKey($artifact['exchange'], $artifact['symbol'], $artifact['period']);
                 DB::table('intelligence_models')->insert([
@@ -243,9 +270,15 @@ final class ModelStore
                     'status' => $artifact['status'], 'generation_key' => $artifact['generation_key'] ?? null, 'sha256' => hash('sha256', $bytes),
                     'report' => json_encode($report, JSON_THROW_ON_ERROR), 'created_at' => now(),
                 ]);
-                $head = DB::table('intelligence_heads')->where('market_key', $key)->first();
+                $head = DB::table('intelligence_heads')->where('market_key', $key)->lockForUpdate()->first();
                 $previous = $head === null ? null : $this->report($head->model_id);
-                $promote = ModelPromotionPolicy::mayPromote($artifact, $previous);
+                $promote = $qualified !== null || ModelPromotionPolicy::mayPromote($artifact, $previous);
+                if ($qualified === null && $promote && self::isReadyReport($previous)
+                    && DB::table('weekly_tournament_cycles')->where('market_key', $key)
+                        ->where('incumbent_id', $head->model_id)->whereIn('state', WeeklyTournament::OPEN)->exists()) {
+                    // A concurrent refresh can finish, but may not silently change a healthy paired baseline.
+                    $promote = false;
+                }
                 if ($promote) {
                     // Validate all persisted sidecars and checksums before atomically
                     // moving the active head, never just the in-memory artifact.
@@ -253,6 +286,7 @@ final class ModelStore
                 }
                 $beforeCommit?->__invoke();
                 if ($promote) {
+                    $qualified?->__invoke($id, $previous);
                     DB::table('intelligence_heads')->upsert([
                         'market_key' => $key, 'model_id' => $id, 'updated_at' => now(),
                     ], ['market_key'], ['model_id', 'updated_at']);
@@ -572,6 +606,13 @@ SQL;
             throw new ModelUnavailable($id, 'unsupported_model_algorithm');
         }
         $this->requireCompatibleRubix($artifact, $id);
+        if (($artifact['action']['algorithmic']['provenance']['policy'] ?? null) === WeeklyAction::POLICY) {
+            try {
+                WeeklyAction::restore($artifact)->verify($artifact);
+            } catch (Throwable) {
+                throw new ModelUnavailable($id, 'qualified_action_fit_invalid');
+            }
+        }
 
         return $artifact;
     }

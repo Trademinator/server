@@ -18,7 +18,7 @@ final class TournamentController extends Controller
     public function index(Request $request, OwnerTournamentReport $reports): View
     {
         $filters = $request->validate([
-            'scope' => ['nullable', Rule::in(['latest', 'history', 'legacy', 'shadow'])],
+            'scope' => ['nullable', Rule::in(['latest', 'history', 'legacy', 'shadow', 'weekly'])],
             'kind' => ['nullable', Rule::in(['fair', 'legacy'])],
             'status' => ['nullable', Rule::in(['running', 'completed', 'failed', 'cancelled', 'legacy'])],
             'shadow_status' => ['nullable', Rule::in(['collecting', 'draining', 'closed', 'cancelled'])],
@@ -36,6 +36,7 @@ final class TournamentController extends Controller
             $filters['kind'] = 'fair';
         }
         $page = match ($filters['scope']) {
+            'weekly' => $reports->weekly($filters),
             'legacy' => $reports->legacy($filters),
             'shadow' => $reports->sessions($filters),
             default => $reports->history($filters),

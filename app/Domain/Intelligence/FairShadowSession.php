@@ -65,13 +65,9 @@ final class FairShadowSession
         return $query->update(['status' => 'closed', 'active_key' => null, 'updated_at' => now()]);
     }
 
-    public function publish(string $runId, string $target, ?int $candles, string $slippage): string
+    /** Independently recheck the winning fit at publication and again at activation. */
+    public function verifiedSource(string $runId, string $target): array
     {
-        if (! Str::isUuid($runId) || ! isset(TournamentComparison::TARGETS[$target])
-            || ($candles !== null && ($candles < 1 || $candles > self::MAX_CANDLES)) || ! is_numeric($slippage)
-            || ! is_finite((float) $slippage) || (float) $slippage < 0 || (float) $slippage > 1000) {
-            throw new RuntimeException('Invalid shadow publication parameters.');
-        }
         $run = DB::table('intelligence_tournament_runs')->where('run_id', $runId)->first();
         if ($run === null || $run->status !== 'completed' || ! is_string($run->report)
             || ! hash_equals($run->report_sha256, hash('sha256', $run->report))
@@ -90,7 +86,7 @@ final class FairShadowSession
             throw new RuntimeException('No confirmed validation-selected research leader for this target.');
         }
         $pointer = $candidate['holdout']['evaluated_fit'] ?? [];
-        $fit = $this->fits->load($runId, $pointer);
+        ['artifact' => $fit, 'encoded' => $encoded] = $this->fits->verified($runId, $pointer);
         $cohort = $this->comparisons->load($run->cohort_sha256);
         $manifest = json_decode($run->manifest, true, flags: JSON_THROW_ON_ERROR);
         $split = $cohort['targets'][$target]['holdout'];
@@ -110,9 +106,28 @@ final class FairShadowSession
                 $cohort['label_definition']['horizon'], $cohort['label_definition']['lookback']))->metadata())) {
             throw new RuntimeException('A current label contract, explicit Action maturity and frozen taker fee are required.');
         }
+
+        return compact('run', 'cohort', 'manifest', 'candidate', 'leader', 'fit', 'pointer', 'encoded');
+    }
+
+    public function publish(string $runId, string $target, ?int $candles, string $slippage, ?object $cycle = null): string
+    {
+        if (! Str::isUuid($runId) || ! isset(TournamentComparison::TARGETS[$target])
+            || ($candles !== null && ($candles < 1 || $candles > self::MAX_CANDLES)) || ! is_numeric($slippage)
+            || ! is_finite((float) $slippage) || (float) $slippage < 0 || (float) $slippage > 1000) {
+            throw new RuntimeException('Invalid shadow publication parameters.');
+        }
+        ['run' => $run, 'cohort' => $cohort, 'manifest' => $manifest, 'leader' => $leader,
+            'fit' => $fit, 'pointer' => $pointer] = $this->verifiedSource($runId, $target);
         $candles ??= $this->defaultCandles($cohort['period']);
         $pin = $this->incumbent->pin($cohort);
+        if ($cycle !== null && ($cycle->incumbent_id !== ($pin['model_id'] ?? null) || $cycle->run_id !== $runId
+            || $target !== 'action' || $cycle->market_key !== $run->market_key)) {
+            throw new RuntimeException('Weekly incumbent changed before publication.');
+        }
         $data = [
+            ...($cycle !== null ? ['weekly_cycle' => $cycle->cycle_id,
+                'label_profile' => $this->sets->profile($cohort['exchange'], $cohort['symbol'])] : []),
             'version' => self::VERSION, 'run_id' => $runId, 'run_report_sha256' => $run->report_sha256,
             'decision_policy' => SignalDecisionMatrix::VERSION,
             'cohort_sha256' => $run->cohort_sha256, 'target' => $target, 'algorithm' => $leader,
@@ -122,7 +137,7 @@ final class FairShadowSession
             'label_definition' => $cohort['label_definition'], 'action_label_analysis' => $cohort['action_label_analysis'],
             'incumbent' => $pin, 'runtime' => FairCandidateEvaluator::runtime(), 'expected_candles' => $candles,
             'paper' => FairShadowPaper::policy($manifest['thresholds']['action']['balance'] ?? [], $cohort['symbol'], $slippage),
-            'qualification' => 'research_only_no_production_promotion',
+            'qualification' => $cycle !== null ? WeeklyTournament::POLICY : 'research_only_no_production_promotion',
         ];
         $now = now()->getTimestampMs();
         if ($fit['trained_until_ms'] >= $now || $cohort['history_as_of_ms'] >= $now) {
@@ -166,7 +181,7 @@ final class FairShadowSession
             $key = ComparisonDigest::hash([$run->market_key, $target]);
             $id = (string) Str::uuid7();
             $bytes = ComparisonDigest::encode($data);
-            DB::transaction(function () use ($runId, $run, $target, $key, $id, $pointer, $first, $last, $data, $bytes): void {
+            DB::transaction(function () use ($runId, $run, $target, $key, $id, $pointer, $first, $last, $data, $bytes, $cycle): void {
                 $current = DB::table('intelligence_tournament_runs')->where('run_id', $runId)->lockForUpdate()->first(['status', 'report_sha256']);
                 if ($current === null || $current->status !== 'completed' || $current->report_sha256 !== $run->report_sha256) {
                     throw new RuntimeException('Source fair run changed during publication.');
@@ -182,6 +197,11 @@ final class FairShadowSession
                     'next_decision_ms' => $first, 'last_decision_ms' => $last, 'score_until_ms' => $data['score_until_ms'],
                     'created_at' => now(), 'updated_at' => now(),
                 ]);
+                if ($cycle !== null) {
+                    WeeklyTournament::advance($cycle, 'observing', 'paired_shadow_started',
+                        ['challenger' => $data['algorithm'], 'fit' => $pointer['sha256'], 'deadline' => $data['score_until_ms']],
+                        ['session_id' => $id]);
+                }
             });
 
             return $id;
@@ -191,6 +211,15 @@ final class FairShadowSession
     }
 
     /** The actual current published automatic learners must be comparable on the same input. */
+    public function verifiedIncumbent(array $manifest): array
+    {
+        $now = now()->getTimestampMs();
+        $model = $this->incumbentModel($manifest, $now);
+        $this->verifyIncumbentKnowledge($model, $now);
+
+        return $model;
+    }
+
     private function incumbentModel(array $m, int $decision): array
     {
         $pin = $m['incumbent'];
@@ -207,10 +236,16 @@ final class FairShadowSession
         }
         $this->assertCurrent($m);
         $model = $this->models->forPrediction($pin['model_id']);
+        $definition = $model['label_definition'] ?? [];
+        $challenge = $m['label_definition'];
+        if (isset($m['weekly_cycle']) && $m['target'] === 'action') {
+            $definition = WeeklyAction::labelContract($definition);
+            $challenge = WeeklyAction::labelContract($challenge);
+        }
         if (! ModelStore::isReadyReport($model) || ($model['normalization'] ?? null) !== $m['normalization']
             || ($model['keys'] ?? null) !== $m['feature_keys'] || ($model['pattern_keys'] ?? []) !== [] || ($model['lead_lag_keys'] ?? []) !== []
             || ($model['trained_as_of_ms'] ?? null) !== $pin['trained_as_of_ms'] || ($model['available_at_ms'] ?? null) !== $pin['available_at_ms']
-            || ComparisonDigest::hash($model['label_definition'] ?? []) !== ComparisonDigest::hash($m['label_definition'])) {
+            || ComparisonDigest::hash($definition) !== ComparisonDigest::hash($challenge)) {
             throw new RuntimeException('Incumbent feature, chronology or label contract not comparable.');
         }
         foreach (['taker_fee', 'history_policy', 'formula'] as $field) {
@@ -761,6 +796,8 @@ final class FairShadowSession
         }
         $m = $this->manifest($session);
         $points = $digests = $bars = [];
+        $ledger = hash_init('sha256');
+        $weekly = isset($m['weekly_cycle']);
         $expected = $m['first_decision_ms'];
         $revision = $this->sets->revision($m['exchange'], $m['symbol'], $m['period']);
         $integrity = true;
@@ -785,12 +822,20 @@ final class FairShadowSession
             }
             $expected = $p['fill_open_ms'];
             $points[$p['decision_at_ms']] = $p;
+            hash_update($ledger, 'prediction:'.$row->evidence_sha256);
             $digests[$p['decision_at_ms']] = $row->evidence_sha256;
             $counts[$p['status']]++;
         }
         $observations = ['incumbent' => [], 'challenger' => []];
         foreach (DB::table('fair_shadow_labels')->where('session_id', $id)->orderBy('decision_at_ms')->cursor() as $row) {
             $label = $this->evidence($row);
+            hash_update($ledger, 'label:'.$row->evidence_sha256);
+            if ($weekly && ($label['decision_at_ms'] !== (int) $row->decision_at_ms || $label['status'] !== $row->status
+                || $label['available_at_ms'] !== (int) $row->available_at_ms || $label['scored_at_ms'] !== (int) $row->scored_at_ms
+                || $label['available_at_ms'] > $label['as_of_ms'] || $label['as_of_ms'] > $label['scored_at_ms']
+                || $label['scored_at_ms'] >= $m['score_until_ms'] || $label['scored_at_ms'] > now()->getTimestampMs())) {
+                throw new RuntimeException('Weekly label metadata or scoring window changed.');
+            }
             $p = $points[$label['decision_at_ms']] ?? null;
             if ($p === null || $p['status'] !== 'paired' || $label['observation_sha256'] !== $digests[$label['decision_at_ms']]) {
                 throw new RuntimeException('Orphan or mismatched paired label.');
@@ -813,6 +858,13 @@ final class FairShadowSession
         }
         foreach (DB::table('fair_shadow_paper_bars')->where('session_id', $id)->orderBy('decision_at_ms')->cursor() as $row) {
             $bar = $this->evidence($row);
+            hash_update($ledger, 'bar:'.$row->evidence_sha256);
+            if ($weekly && ($bar['decision_at_ms'] !== (int) $row->decision_at_ms
+                || $bar['as_of_ms'] < $this->timeframe->next($bar['fill_open_ms'], $m['period'])
+                || $bar['as_of_ms'] > $row->recorded_at_ms || $row->recorded_at_ms >= $m['score_until_ms']
+                || $row->recorded_at_ms > now()->getTimestampMs())) {
+                throw new RuntimeException('Weekly fill is outside the evidence window.');
+            }
             if (($digests[$bar['decision_at_ms']] ?? null) !== $bar['observation_sha256']) {
                 throw new RuntimeException('Orphan or mismatched paper bar.');
             }
@@ -875,11 +927,12 @@ final class FairShadowSession
                 ? $metrics['challenger']['score'] - $metrics['incumbent']['score'] : null,
             'capture_lag_ms' => ['maximum' => $captureLag === [] ? null : max($captureLag),
                 'mean' => $captureLag === [] ? null : array_sum($captureLag) / count($captureLag)],
-            'history_integrity_current' => $integrity,
+            'ledger_sha256' => hash_final($ledger),
+            'history_integrity_current' => $integrity && $currentRevision === $revision,
             'pending_label_basis' => $pending > 0 && in_array($session->status, ['collecting', 'draining'], true) ? ($m['target'] === 'action' ? 'await_independent_compatible_finalized_action_label_set' : 'await_independent_closed_outcome_horizon') : null,
             'paper' => $paper, 'complete_paired_evidence' => $complete,
             'incumbent_still_current' => $current, 'relative_quality' => $relativeQuality,
-            'qualification' => 'research_only_pending_m5_4_7_thresholds', 'production_eligible' => false];
+            'qualification' => $m['qualification'] ?? 'research_only_no_production_promotion', 'production_eligible' => false];
     }
 
     public function stop(string $id): bool

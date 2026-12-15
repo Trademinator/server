@@ -33,6 +33,10 @@ final class TrainingImplementation
 
     private static function policy(array $targets, string $target): string
     {
+        if ($target === 'action' && isset($targets[$target]['weekly'])) {
+            return WeeklyAction::POLICY;
+        }
+
         return AlgorithmRegistry::current()->production($target, $targets[$target]['algorithm'] ?? WeightedKnnAlgorithm::ID)->productionPolicy($target);
     }
 }

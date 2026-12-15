@@ -38,8 +38,6 @@ final class IntelligenceTrainer
         // Resolve both targets before reading the dataset or acquiring training leases.
         $selectedTargets ??= $this->targets->forTraining();
         $selectedTargets->assertApproved();
-        $outcomeLearner = $selectedTargets->outcome;
-        $actionLearner = $selectedTargets->action;
         $deadline ??= microtime(true) + TrainingRuntime::jobTimeout();
         $preparationDeadline = TrainingRuntime::algorithmDeadline($deadline);
         $buildPerformance['started_at'] ??= now()->toIso8601String();
@@ -48,6 +46,10 @@ final class IntelligenceTrainer
 
         $datasetLoadStarted = hrtime(true);
         [$manifest, $datasetRows] = $this->datasets->open($dataset);
+        $selectedTargets = $this->targets->forMarket($selectedTargets,
+            $this->models->currentReport($manifest['exchange'], $manifest['symbol'], $manifest['period']));
+        $outcomeLearner = $selectedTargets->outcome;
+        $actionLearner = $selectedTargets->action;
         $buildPerformance['stages']['dataset_ms'] = (int) ($buildPerformance['stages']['dataset_ms'] ?? 0)
             + $this->elapsedMs($datasetLoadStarted);
         if ($manifest['feature_version'] !== FeatureEngine::VERSION
@@ -153,7 +155,7 @@ final class IntelligenceTrainer
             $stageStarted = hrtime(true);
             $rows = $technicalRows;
             unset($technicalRows);
-            $action = $actionLearner->train($rows, $deadline);
+            $action = $actionLearner->train($rows, $deadline, ['manifest' => $manifest]);
             $buildPerformance['stages'][$actionLearner->trainingStage()] = $this->elapsedMs($stageStarted);
 
             $stageStarted = hrtime(true);

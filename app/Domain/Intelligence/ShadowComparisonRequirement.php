@@ -9,7 +9,7 @@ use Throwable;
 /**
  * Target-local, read-only planning advice. Keeping the existing production
  * policy is not promotion of a research fit, even when both use the same name.
- * M5.4.7 will persist qualification decisions and automate the weekly cycle.
+ * Weekly decisions are persisted separately from this current advisory view.
  */
 final class ShadowComparisonRequirement
 {
@@ -42,7 +42,7 @@ final class ShadowComparisonRequirement
                         'ready' => ModelStore::isReadyReport($report)
                             && ($report['feature_version'] ?? null) === FeatureEngine::VERSION
                             && ($report[$target]['algorithmic']['status'] ?? null) === 'ready'
-                            && ProductionTargetSelector::supports($target, $algorithm),
+                            && ModelStore::supportsProductionTarget($report, $target),
                         'policy' => $report[$target]['algorithmic']['provenance']['policy'] ?? null,
                     ];
                 }
@@ -53,6 +53,11 @@ final class ShadowComparisonRequirement
         foreach (DB::table('fair_shadow_sessions')->whereIn('market_key', array_unique($marketKeys))
             ->whereIn('status', ['collecting', 'draining'])->get(['session_id', 'run_id', 'market_key', 'target', 'status']) as $row) {
             $context[$row->market_key]['active'][$row->target] = (array) $row;
+        }
+
+        foreach (DB::table('weekly_tournament_cycles')->whereIn('market_key', array_unique($marketKeys))
+            ->where('state', 'qualified')->get(['market_key', 'run_id', 'session_id', 'incumbent_id']) as $row) {
+            $context[$row->market_key]['qualified'][$row->run_id] = (array) $row;
         }
 
         return $context;
@@ -87,6 +92,12 @@ final class ShadowComparisonRequirement
         }
         if (! ($incumbent['ready'] ?? false)) {
             return $this->result('blocked', 'Qualification review needed', 'No ready approved incumbent is established by current metadata. Do not bypass qualification or manufacture a paired baseline.', $incumbent);
+        }
+        $qualified = $market['qualified'][$row->run_id] ?? null;
+        if ($target === 'action' && $qualified !== null && $qualified['incumbent_id'] === $incumbent['model_id']) {
+            return $this->result('not_required', 'Evidence already sufficient — no repeat',
+                'This exact run has a completed paired comparison. The Saturday switch rechecks the evidence and incumbent.',
+                $incumbent, $qualified);
         }
         if ($leader === $incumbent['algorithm']) {
             return $this->result('not_required', 'Shadow not required — retain incumbent', 'The current approved algorithm is the confirmed leader. No additional shadow is needed to keep its existing production policy. A different fitted research artifact, material policy change or unverified retraining contract is not exempt.', $incumbent);

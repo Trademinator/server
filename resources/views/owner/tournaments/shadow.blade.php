@@ -10,7 +10,7 @@
     @endphp
     <section class="owner-panel">
         <h2>{{ $m['exchange'] }} · {{ $m['symbol'] }} · {{ $m['period'] }} · {{ ucfirst($m['target']) }}</h2>
-        <p><span class="owner-badge">{{ $detail['status'] }}</span> · Research only, no production approval</p>
+        <p><span class="owner-badge">{{ $detail['status'] }}</span> · @isset($m['weekly_cycle'])<a href="{{ route('owner.tournaments.index', ['scope' => 'weekly', 'q' => $m['weekly_cycle']]) }}">Saturday decision</a>@else Research only, no production approval @endisset</p>
         <p class="owner-actions"><a href="{{ route('owner.tournaments.show',$m['run_id']) }}">Source tournament</a><a href="{{ request()->fullUrl() }}">Refresh evidence</a></p>
         @if($detail['closed_incomplete'])
             <p class="owner-notice owner-warning">Closed with incomplete evidence. The incumbent stays in place. This session has released its slot and the recorded evidence is preserved.</p>
@@ -26,7 +26,7 @@
             @if($balanced)<dt>Observation plan</dt><dd>{{ $expected }} decisions · seven-day deadline from publication, including time for fills and labels</dd>@endif
             <dt>Scoring deadline</dt><dd><x-display-time :value="$m['score_until_ms']" unit="milliseconds" /></dd>
             <dt>History integrity</dt><dd>{{ $detail['history_integrity_current'] ? 'Verified against current revision' : 'Invalidated' }}</dd>
-            <dt>Qualification</dt><dd>{{ $detail['complete_paired_evidence'] ? 'Complete paired evidence' : 'Incomplete paired evidence' }} · formal production thresholds pending M5.4.7</dd>
+            <dt>Qualification</dt><dd>{{ $detail['complete_paired_evidence'] ? 'Complete paired evidence' : 'Incomplete paired evidence' }} · {{ isset($m['weekly_cycle']) ? 'Weekly Action review' : 'Manual research' }}</dd>
         </dl>
     </section>
     <div class="owner-grid">

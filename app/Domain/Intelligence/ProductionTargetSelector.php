@@ -74,6 +74,19 @@ final class ProductionTargetSelector
         return $definition->productionTarget($target, $settings);
     }
 
+    /** Explicit environment settings cannot authorize an alternate learner. */
+    public function forMarket(ProductionTargetPair $pair, ?array $head): ProductionTargetPair
+    {
+        if (($head['action']['algorithmic']['provenance']['policy'] ?? null) !== WeeklyAction::POLICY) {
+            return $pair;
+        }
+        $action = WeeklyAction::restore($head);
+
+        return new ProductionTargetPair($pair->outcome, $action, $pair->sharedSettings, [
+            ...$pair->configurationIdentity, 'action' => ['algorithm' => $action->id(), 'weekly' => $action->settings()],
+        ]);
+    }
+
     public function forModel(array $model, ?array $fallback = null): ProductionTargetPair
     {
         return new ProductionTargetPair(
@@ -85,6 +98,9 @@ final class ProductionTargetSelector
 
     public function forTarget(array $model, string $target, ?array $fallback = null): ProductionTargetAlgorithm
     {
+        if ($target === 'action' && ($model['action']['algorithmic']['provenance']['policy'] ?? null) === WeeklyAction::POLICY) {
+            return WeeklyAction::restore($model);
+        }
         $definition = AlgorithmRegistry::current()->production($target, self::storedIdentity($model, $target));
         $settings = $model[$target]['algorithmic']['settings'] ?? $model['settings'] ?? $fallback;
         if (! is_array($settings)) {

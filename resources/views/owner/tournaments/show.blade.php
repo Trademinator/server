@@ -7,7 +7,7 @@
     @endphp
     <section class="owner-panel">
         <h2>{{ $market['exchange'] ?? 'Unknown' }} · {{ $market['symbol'] ?? 'Unknown' }} · {{ $market['period'] ?? 'Unknown' }}</h2>
-        <p><span class="owner-badge">{{ $row->status }}</span> {{ $detail['integrity'] }} · research only</p>
+        <p><span class="owner-badge">{{ $row->status }}</span> {{ $detail['integrity'] }} · historical evaluation</p>
         <p class="owner-actions"><a href="{{ route('owner.tournaments.index',['scope'=>'history','market_key'=>$row->market_key]) }}">Market history</a>
             @if($row->cohort_sha256)<a href="{{ route('owner.tournaments.index',['scope'=>'history','cohort_sha256'=>$row->cohort_sha256]) }}">Compare same-cohort history</a>@endif
             <a href="{{ request()->fullUrl() }}">Refresh full report</a></p>
@@ -22,7 +22,7 @@
             <dt>Report SHA-256</dt><dd><code>{{ $row->report_sha256 ?? 'Not finalized' }}</code></dd>
             <dt>Source rows / sample SHA-256</dt><dd><code>{{ $m['source_rows_sha256'] ?? 'Unavailable' }}</code><br><code>{{ $m['sample_sha256'] ?? 'Unavailable' }}</code></dd>
             <dt>Selection policy</dt><dd>{{ $m['selection_policy'] ?? 'Legacy policy' }}</dd>
-            <dt>Qualification</dt><dd>Research only — production promotion not authorized</dd>
+            <dt>Qualification</dt><dd>The tournament identifies a challenger. <a href="{{ route('owner.tournaments.index', ['scope' => 'weekly', 'q' => $row->run_id]) }}">View weekly decisions</a></dd>
             @if($row->failure)<dt>Run failure</dt><dd>{{ $fmt::reason($row->failure) }}</dd>@endif
         </dl>
     </section>
@@ -117,7 +117,7 @@
     @endif
     <section class="owner-panel" id="shadow-sessions">
         <h2>Prospective shadow sessions</h2>
-        <p class="owner-muted">Only explicitly published sessions are shown. A retained fit pointer or a confirmed research leader does not by itself authorize publication.</p>
+        <p class="owner-muted">Weekly and manual sessions are shown. A retained fit pointer or a confirmed research leader does not by itself authorize publication.</p>
         @include('owner.tournaments.sessions',['sessions'=>$sessions])
         {{ $sessions->fragment('shadow-sessions')->links() }}
     </section>
