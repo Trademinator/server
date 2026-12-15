@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 
 final class BackfillOHLCV extends Command
 {
-    protected $signature = 'trademinator:backfill-ohlcv {--exchange=} {--symbol=} {--period=} {--status} {--resume}';
+    protected $signature = 'trademinator:backfill-ohlcv {--exchange=} {--symbol=} {--period=} {--status} {--resume} {--recover-boundaries}';
 
     protected $description = 'Queue resumable older OHLCV history for subscribed markets, or inspect and resume paused backfills';
 
@@ -20,6 +20,12 @@ final class BackfillOHLCV extends Command
         $exchange = $this->option('exchange');
         $symbol = $this->option('symbol');
         $period = $this->option('period');
+        $recover = (bool) $this->option('recover-boundaries');
+        if ($recover && (! $exchange || $this->option('status') || $this->option('resume'))) {
+            $this->error('--recover-boundaries requires --exchange, without --status or --resume.');
+
+            return self::FAILURE;
+        }
         if (($period !== null && ! in_array($period, CandleTimeframe::SUPPORTED, true))
             || ($this->option('resume') && ($this->option('status') || ! $exchange || ! $symbol || ! $period))) {
             $this->error('Use a supported period. --resume requires --exchange, --symbol and --period, without --status.');
@@ -48,6 +54,10 @@ final class BackfillOHLCV extends Command
             $this->error('Historical backfill requires a persistent queue connection (database or redis).');
 
             return self::FAILURE;
+        }
+        if ($recover) {
+            $rewound = $history->recoverBoundaries($exchange, $symbol, $period);
+            $this->info("Rewound {$rewound} paused boundary backfills to their oldest recorded candle.");
         }
         $forceGapScan = $exchange !== null || $symbol !== null || $period !== null;
         $scanned = $gaps->scan($exchange, $symbol, $period, $forceGapScan);

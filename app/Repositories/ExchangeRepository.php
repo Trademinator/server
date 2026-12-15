@@ -88,6 +88,9 @@ class ExchangeRepository extends BaseRepository
 
         $timeframe = new CandleTimeframe;
         while ($startFetching <= $endFetching) {
+            if ($this->exchange->class === 'ndax') {
+                $params = $this->ndaxCandleBounds($period, $startFetching, $startFetching + $batchWindowMilliseconds);
+            }
             $ohlcv = $this->tickerRepository->fetch($symbol, $period, $startFetching, $records, $params);
             if (count($ohlcv) === 0) {
                 // A quiet interval can be empty even when a later interval
@@ -152,7 +155,9 @@ class ExchangeRepository extends BaseRepository
     {
         [$requestLimit, $params] = $this->candleRequest($period, $fromMs, $untilMs, $limit);
 
-        return $this->tickerRepository->fetch($symbol, $period, $fromMs, $requestLimit, $params);
+        $rows = $this->tickerRepository->fetch($symbol, $period, $fromMs, $requestLimit, $params);
+
+        return array_values(array_filter($rows, static fn (array $candle): bool => (int) $candle['microtimestamp'] >= $fromMs && (int) $candle['microtimestamp'] < $untilMs));
     }
 
     /** @return array{int, array} */
@@ -184,7 +189,7 @@ class ExchangeRepository extends BaseRepository
         $params = match ($this->exchange->class) {
             'coinbase' => ['until' => $untilMs],
             'bitso' => ['end' => $untilMs],
-            'ndax' => ['ToDate' => ccxt\Exchange::ymdhms($untilMs)],
+            'ndax' => $this->ndaxCandleBounds($period, $fromMs, $untilMs),
             default => [],
         };
         $this->ccxtExchange->options['paginate'] = false;
@@ -193,6 +198,21 @@ class ExchangeRepository extends BaseRepository
         }
 
         return [$requestLimit, $params];
+    }
+
+    /**
+     * NDAX returns the candle ending after FromDate, rather than the one at FromDate.
+     * Widen the native request by a full candle (one second was insufficient in live probes).
+     * Leave CCXT's logical since/limit untouched so its parser removes the overlap.
+     *
+     * @return array{FromDate: string, ToDate: string}
+     */
+    private function ndaxCandleBounds(string $period, int $fromMs, int $untilMs): array
+    {
+        return [
+            'FromDate' => ccxt\Exchange::ymdhms(max(0, (new CandleTimeframe)->previous($fromMs, $period))),
+            'ToDate' => ccxt\Exchange::ymdhms($untilMs),
+        ];
     }
 
     /** Read-only decimal evidence, with Bitso's additional trade counts and times when available. */

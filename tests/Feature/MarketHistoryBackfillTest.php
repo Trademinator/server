@@ -121,25 +121,30 @@ it('resumes a full day of minute candles across bounded jobs and makes them usab
     Bus::assertDispatchedTimes(BackfillMarketHistory::class, 4);
 });
 
-it('uses at least one complete candle for periods longer than one day', function (string $period, string $oldest, string $start) {
+it('batches daily and multi-day periods but uses at least one complete longer candle', function (string $period, string $oldest, string $start, int $count) {
     $this->travelTo(now()->setDate(2026, 9, 29)->startOfDay());
     $oldest = strtotime($oldest.' UTC') * 1000;
     $start = strtotime($start.' UTC') * 1000;
     historyFeed($period, $oldest);
     Bus::fake([BackfillMarketHistory::class, RebuildBackfilledIntelligence::class]);
     $repository = historyRepository($period);
+    $rows = [];
+    for ($at = $start; $at < $oldest; $at += intdiv($oldest - $start, $count)) {
+        $rows[] = historyCandle($at);
+    }
     $repository->shouldReceive('fetchHistoryPage')->once()->with('BTC/USD', $period, $start, $oldest, 90)
-        ->andReturn([historyCandle($start)]);
+        ->andReturn($rows);
 
     runHistory(claimHistory(), $repository);
 
-    $this->assertDatabaseHas('market_history_backfills', ['before_ms' => $start, 'candles_received' => 1]);
-    $this->assertDatabaseCount('tickers', 2);
+    $this->assertDatabaseHas('market_history_backfills', ['before_ms' => $start, 'candles_received' => $count]);
+    $this->assertDatabaseCount('tickers', $count + 1);
     Bus::assertDispatchedTimes(BackfillMarketHistory::class, 1);
 })->with([
-    'three days' => ['3d', '2026-03-15', '2026-03-12'],
-    'calendar month' => ['1M', '2026-03-01', '2026-02-01'],
-    'calendar year' => ['1y', '2025-01-01', '2024-01-01'],
+    'daily' => ['1d', '2026-03-15', '2026-02-13', 30],
+    'three days' => ['3d', '2026-03-15', '2026-02-13', 10],
+    'calendar month' => ['1M', '2026-03-01', '2026-02-01', 1],
+    'calendar year' => ['1y', '2025-01-01', '2024-01-01', 1],
 ]);
 
 it('keeps a short-page checkpoint on timeout and retries it without duplicates or skipped candles', function () {
@@ -353,3 +358,48 @@ it('pauses before any network call when the exchange access review blocks the ad
     ]);
     Bus::assertDispatchedTimes(BackfillMarketHistory::class, 1);
 });
+
+it('rewinds only unleased paused boundary histories and retains their candles and revisions', function () {
+    $this->travelTo('2026-09-29 00:00:00 UTC');
+    $oldest = strtotime('2026-09-28 UTC') * 1000;
+    $feed = historyFeed('1h', $oldest);
+    Bus::fake([BackfillMarketHistory::class, RebuildBackfilledIntelligence::class]);
+    claimHistory();
+    DB::table('market_history_backfills')->where('market_id', $feed->market_id)->update([
+        'status' => 'paused', 'reason' => 'exchange_history_boundary', 'before_ms' => $oldest - 3 * 86400000,
+        'oldest_candle_ms' => $oldest, 'empty_windows' => 3, 'history_revision' => 5,
+        'trained_revision' => 5, 'candles_received' => 100,
+        'lease_until' => null, 'lease_token' => null,
+    ]);
+    $this->artisan('trademinator:backfill-ohlcv', ['--recover-boundaries' => true])->assertFailed();
+    $this->artisan('trademinator:backfill-ohlcv', [
+        '--exchange' => 'kraken', '--symbol' => 'BTC/USD', '--period' => '1h', '--recover-boundaries' => true,
+    ])->assertSuccessful();
+
+    $this->assertDatabaseHas('market_history_backfills', [
+        'status' => 'queued', 'reason' => null, 'before_ms' => $oldest, 'empty_windows' => 0,
+        'oldest_candle_ms' => $oldest, 'history_revision' => 5, 'trained_revision' => 5, 'candles_received' => 100,
+    ]);
+    $this->assertDatabaseCount('tickers', 1);
+    Bus::assertDispatchedTimes(BackfillMarketHistory::class, 2);
+});
+
+it('does not recover inaccessible or currently leased histories', function (string $reason, bool $leased) {
+    $oldest = strtotime('2026-09-28 UTC') * 1000;
+    $feed = historyFeed('1h', $oldest);
+    Bus::fake([BackfillMarketHistory::class, RebuildBackfilledIntelligence::class]);
+    claimHistory();
+    DB::table('market_history_backfills')->where('market_id', $feed->market_id)->update([
+        'status' => 'paused', 'reason' => $reason, 'before_ms' => $oldest - 86400000,
+        'oldest_candle_ms' => $oldest, 'lease_until' => $leased ? now()->addMinutes(10) : null,
+    ]);
+
+    expect(app(MarketHistoryBackfill::class)->recoverBoundaries('kraken', 'BTC/USD', '1h'))->toBe(0);
+    $this->assertDatabaseHas('market_history_backfills', [
+        'status' => 'paused', 'reason' => $reason, 'before_ms' => $oldest - 86400000,
+    ]);
+    Bus::assertDispatchedTimes(BackfillMarketHistory::class, 1);
+})->with([
+    'access failure' => ['access_or_support', false],
+    'leased boundary' => ['exchange_history_boundary', true],
+]);

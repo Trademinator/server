@@ -149,7 +149,7 @@ final class BackfillMarketHistory implements ShouldQueue
                 }
                 if ($state->window_start_ms === null) {
                     $end = (int) $state->before_ms;
-                    $start = max(0, min($end - 86400000, $timeframe->previous($end, $state->period)));
+                    $start = $this->windowStart($timeframe, $state, $end, $size);
                     $history->owned($this->historyId, $this->leaseToken)->update([
                         'window_start_ms' => $start, 'window_end_ms' => $end, 'next_since_ms' => $start, 'window_rows' => 0,
                     ]);
@@ -181,10 +181,21 @@ final class BackfillMarketHistory implements ShouldQueue
                         ->where('period', $state->period)->max('microtimestamp');
                     if ($latest !== null) {
                         $depth = app(HistoryDepth::class);
-                        $probe = $depth->recentProbe($state->period, (int) $latest);
-                        if ($exchanges->hasHistoricalData($market->symbol, $state->period,
-                            $probe['from'], $probe['until'], $probe['limit'])) {
-                            $changes['reason'] = 'exchange_history_boundary';
+                        $older = $timeframe->previous((int) $changes['before_ms'], $state->period);
+                        // Recent data alone is not evidence that the older history ends.
+                        // Probe behind the empty windows before inferring a retention boundary.
+                        $olderProbe = $older >= 0 ? $depth->recentProbe($state->period, $older) : null;
+                        if ($olderProbe !== null && $exchanges->hasHistoricalData($market->symbol, $state->period,
+                            $olderProbe['from'], $olderProbe['until'], $olderProbe['limit'])) {
+                            $changes['status'] = 'active';
+                            $changes['reason'] = null;
+                            $changes['empty_windows'] = 0;
+                        } else {
+                            $probe = $depth->recentProbe($state->period, (int) $latest);
+                            if ($exchanges->hasHistoricalData($market->symbol, $state->period,
+                                $probe['from'], $probe['until'], $probe['limit'])) {
+                                $changes['reason'] = 'exchange_history_boundary';
+                            }
                         }
                     }
                 }
@@ -243,6 +254,29 @@ final class BackfillMarketHistory implements ShouldQueue
     {
         app(MarketHistoryBackfill::class)->failure($this->historyId, $this->leaseToken,
             $exception ?? new \RuntimeException('History worker failed before completing its page.'));
+    }
+
+    private function windowStart(CandleTimeframe $timeframe, stdClass $state, int $end, int $size): int
+    {
+        $previous = $timeframe->previous($end, $state->period);
+        $start = max(0, min($end - 86_400_000, $previous));
+        if ($previous > $end - 86_400_000) {
+            return $start;
+        }
+
+        // Daily and coarser candles previously caused a separate job for every
+        // candle. Batch up to 30 calendar days, retaining candle alignment,
+        // the page limit and at least one candle even for longer periods.
+        $floor = max(0, $end - 30 * 86_400_000, (int) ($state->target_start_ms ?? 0));
+        for ($i = 1; $i < $size && $start > $floor; $i++) {
+            $previous = $timeframe->previous($start, $state->period);
+            if ($previous < $end - 30 * 86_400_000) {
+                break;
+            }
+            $start = max(0, $previous);
+        }
+
+        return $start;
     }
 
     /** @param array<int, array<string, mixed>> $candles */

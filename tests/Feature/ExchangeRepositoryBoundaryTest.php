@@ -127,7 +127,7 @@ it('fetches one normalized history page with adapter bounds without saving befor
     'generic' => ['kraken', []],
     'Bitso end in milliseconds' => ['bitso', ['end' => 1_700_005_400_000]],
     'Coinbase until in milliseconds' => ['coinbase', ['until' => 1_700_005_400_000]],
-    'NDAX explicit ToDate' => ['ndax', ['ToDate' => '2023-11-14 23:43:20']],
+    'NDAX overlap and explicit ToDate' => ['ndax', ['FromDate' => '2023-11-14 22:12:20', 'ToDate' => '2023-11-14 23:43:20']],
 ]);
 
 it('bounds the CCXT history limit to the requested backfill window', function () {
@@ -136,7 +136,7 @@ it('bounds the CCXT history limit to the requested backfill window', function ()
     $client = Mockery::mock(ccxt\Exchange::class)->makePartial();
     $client->options = ['paginate' => true, 'fetchOHLCV' => ['paginate' => true]];
     $client->shouldReceive('fetch_ohlcv')->once()
-        ->with('BTC/USDC', '1h', $from, 24, ['ToDate' => ccxt\Exchange::ymdhms($until)])
+        ->with('BTC/USDC', '1h', $from, 24, ['FromDate' => ccxt\Exchange::ymdhms($from - 3600000), 'ToDate' => ccxt\Exchange::ymdhms($until)])
         ->andReturn([[$from, 100, 102, 99, 101, 10]]);
 
     $tickers = new TickerRepository;
@@ -182,7 +182,7 @@ it('reads generic reconstruction evidence as decimal strings with bounded adapte
 })->with([
     'generic' => ['kraken', []],
     'Coinbase until' => ['coinbase', ['until' => 1704069900000]],
-    'NDAX ToDate' => ['ndax', ['ToDate' => '2024-01-01 00:45:00']],
+    'NDAX overlap and ToDate' => ['ndax', ['FromDate' => '2024-01-01 00:25:00', 'ToDate' => '2024-01-01 00:45:00']],
 ]);
 
 it('restores CCXT numeric mode after a failed reconstruction evidence request', function () {
@@ -215,4 +215,48 @@ it('does not normalize unknown evidence volume into zero', function () {
         ->toThrow(RuntimeException::class);
 
     $this->assertDatabaseCount('tickers', 0);
+});
+
+it('recovers a one-candle NDAX daily window without admitting its exclusive upper bound', function () {
+    $from = strtotime('2026-08-14 UTC') * 1000;
+    $until = $from + 86400000;
+    $client = Mockery::mock(ccxt\Exchange::class)->makePartial();
+    $client->options = [];
+    $client->shouldReceive('fetch_ohlcv')->once()->with('XRP/CAD', '1d', $from, 1, [
+        'FromDate' => '2026-08-13 00:00:00', 'ToDate' => '2026-08-15 00:00:00',
+    ])->andReturn([[$from, 100, 102, 99, 101, 10], [$until, 101, 103, 100, 102, 10]]);
+    $tickers = new TickerRepository;
+    $tickers->setExchange($client);
+    $repository = new ExchangeRepository;
+    $reflection = new ReflectionClass($repository);
+    $reflection->getProperty('exchange')->setValue($repository, new Exchange(['class' => 'ndax']));
+    $reflection->getProperty('ccxtExchange')->setValue($repository, $client);
+    $reflection->getProperty('tickerRepository')->setValue($repository, $tickers);
+
+    expect(array_column($repository->fetchHistoryPage('XRP/CAD', '1d', $from, $until, 90), 'microtimestamp'))
+        ->toBe([$from]);
+    $this->assertDatabaseCount('tickers', 0);
+});
+
+it('uses overlapping NDAX native bounds at each live or historical sync page', function () {
+    $from = strtotime('2026-08-14 UTC');
+    $day = 86400000;
+    $start = $from * 1000;
+    $tickerRepository = Mockery::mock(TickerRepository::class);
+    $candle = fn (int $at): array => ['microtimestamp' => $at, 'open' => '100', 'high' => '102', 'low' => '99', 'close' => '101', 'volume' => '10'];
+    $tickerRepository->shouldReceive('fetch')->once()->with('XRP/CAD', '1d', $start, 1, [
+        'FromDate' => '2026-08-13 00:00:00', 'ToDate' => '2026-08-15 00:00:00',
+    ])->andReturn([$candle($start)]);
+    $tickerRepository->shouldReceive('fetch')->once()->with('XRP/CAD', '1d', $start + $day, 1, [
+        'FromDate' => '2026-08-14 00:00:00', 'ToDate' => '2026-08-16 00:00:00',
+    ])->andReturn([$candle($start + $day)]);
+    $tickerRepository->shouldReceive('saveTickers')->once()->with('ndax', 'XRP/CAD', '1d',
+        [$candle($start), $candle($start + $day)])->andReturn(2);
+    $repository = new ExchangeRepository;
+    $reflection = new ReflectionClass($repository);
+    $reflection->getProperty('exchange')->setValue($repository, new Exchange(['class' => 'ndax']));
+    $reflection->getProperty('tickerRepository')->setValue($repository, $tickerRepository);
+
+    expect(array_column($repository->fetch('XRP/CAD', '1d', $from, $from + 86400, 1), 'microtimestamp'))
+        ->toBe([$start, $start + $day]);
 });

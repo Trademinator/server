@@ -89,6 +89,27 @@ final class MarketHistoryBackfill
         return $count;
     }
 
+    /** Re-examine previously skipped boundary windows without discarding any stored candles or revisions. */
+    public function recoverBoundaries(string $exchange, ?string $symbol = null, ?string $period = null): int
+    {
+        $markets = DB::table('markets')->join('exchanges', 'exchanges.exchange_id', '=', 'markets.exchange_id')
+            ->where('exchanges.class', $exchange)
+            ->when($symbol !== null, fn ($query) => $query->where('markets.symbol', $symbol))
+            ->whereExists(fn ($query) => $query->selectRaw('1')->from('market_subscriptions')
+                ->whereColumn('market_subscriptions.market_id', 'markets.market_id')->where('active', true))
+            ->select('markets.market_id');
+
+        return $this->unleased(DB::table('market_history_backfills')->whereIn('market_id', $markets)
+            ->when($period !== null, fn ($query) => $query->where('period', $period)))
+            ->where('status', 'paused')->whereIn('reason', ['exchange_history_boundary', 'no_older_data'])
+            ->update([
+                'status' => 'active', 'reason' => null, 'before_ms' => DB::raw('oldest_candle_ms'),
+                'window_start_ms' => null, 'window_end_ms' => null, 'next_since_ms' => null,
+                'window_rows' => 0, 'empty_windows' => 0, 'failures' => 0, 'last_error' => null,
+                'lease_token' => null, 'lease_until' => null, 'next_attempt_at' => now(), 'updated_at' => now(),
+            ]);
+    }
+
     public function dispatchCandidate(MarketFeed $feed, string $period, int $targetStartMs): bool
     {
         if (! in_array($period, CandleTimeframe::SUPPORTED, true) || $targetStartMs < 0
