@@ -20,11 +20,17 @@ use Throwable;
 /** Prospective, paired evidence. Does not publish a production model or a Client order. */
 final class FairShadowSession
 {
-    public const VERSION = 'fair-shadow-session-v1';
+    public const VERSION = 'fair-shadow-session-v2';
+
+    public const LEGACY_VERSION = 'fair-shadow-session-v1';
 
     public const MAX_CANDLES = 2400;
 
     public const MAX_SESSIONS = 8;
+
+    private const OBSERVATION_MS = 5 * 86_400_000;
+
+    private const LIFETIME_MS = 7 * 86_400_000;
 
     public function __construct(
         private TournamentComparison $comparisons,
@@ -40,10 +46,29 @@ final class FairShadowSession
         private AlgorithmicLabelBuilder $labelBuilder,
     ) {}
 
-    public function publish(string $runId, string $target, int $candles, string $slippage): string
+    public function defaultCandles(string $period): int
+    {
+        return min(self::MAX_CANDLES, max(1, intdiv(self::OBSERVATION_MS, $this->timeframe->next(0, $period))));
+    }
+
+    /** Release overdue weekly sessions even when a capture or scoring worker has fallen behind. */
+    public function closeExpired(?string $id = null): int
+    {
+        $query = DB::table('fair_shadow_sessions')
+            ->whereIn('status', ['collecting', 'draining'])
+            ->where('score_until_ms', '<=', now()->getTimestampMs())
+            ->where('manifest->version', self::VERSION);
+        if ($id !== null) {
+            $query->where('session_id', $id);
+        }
+
+        return $query->update(['status' => 'closed', 'active_key' => null, 'updated_at' => now()]);
+    }
+
+    public function publish(string $runId, string $target, ?int $candles, string $slippage): string
     {
         if (! Str::isUuid($runId) || ! isset(TournamentComparison::TARGETS[$target])
-            || $candles < 1 || $candles > self::MAX_CANDLES || ! is_numeric($slippage)
+            || ($candles !== null && ($candles < 1 || $candles > self::MAX_CANDLES)) || ! is_numeric($slippage)
             || ! is_finite((float) $slippage) || (float) $slippage < 0 || (float) $slippage > 1000) {
             throw new RuntimeException('Invalid shadow publication parameters.');
         }
@@ -85,6 +110,7 @@ final class FairShadowSession
                 $cohort['label_definition']['horizon'], $cohort['label_definition']['lookback']))->metadata())) {
             throw new RuntimeException('A current label contract, explicit Action maturity and frozen taker fee are required.');
         }
+        $candles ??= $this->defaultCandles($cohort['period']);
         $pin = $this->incumbent->pin($cohort);
         $data = [
             'version' => self::VERSION, 'run_id' => $runId, 'run_report_sha256' => $run->report_sha256,
@@ -95,11 +121,7 @@ final class FairShadowSession
             'feature_keys' => $cohort['feature_keys'], 'feature_version' => $cohort['feature_version'], 'normalization' => $cohort['normalization'],
             'label_definition' => $cohort['label_definition'], 'action_label_analysis' => $cohort['action_label_analysis'],
             'incumbent' => $pin, 'runtime' => FairCandidateEvaluator::runtime(), 'expected_candles' => $candles,
-            'paper' => ['initial_quote' => '10000', 'fee_bps' => bcmul(Decimal::normalize($fee), '10000', 18),
-                'slippage_bps' => Decimal::normalize($slippage), 'fee_asset' => 'quote',
-                'decision_policy' => SignalDecisionMatrix::VERSION,
-                'execution' => 'next_open_strictly_after_recorded_prediction_then_close_mark', 'position' => 'all_in_long_or_cash',
-                'spread_and_liquidity' => 'not_measured_no_exchange_size_constraints'],
+            'paper' => FairShadowPaper::policy($manifest['thresholds']['action']['balance'] ?? [], $cohort['symbol'], $slippage),
             'qualification' => 'research_only_no_production_promotion',
         ];
         $now = now()->getTimestampMs();
@@ -128,16 +150,19 @@ final class FairShadowSession
         for ($i = 1; $i < $candles; $i++) {
             $last = $this->timeframe->next($last, $data['period']);
         }
-        if ($last > $now + 30 * 86400000 || $last >= $pin['trained_as_of_ms'] + $pin['model_age_days'] * 86400000) {
-            throw new RuntimeException('Observation grid exceeds 30 days or the incumbent lifetime.');
+        $deadline = $now + self::LIFETIME_MS;
+        $lastClose = $this->timeframe->next($this->timeframe->next($last, $data['period']), $data['period']);
+        if ($lastClose >= $deadline || $last >= $pin['trained_as_of_ms'] + $pin['model_age_days'] * 86400000) {
+            throw new RuntimeException('The shadow needs a valid incumbent and time for the final fill before day seven. Choose fewer candles.');
         }
         $data += ['published_at_ms' => $now, 'first_decision_ms' => $first, 'last_decision_ms' => $last,
-            'score_until_ms' => $last + 30 * 86400000, 'freshness_policy' => 'capture_before_next_close_without_reconstruction'];
+            'score_until_ms' => $deadline, 'freshness_policy' => 'capture_before_next_close_without_reconstruction'];
         $lock = Cache::lock('trademinator:fair-shadow:publish', 60);
         if (! $lock->get()) {
             throw new RuntimeException('Another shadow publication is being prepared.');
         }
         try {
+            $this->closeExpired();
             $key = ComparisonDigest::hash([$run->market_key, $target]);
             $id = (string) Str::uuid7();
             $bytes = ComparisonDigest::encode($data);
@@ -262,7 +287,11 @@ final class FairShadowSession
             throw new RuntimeException('Shadow session manifest checksum mismatch.');
         }
         $m = json_decode($session->manifest, true, flags: JSON_THROW_ON_ERROR);
-        if (($m['version'] ?? null) !== self::VERSION || ($m['run_id'] ?? null) !== $session->run_id
+        $version = $m['version'] ?? null;
+        $balances = ($m['paper']['execution'] ?? null) === FairShadowPaper::EXECUTION;
+        if (! in_array($version, [self::VERSION, self::LEGACY_VERSION], true)
+            || ($version === self::VERSION) !== $balances
+            || ($m['run_id'] ?? null) !== $session->run_id
             || ($m['target'] ?? null) !== $session->target || ($m['fit']['step_id'] ?? null) !== $session->fit_step_id
             || $m['last_decision_ms'] !== (int) $session->last_decision_ms || $m['score_until_ms'] !== (int) $session->score_until_ms
             || ModelStore::marketKey($m['exchange'], $m['symbol'], $m['period']) !== $session->market_key
@@ -299,6 +328,10 @@ final class FairShadowSession
                 $decision = (int) $session->next_decision_ms;
                 $deadline = $this->timeframe->next($decision, $m['period']);
                 $now = now()->getTimestampMs();
+                if ($m['version'] === self::VERSION && $now >= $m['score_until_ms']) {
+                    $this->closeExpired($id);
+                    break;
+                }
                 if ($now < $decision) {
                     break;
                 }
@@ -483,6 +516,51 @@ final class FairShadowSession
         return null;
     }
 
+    /** Reconstruct the order at the first future open. Only earlier closed candles inform sizing. */
+    private function paperBar(array $m, array $point, int $asOf): ?array
+    {
+        $stamp = $point['fill_open_ms'];
+        if ($m['version'] === self::LEGACY_VERSION) {
+            $bar = $this->bar($m, $stamp, $asOf);
+
+            return $bar === null ? null : [
+                'open' => Decimal::normalize($bar['open']), 'close' => Decimal::normalize($bar['close']),
+                'candle_sha256' => ComparisonDigest::hash($bar),
+            ];
+        }
+        $period = $m['period'];
+        if ($this->timeframe->next($stamp, $period) > $asOf) {
+            return null;
+        }
+        $decision = $point['decision_at_ms'];
+        if ($stamp !== $this->timeframe->next($decision, $period)) {
+            throw new RuntimeException('Invalid prospective execution window.');
+        }
+        $start = $this->timeframe->previous($this->timeframe->previous($decision, $period), $period);
+        $expected = $start;
+        $prior = [];
+        foreach ($this->tickers->streamHistory($m['exchange'], $m['symbol'], $period, $start, $stamp) as $time => $bar) {
+            $bar['microtimestamp'] = $time;
+            if ($time !== $expected || CandleProvenance::method($bar) !== null
+                || CandleProvenance::availableAt($bar, $period) > ($time === $stamp ? $asOf : $stamp)) {
+                return null;
+            }
+            try {
+                $candle = TournamentBalanceComparison::executionCandle($bar);
+            } catch (RuntimeException) {
+                return null;
+            }
+            if ($time === $stamp) {
+                return TournamentBalanceComparison::executionFrame($candle, $prior, $stamp, $decision)
+                    + ['candle_sha256' => ComparisonDigest::hash($bar), 'prior_sha256' => ComparisonDigest::hash($prior)];
+            }
+            $prior[] = $candle;
+            $expected = $this->timeframe->next($time, $period);
+        }
+
+        return null;
+    }
+
     private function evidence(object $row): array
     {
         if (! hash_equals($row->evidence_sha256, hash('sha256', $row->evidence))) {
@@ -579,6 +657,12 @@ final class FairShadowSession
             }
             $m = $this->manifest($session);
             $now = now()->getTimestampMs();
+            if ($m['version'] === self::VERSION && $now >= $m['score_until_ms']) {
+                $this->closeExpired($id);
+
+                return 0;
+            }
+            $weeklyDeadline = $m['version'] === self::VERSION ? $m['score_until_ms'] : null;
             $asOf = min($now, $m['score_until_ms']);
             $pending = DB::table('fair_shadow_observations as o')->leftJoin('fair_shadow_labels as l', function ($join) {
                 $join->on('l.session_id', '=', 'o.session_id')->on('l.decision_at_ms', '=', 'o.decision_at_ms');
@@ -598,7 +682,7 @@ final class FairShadowSession
                     'history_revision' => $revision, 'as_of_ms' => $asOf, 'scored_at_ms' => now()->getTimestampMs()];
                 $bytes = ComparisonDigest::encode($label);
                 $this->guard();
-                $count += $this->commitEvidence($id, $lock, 'fair_shadow_labels', [
+                $count += $this->commitEvidence($id, $lock, $weeklyDeadline, 'fair_shadow_labels', [
                     'session_id' => $id, 'decision_at_ms' => $point['decision_at_ms'], 'status' => $label['status'],
                     'available_at_ms' => $label['available_at_ms'], 'scored_at_ms' => $label['scored_at_ms'],
                     'evidence_sha256' => hash('sha256', $bytes), 'evidence' => $bytes,
@@ -614,7 +698,7 @@ final class FairShadowSession
                     throw new RuntimeException('Paper fill would precede the recorded prediction.');
                 }
                 $revision = $this->sets->revision($m['exchange'], $m['symbol'], $m['period']);
-                $bar = $this->bar($m, $stamp, $asOf);
+                $bar = $this->paperBar($m, $point, $asOf);
                 if ($bar === null || $revision !== $this->sets->revision($m['exchange'], $m['symbol'], $m['period'])) {
                     continue;
                 }
@@ -623,12 +707,11 @@ final class FairShadowSession
                     continue;
                 }
                 $evidence = ['decision_at_ms' => $point['decision_at_ms'], 'fill_open_ms' => $stamp,
-                    'open' => Decimal::normalize($bar['open']), 'close' => Decimal::normalize($bar['close']),
-                    'candle_sha256' => ComparisonDigest::hash($bar), 'observation_sha256' => $row->evidence_sha256,
+                    ...$bar, 'observation_sha256' => $row->evidence_sha256,
                     'history_revision' => $revision, 'as_of_ms' => $asOf];
                 $bytes = ComparisonDigest::encode($evidence);
                 $this->guard();
-                $count += $this->commitEvidence($id, $lock, 'fair_shadow_paper_bars', [
+                $count += $this->commitEvidence($id, $lock, $weeklyDeadline, 'fair_shadow_paper_bars', [
                     'session_id' => $id, 'decision_at_ms' => $point['decision_at_ms'], 'recorded_at_ms' => now()->getTimestampMs(),
                     'evidence_sha256' => hash('sha256', $bytes), 'evidence' => $bytes,
                 ]);
@@ -655,10 +738,13 @@ final class FairShadowSession
         }
     }
 
-    private function commitEvidence(string $id, $lock, string $table, array $row): int
+    private function commitEvidence(string $id, $lock, ?int $weeklyDeadline, string $table, array $row): int
     {
-        return DB::transaction(function () use ($id, $lock, $table, $row): int {
+        return DB::transaction(function () use ($id, $lock, $weeklyDeadline, $table, $row): int {
             $current = DB::table('fair_shadow_sessions')->where('session_id', $id)->lockForUpdate()->first(['status']);
+            if ($weeklyDeadline !== null && now()->getTimestampMs() >= $weeklyDeadline) {
+                return 0;
+            }
             if ($current === null || ! in_array($current->status, ['collecting', 'draining'], true) || ! $lock->isOwnedByCurrentProcess()) {
                 return 0;
             }
@@ -765,12 +851,22 @@ final class FairShadowSession
             && ($m['paper']['decision_policy'] ?? null) === SignalDecisionMatrix::VERSION;
         // A concurrent history revision requires a fresh inspection before qualification.
         $currentRevision = $this->sets->revision($m['exchange'], $m['symbol'], $m['period']);
+        if ($m['version'] === self::VERSION) {
+            $canCompare = $m['target'] === 'action' && $complete && $current && $policyCurrent
+                && $currentRevision === $revision && $session->status === 'closed';
+            $paper['comparison'] = $canCompare ? FairShadowPaper::comparison($paper['accounts']) : null;
+        }
         $relativeQuality = RelativePrimaryQuality::prospective(
             $m['target'], $metrics, complete: $complete, current: $current,
             integrity: $integrity && $currentRevision === $revision, policyCurrent: $policyCurrent,
         );
 
+        if ($m['version'] === self::VERSION && $m['target'] === 'action' && $relativeQuality['status'] === 'equal') {
+            $relativeQuality['reason'] = 'equal_directional_precision';
+        }
+
         return ['session_id' => $id, 'status' => $session->status, 'manifest' => $m,
+            'closed_incomplete' => $session->status === 'closed' && ! $complete,
             'counts' => [...$counts, 'pending_labels' => $pending, 'unrecorded_candles' => $m['expected_candles'] - count($points)],
             'label_refresh' => ['in_progress_as_of_ms' => $session->label_build_as_of_ms, 'next_due_ms' => $session->next_label_build_ms],
             'capture_completeness' => $counts['paired'] / $m['expected_candles'], 'label_completeness' => $counts['scored'] / $m['expected_candles'],
@@ -780,7 +876,7 @@ final class FairShadowSession
             'capture_lag_ms' => ['maximum' => $captureLag === [] ? null : max($captureLag),
                 'mean' => $captureLag === [] ? null : array_sum($captureLag) / count($captureLag)],
             'history_integrity_current' => $integrity,
-            'pending_label_basis' => $pending > 0 ? ($m['target'] === 'action' ? 'await_independent_compatible_finalized_action_label_set' : 'await_independent_closed_outcome_horizon') : null,
+            'pending_label_basis' => $pending > 0 && in_array($session->status, ['collecting', 'draining'], true) ? ($m['target'] === 'action' ? 'await_independent_compatible_finalized_action_label_set' : 'await_independent_closed_outcome_horizon') : null,
             'paper' => $paper, 'complete_paired_evidence' => $complete,
             'incumbent_still_current' => $current, 'relative_quality' => $relativeQuality,
             'qualification' => 'research_only_pending_m5_4_7_thresholds', 'production_eligible' => false];

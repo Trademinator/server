@@ -46,7 +46,7 @@ final class TournamentBalanceReplay
     }
 
     /** Each split supplies an ordered list of candles and one action code per decision. */
-    public static function run(array $policy, array $results): array
+    public static function run(array $policy, array $results, bool $trackDrawdown = false): array
     {
         if (($policy['status'] ?? null) !== 'ready') {
             return ['status' => 'unavailable', 'reason' => $policy['reason'] ?? 'market_rules_unavailable'];
@@ -55,6 +55,8 @@ final class TournamentBalanceReplay
         $last = null;
         $count = 0;
         $windows = [];
+        $peak = self::INITIAL;
+        $drawdown = 0.0;
         foreach ($results as $result) {
             $key = $result['split_sha256'] ?? '';
             $frames = $policy['windows'][$key] ?? [];
@@ -72,6 +74,13 @@ final class TournamentBalanceReplay
                 if (in_array($actions[$index], ['B', 'S'], true) && bccomp($bar['volume'], '0', self::SCALE) > 0) {
                     $account->trade($actions[$index] === 'B' ? 'buy' : 'sell', $bar);
                 }
+                if ($trackDrawdown) {
+                    $mark = $account->equity($bar['close']);
+                    if (bccomp($mark, $peak, self::SCALE) > 0) {
+                        $peak = $mark;
+                    }
+                    $drawdown = max($drawdown, (float) bcdiv(bcsub($peak, $mark, self::SCALE), $peak, self::SCALE));
+                }
             }
             $windows[] = ['through_ms' => $last['at'], 'quote' => $account->cash, 'base' => $account->base];
         }
@@ -79,13 +88,19 @@ final class TournamentBalanceReplay
             return ['status' => 'unavailable', 'reason' => 'empty_balance_path'];
         }
 
-        $value = bcadd($account->cash, bcmul($account->base, $last['close'], self::SCALE), self::SCALE);
+        $value = $account->equity($last['close']);
 
         return ['status' => 'evaluated', 'initial_quote' => self::INITIAL, 'quote' => $account->cash, 'base' => $account->base,
             'cash_change' => bcsub($account->cash, self::INITIAL, self::SCALE), 'realized_profit' => $account->realized,
             'equity' => $value, 'net_profit' => bcsub($value, self::INITIAL, self::SCALE), 'fees_quote' => $account->fees,
             'buys' => $account->buys, 'sells' => $account->sells, 'backup_fills' => $account->backups,
-            'decisions' => $count, 'windows' => $windows];
+            'decisions' => $count, 'windows' => $windows,
+            ...($trackDrawdown ? ['peak' => $peak, 'drawdown' => $drawdown] : [])];
+    }
+
+    private function equity(string $close): string
+    {
+        return bcadd($this->cash, bcmul($this->base, $close, self::SCALE), self::SCALE);
     }
 
     private static function down(string $value, string $step): string

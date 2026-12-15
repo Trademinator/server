@@ -176,6 +176,8 @@ it('renders live durable progress, then exact stored rankings, worker history, a
         ->assertSee('Relative quality pending / unavailable')->assertSee('paired_evidence_incomplete')
         ->assertSee('Action Intelligence alone determines paper BUY, HOLD and SELL decisions.')
         ->assertSee('their paper actions are identical by design')
+        ->assertSee('Each model starts with 1000 USD')->assertSee('Realized profit after fees')
+        ->assertSee('Completed sales')->assertSee('Backup fills')->assertDontSee('Legacy all-in simulation')
         ->assertDontSee('Historical decision matrix policy')
         ->assertSee('Observation, label and price history')->assertSee('Pinned head still current')->assertSee('2/3')->assertSee('missed')->assertDontSee('active_key');
     $this->assertDatabaseCount('tournament_evaluated_fits', 8);

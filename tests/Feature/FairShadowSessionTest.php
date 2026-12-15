@@ -14,6 +14,8 @@ use App\Domain\Intelligence\IntelligenceTrainer;
 use App\Domain\Intelligence\ModelStore;
 use App\Domain\Intelligence\NormalizedVector;
 use App\Domain\Intelligence\SignalDecisionMatrix;
+use App\Domain\Intelligence\TournamentBalanceComparison;
+use App\Domain\Intelligence\TournamentBalanceReplay;
 use App\Domain\Intelligence\TournamentComparison;
 use App\Domain\MarketData\MarketPurge;
 use App\Domain\Research\DatasetStore;
@@ -131,8 +133,14 @@ it('preserves evaluated fit bytes and prospectively captures and scores actual p
         IntelligenceFixtures::feature($minute, ($minute % 3) / 2);
     }
     $service = app(FairShadowSession::class);
+    expect(fn () => $service->publish($id, 'action', 3, '20'))->toThrow(RuntimeException::class, '5 bps');
+    $this->assertDatabaseEmpty('fair_shadow_sessions');
     $outcome = $service->publish($id, 'outcome', 3, '5');
     $action = $service->publish($id, 'action', 3, '5');
+    $policy = $service->inspect($action)['manifest']['paper'];
+    expect($policy['rules'])->toBe($report['tasks']['action']['balance_policy']['rules'])
+        ->and($policy['initial_quote'])->toBe('1000')
+        ->and($policy)->not->toHaveKey('windows')->not->toHaveKey('missing');
     expect($service->capture($outcome))->toBe(0);
     $this->travelTo('2024-01-01 04:06:10 UTC');
     $this->artisan('trademinator:fair-shadow', ['mode' => 'capture'])->assertSuccessful();
@@ -185,12 +193,21 @@ it('preserves evaluated fit bytes and prospectively captures and scores actual p
     expect($o['counts'])->toMatchArray(['paired' => 2, 'missed' => 1, 'scored' => 2, 'invalid_labels' => 0])
         ->and($a['counts'])->toMatchArray(['paired' => 2, 'missed' => 1, 'scored' => 1, 'invalid_labels' => 1])
         ->and($o['paper']['marked_candles'])->toBe(3)
-        ->and($o['paper']['basis'])->toBe('automatic_action_only_next_future_open_close_mark')
+        ->and($o['paper']['basis'])->toBe(FairShadowPaper::EXECUTION)
+        ->and($o['paper']['accounts']['incumbent'])->toBe($o['paper']['accounts']['challenger'])
+        ->and($a['paper']['comparison'])->toBeNull()
         ->and($a['paper']['marked_candles'])->toBe(3)
         ->and($o['complete_paired_evidence'])->toBeFalse()
         ->and($o['relative_quality']['reason'])->toBe('paired_evidence_incomplete')
         ->and($a['relative_quality']['quality_gate_passed'])->toBeNull()
         ->and($a['production_eligible'])->toBeFalse();
+    $firstFrame = json_decode(DB::table('fair_shadow_paper_bars')->where('session_id', $action)
+        ->orderBy('decision_at_ms')->value('evidence'), true);
+    expect($firstFrame['at'])->toBe(IntelligenceFixtures::START + 247 * 60000)
+        ->and($firstFrame['high'])->toBe('11')
+        ->and($firstFrame['low'])->toBe('9')
+        ->and(bccomp($firstFrame['buy_limit'], '0.03', 24))->toBe(0)
+        ->and(bccomp($firstFrame['delta'], '0', 24))->toBe(0);
     foreach (DB::table('fair_shadow_observations')->where('status', 'paired')->get() as $row) {
         $point = json_decode($row->evidence, true);
         expect($point['fill_open_ms'])->toBeGreaterThan($point['recorded_at_ms'])
@@ -240,7 +257,7 @@ it('cancels a legacy shadow session on policy change while preserving its record
     $first = IntelligenceFixtures::START + 245 * 60000;
     $market = ModelStore::marketKey('kraken', 'BTC/USD', '1m');
     $manifest = [
-        'version' => FairShadowSession::VERSION, 'run_id' => $run, 'target' => 'action',
+        'version' => FairShadowSession::LEGACY_VERSION, 'run_id' => $run, 'target' => 'action',
         'fit' => ['step_id' => $step], 'exchange' => 'kraken', 'symbol' => 'BTC/USD', 'period' => '1m',
         'feature_version' => FeatureEngine::VERSION, 'normalization' => NormalizedVector::VERSION,
         'label_definition' => (new SemanticLabels(2, 3))->metadata(),
@@ -328,3 +345,152 @@ it('charges identical paper fees and slippage and measures close-mark drawdown w
     $gap = app(FairShadowPaper::class)->replay($observations, [200 => $bars[200]], $policy);
     expect($gap['status'])->toBe('incomplete')->and($gap['marked_candles'])->toBe(0)->and($gap['accounts'])->toBeNull();
 });
+
+it('computes the weekly observation count in candles', function (string $period, int $expected) {
+    expect(app(FairShadowSession::class)->defaultCandles($period))->toBe($expected);
+})->with([
+    'four hours' => ['4h', 30],
+    'one hour' => ['1h', 120],
+    'daily' => ['1d', 5],
+    'one minute, capped' => ['1m', 2400],
+]);
+
+it('releases incomplete sessions at seven days without discarding evidence or changing production', function () {
+    $source = fairShadowSource(conflictingOutcomes: true);
+    app(IntelligenceTrainer::class)->train($source['dataset_id']);
+    $head = DB::table('intelligence_heads')->first();
+    $run = completeFairShadowRun(app(TournamentComparison::class)->freeze($source['dataset_id'], 240));
+    $this->travelTo('2024-01-01 04:05:30 UTC');
+    foreach (range(240, 250) as $minute) {
+        IntelligenceFixtures::feature($minute, ($minute % 3) / 2);
+    }
+    $service = app(FairShadowSession::class);
+    $this->artisan('trademinator:fair-shadow', ['mode' => 'publish', 'id' => $run['run_id'], '--target' => 'outcome'])->assertSuccessful();
+    $collecting = DB::table('fair_shadow_sessions')->value('session_id');
+    $manifest = $service->inspect($collecting)['manifest'];
+    expect($manifest['expected_candles'])->toBe(2400)
+        ->and($manifest['score_until_ms'] - $manifest['published_at_ms'])->toBe(604800000);
+    $draining = $service->publish($run['run_id'], 'action', 1, '5');
+    $this->travelTo('2024-01-01 04:06:10 UTC');
+    expect($service->capture($draining))->toBe(1);
+    $this->travelTo('2024-01-01 04:09:10 UTC');
+    expect($service->score($draining))->toBe(1);
+    $this->assertDatabaseHas('fair_shadow_sessions', ['session_id' => $draining, 'status' => 'draining']);
+    $this->travelTo('2024-01-08 04:05:29 UTC');
+    expect($service->closeExpired())->toBe(0);
+
+    $this->travelTo('2024-01-08 04:05:30 UTC');
+    $this->artisan('trademinator:fair-shadow', ['mode' => 'capture'])->assertSuccessful();
+
+    foreach ([$draining, $collecting] as $id) {
+        $this->assertDatabaseHas('fair_shadow_sessions', ['session_id' => $id, 'status' => 'closed', 'active_key' => null]);
+        $inspection = $service->inspect($id);
+        expect($inspection['closed_incomplete'])->toBeTrue()
+            ->and($inspection['production_eligible'])->toBeFalse()
+            ->and($inspection['paper']['comparison'])->toBeNull()
+            ->and($inspection['relative_quality']['quality_gate_passed'])->toBeNull()
+            ->and($service->capture($id))->toBe(0)
+            ->and($service->score($id))->toBe(0);
+    }
+    $this->assertDatabaseCount('fair_shadow_observations', 1);
+    $this->assertDatabaseCount('fair_shadow_paper_bars', 1);
+    $this->assertDatabaseEmpty('fair_shadow_labels');
+    $this->assertDatabaseHas('intelligence_heads', ['market_key' => $head->market_key, 'model_id' => $head->model_id]);
+    $this->assertDatabaseEmpty('market_signals');
+    $this->assertDatabaseEmpty('client_paper_accounts');
+    $owner = User::factory()->create();
+    config(['operations.owner_uuid' => $owner->user_id]);
+    $this->actingAs($owner)->get('/owner/tournaments/shadow/'.$draining)
+        ->assertOk()->assertSee('Closed with incomplete evidence')->assertSee('The incumbent stays in place')
+        ->assertDontSee('leads on realized profit');
+    $this->get('/owner/tournaments?scope=shadow')->assertOk()->assertSee('Closed · incomplete');
+})->skip(fn () => extension_loaded('tensor'), 'Native tensor deterministic fitting is not qualified.');
+
+it('compares independent shadow wallets by realized sales using the tournament order and fee rules', function () {
+    $policy = FairShadowPaper::policy([
+        'status' => 'ready', 'version' => TournamentBalanceComparison::VERSION, 'initial_quote' => '1000',
+        'policy' => 'two_order', 'base_asset' => 'XRP', 'quote_asset' => 'USD', 'slippage_bps' => '5',
+        'minimum_profit' => '0', 'volume_participation' => '0.01',
+        'rules' => ['fee' => '0.01', 'fee_side' => 'get', 'tick_size' => '1', 'amount_step' => '1',
+            'min_amount' => '1', 'min_cost' => '1', 'min_price' => '0', 'risk_factor' => '0.25'],
+    ], 'XRP/USD', '5.0');
+    $observations = $bars = [];
+    foreach ([10, 11, 9, 10, 11, 8] as $index => $open) {
+        $decision = $index + 1;
+        $observations[$decision] = [
+            'status' => 'paired', 'fill_open_ms' => $decision + 1,
+            'paper_actions' => ['challenger' => ['buy', 'buy', 'sell', 'sell', 'sell', 'buy'][$index], 'incumbent' => 'hodl'],
+        ];
+        $bars[$decision] = [
+            'decision_at_ms' => $decision, 'at' => $decision + 1, 'fill_open_ms' => $decision + 1,
+            'open' => (string) $open, 'close' => (string) $open, 'high' => (string) $open, 'low' => (string) $open,
+            'buy_limit' => '1000', 'volume' => '1000', 'delta' => '0',
+        ];
+    }
+    $paper = app(FairShadowPaper::class);
+
+    $result = $paper->replay($observations, $bars, $policy);
+
+    $wallets = $result['accounts'];
+    $new = $wallets['challenger'];
+    expect($wallets['incumbent']['quote'])->toBe('1000')
+        ->and($new['buys'])->toBe(2)->and($new['sells'])->toBe(1)
+        ->and(bccomp($new['quote'], '763.36', 24))->toBe(0)
+        ->and(bccomp($new['base'], '31.44', 24))->toBe(0)
+        ->and(bccomp($new['fees_quote'], '7.62', 24))->toBe(0)
+        ->and(bccomp($new['realized_profit'], '18.935757575757575757575758', 24))->toBe(0)
+        ->and($new['drawdown'])->toBeGreaterThan(0.02)
+        ->and(FairShadowPaper::comparison($wallets))->toBe(['leader' => 'challenger', 'basis' => 'realized_profit']);
+    $reference = TournamentBalanceReplay::run($policy + ['windows' => ['x' => array_values($bars)]], [
+        ['split_sha256' => 'x', 'balance_actions' => 'BBSSSB', 'status' => 'evaluated'],
+    ]);
+    unset($reference['windows']);
+    expect($new)->toMatchArray($reference);
+
+    $partial = $bars;
+    unset($partial[3]);
+    $incomplete = $paper->replay($observations, $partial, $policy);
+    expect($incomplete['marked_candles'])->toBe(2)->and($incomplete['first_unmarked_decision_ms'])->toBe(3)
+        ->and($incomplete['accounts']['challenger']['sells'])->toBe(0);
+});
+
+it('breaks exact profit ties with inventory only and reports an unresolved tie', function () {
+    $left = ['realized_profit' => '1.01', 'base' => '0.2', 'quote' => '999'];
+    $right = ['realized_profit' => '1.010', 'base' => '0.3', 'quote' => '25'];
+    expect(FairShadowPaper::comparison(['incumbent' => $left, 'challenger' => $right]))
+        ->toBe(['leader' => 'challenger', 'basis' => 'base']);
+    expect(FairShadowPaper::comparison(['incumbent' => $left, 'challenger' => $left]))
+        ->toBe(['leader' => null, 'basis' => 'tie']);
+    $left['realized_profit'] = '1.010000000000000000000001';
+    expect(FairShadowPaper::comparison(['incumbent' => $left, 'challenger' => $right]))
+        ->toBe(['leader' => 'incumbent', 'basis' => 'realized_profit']);
+});
+
+it('finishes an Action comparison early when both predictions, the label and the fill are final', function () {
+    $source = fairShadowSource(conflictingOutcomes: true);
+    app(IntelligenceTrainer::class)->train($source['dataset_id']);
+    $run = completeFairShadowRun(app(TournamentComparison::class)->freeze($source['dataset_id'], 240));
+    $this->travelTo('2024-01-01 04:05:30 UTC');
+    foreach (range(240, 250) as $minute) {
+        IntelligenceFixtures::feature($minute, ($minute % 3) / 2);
+    }
+    $service = app(FairShadowSession::class);
+    $id = $service->publish($run['run_id'], 'action', 1, '5');
+    $this->travelTo('2024-01-01 04:06:10 UTC');
+    expect($service->capture($id))->toBe(1);
+    $this->travelTo('2024-01-01 04:09:10 UTC');
+    $at = IntelligenceFixtures::START + 245 * 60000;
+    app(AlgorithmicLabelSets::class)->publish('kraken', 'BTC/USD', '1m', now()->getTimestampMs(), [
+        'as_of_ms' => now()->getTimestampMs(), 'action' => $source['action_label_analysis'],
+        'action_labels' => [$at => 'sell'], 'action_available_at_ms' => [$at => $at + 180000],
+    ]);
+
+    $service->score($id);
+
+    $result = $service->inspect($id);
+    expect($result['complete_paired_evidence'])->toBeTrue()
+        ->and($result['closed_incomplete'])->toBeFalse()
+        ->and($result['paper']['comparison'])->toBe(['leader' => null, 'basis' => 'tie'])
+        ->and($result['production_eligible'])->toBeFalse();
+    $this->assertDatabaseHas('fair_shadow_sessions', ['session_id' => $id, 'status' => 'closed', 'active_key' => null]);
+})->skip(fn () => extension_loaded('tensor'), 'Native tensor deterministic fitting is not qualified.');

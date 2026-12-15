@@ -9,11 +9,117 @@ use RuntimeException;
 /** Identical, long-only hypothetical portfolios; no Client accounts or orders. */
 final class FairShadowPaper
 {
+    public const EXECUTION = 'fair-shadow-tournament-balance-v1';
+
     private const SCALE = 18;
 
     public function __construct(private PaperExecutionModel $execution) {}
 
+    /** Freeze the tournament contract without importing any historical candles or balances. */
+    public static function policy(array $balance, string $symbol, string $slippage): array
+    {
+        $rules = $balance['rules'] ?? [];
+        if (! in_array($balance['version'] ?? null, [TournamentBalanceComparison::VERSION, TournamentBalanceComparison::LEGACY_VERSION], true)
+            || ($balance['status'] ?? null) !== 'ready'
+            || ($balance['initial_quote'] ?? null) !== TournamentBalanceReplay::INITIAL
+            || ($balance['base_asset'] ?? '').'/'.($balance['quote_asset'] ?? '') !== $symbol
+            || ($balance['policy'] ?? null) !== 'two_order'
+            || ($balance['minimum_profit'] ?? null) !== '0'
+            || ($balance['volume_participation'] ?? null) !== '0.01'
+            || ($balance['slippage_bps'] ?? null) !== '5'
+            || ! isset($rules['risk_factor'], $rules['fee'], $rules['amount_step'], $rules['tick_size'], $rules['min_amount'], $rules['min_price'])
+            || ! in_array($rules['fee_side'] ?? null, ['get', 'give', 'base', 'quote'], true)
+            || (! isset($rules['min_cost']) && (($rules['minimum_policy'] ?? null) !== TournamentBalanceComparison::NDAX_DERIVED_CAD
+                || ! isset($rules['quote_step'])))) {
+            throw new RuntimeException('Missing or incompatible tournament balance rules. Run a fresh tournament before starting a shadow.');
+        }
+        if (! preg_match('/^0*5(?:[.]0+)?$/D', $slippage)) {
+            throw new RuntimeException('The tournament uses 5 bps slippage. Omit --slippage-bps or use 5.');
+        }
+
+        return [
+            ...array_intersect_key($balance, array_flip(['version', 'status', 'policy', 'initial_quote', 'base_asset', 'quote_asset',
+                'minimum_profit', 'volume_participation', 'slippage_bps', 'rules'])),
+            'execution' => self::EXECUTION, 'decision_policy' => SignalDecisionMatrix::VERSION,
+            'fee_bps' => bcmul($rules['fee'], '10000', self::SCALE),
+        ];
+    }
+
     public function replay(array $observations, array $bars, array $policy): array
+    {
+        if (($policy['execution'] ?? null) !== self::EXECUTION) {
+            return $this->legacyReplay($observations, $bars, $policy);
+        }
+
+        $frames = [];
+        $actions = ['incumbent' => '', 'challenger' => ''];
+        $gap = null;
+        foreach ($observations as $decision => $point) {
+            if (! isset($bars[$decision])) {
+                $gap = $decision;
+                break;
+            }
+
+            $frame = $bars[$decision];
+            if ($frame['at'] !== $point['fill_open_ms'] || $frame['decision_at_ms'] !== $decision
+                || $frame['fill_open_ms'] !== $point['fill_open_ms']) {
+                throw new RuntimeException('Shadow execution frame differs from the prospective decision grid.');
+            }
+            $frames[] = $frame;
+            foreach (['incumbent', 'challenger'] as $arm) {
+                $actions[$arm] .= $point['status'] === 'paired'
+                    ? match ($point['paper_actions'][$arm] ?? null) {
+                        'buy' => 'B', 'sell' => 'S', 'hodl' => 'H',
+                        default => throw new RuntimeException('Missing or invalid paired Action.'),
+                    }
+                : '-';
+            }
+        }
+
+        $accounts = [];
+        if ($frames !== []) {
+            foreach ($actions as $arm => $codes) {
+                $account = TournamentBalanceReplay::run(
+                    [...$policy, 'windows' => ['shadow' => $frames]],
+                    [['split_sha256' => 'shadow', 'status' => 'evaluated', 'balance_actions' => $codes]],
+                    trackDrawdown: true,
+                );
+                if ($account['status'] !== 'evaluated') {
+                    throw new RuntimeException('The frozen tournament balance could not be replayed.');
+                }
+                unset($account['windows']);
+                $account['trades'] = $account['buys'] + $account['sells'];
+                $account['net_return'] = (float) bcdiv($account['net_profit'], $account['initial_quote'], self::SCALE);
+                $accounts[$arm] = $account;
+            }
+        }
+
+        return [
+            'basis' => self::EXECUTION, 'status' => $accounts && $gap === null ? 'marked_prefix' : 'incomplete',
+            'marked_candles' => count($frames), 'first_unmarked_decision_ms' => $gap,
+            'assumptions' => $policy, 'accounts' => $accounts ?: null,
+            'realized_profit_delta' => $accounts ? bcsub($accounts['challenger']['realized_profit'], $accounts['incumbent']['realized_profit'], 24) : null,
+            'net_return_delta' => $accounts ? $accounts['challenger']['net_return'] - $accounts['incumbent']['net_return'] : null,
+            'drawdown_delta' => $accounts ? $accounts['challenger']['drawdown'] - $accounts['incumbent']['drawdown'] : null,
+        ];
+    }
+
+    /** A paper result is separate from prediction quality and never authorizes promotion. */
+    public static function comparison(array $accounts): array
+    {
+        $incumbent = $accounts['incumbent'];
+        $challenger = $accounts['challenger'];
+        $order = TournamentBalanceReplay::compare($challenger, $incumbent);
+
+        return [
+            'leader' => $order === 0 ? null : ($order > 0 ? 'challenger' : 'incumbent'),
+            'basis' => $order === 0 ? 'tie' : (bccomp($challenger['realized_profit'], $incumbent['realized_profit'], 24) === 0
+                ? 'base' : 'realized_profit'),
+        ];
+    }
+
+    /** Published v1 sessions keep their recorded all-in policy, including sessions still collecting. */
+    private function legacyReplay(array $observations, array $bars, array $policy): array
     {
         $accounts = [];
         foreach (['incumbent', 'challenger'] as $arm) {

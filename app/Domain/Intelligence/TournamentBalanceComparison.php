@@ -243,25 +243,9 @@ final class TournamentBalanceComparison
                 throw new RuntimeException('Unverified execution history.');
             }
             $expected = $this->clock->next($time, $period);
-            $bar = [];
-            foreach (['open', 'high', 'low', 'close', 'volume'] as $field) {
-                $value = $candle[$field] ?? null;
-                if (! is_numeric($value) || $value < 0 || ($field !== 'volume' && $value == 0)) {
-                    throw new RuntimeException('Invalid execution candle.');
-                }
-                $bar[$field] = Decimal::normalize($value);
-            }
-            if (bccomp($bar['high'], $bar['open'], 24) < 0 || bccomp($bar['high'], $bar['close'], 24) < 0
-                || bccomp($bar['low'], $bar['open'], 24) > 0 || bccomp($bar['low'], $bar['close'], 24) > 0) {
-                throw new RuntimeException('Invalid price range.');
-            }
+            $bar = self::executionCandle($candle);
             if ($index <= $last && $time === $this->clock->next($rows[$index]['decision_at_ms'], $period)) {
-                if (count($prior) !== 3) {
-                    throw new RuntimeException('Insufficient closed history.');
-                }
-                $volume = bcadd(bcadd($prior[0]['volume'], $prior[1]['volume'], 24), $prior[2]['volume'], 24);
-                $frames[] = $bar + ['at' => $time, 'decision_at_ms' => $rows[$index]['decision_at_ms'],
-                    'delta' => bcsub($prior[2]['close'], $prior[1]['close'], 24), 'buy_limit' => bcmul($volume, '0.01', 24)];
+                $frames[] = self::executionFrame($bar, $prior, $time, $rows[$index]['decision_at_ms']);
                 $index++;
             }
             $prior[] = $bar;
@@ -274,5 +258,36 @@ final class TournamentBalanceComparison
         }
 
         return $frames;
+    }
+
+    /** Normalize the same complete, original OHLCV for retrospective and prospective fills. */
+    public static function executionCandle(array $candle): array
+    {
+        $bar = [];
+        foreach (['open', 'high', 'low', 'close', 'volume'] as $field) {
+            $value = $candle[$field] ?? null;
+            if (! is_numeric($value) || ! is_finite((float) $value) || $value < 0 || ($field !== 'volume' && $value == 0)) {
+                throw new RuntimeException('Invalid execution candle.');
+            }
+            $bar[$field] = Decimal::normalize($value);
+        }
+        if (bccomp($bar['high'], $bar['open'], 24) < 0 || bccomp($bar['high'], $bar['close'], 24) < 0
+            || bccomp($bar['low'], $bar['open'], 24) > 0 || bccomp($bar['low'], $bar['close'], 24) > 0) {
+            throw new RuntimeException('Invalid price range.');
+        }
+
+        return $bar;
+    }
+
+    /** @param  list<array<string, string>>  $prior  Three candles closed before the fill. */
+    public static function executionFrame(array $bar, array $prior, int $time, int $decision): array
+    {
+        if (count($prior) !== 3) {
+            throw new RuntimeException('Insufficient closed history.');
+        }
+        $volume = bcadd(bcadd($prior[0]['volume'], $prior[1]['volume'], 24), $prior[2]['volume'], 24);
+
+        return $bar + ['at' => $time, 'decision_at_ms' => $decision,
+            'delta' => bcsub($prior[2]['close'], $prior[1]['close'], 24), 'buy_limit' => bcmul($volume, '0.01', 24)];
     }
 }
