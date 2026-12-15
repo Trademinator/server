@@ -3,20 +3,26 @@
 namespace App\Domain\Intelligence;
 
 use App\Domain\Features\FeatureEngine;
+use App\Domain\Research\DatasetRows;
 use App\Domain\Research\DatasetStore;
 use App\Domain\Research\FeatureSchema;
 use App\Domain\Research\SemanticLabels;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use OverflowException;
 use RuntimeException;
 
 /**
- * Research-only frozen comparison inputs. The source is verified with a
- * disk-backed index; only the bounded sample is materialized in PHP.
+ * Scoring uses a bounded chronological sample. Training includes all earlier
+ * examples whose target label was available before the first test decision.
  */
 final class TournamentComparison
 {
-    public const VERSION = 'tournament-comparison-v1';
+    public const VERSION = 'tournament-comparison-v2';
+
+    public const TRAINING_POLICY = 'all_eligible_history_before_each_test_v1';
+
+    private const LEGACY_VERSION = 'tournament-comparison-v1';
 
     public const TARGETS = [
         'outcome' => SemanticLabels::OUTCOMES,
@@ -29,7 +35,7 @@ final class TournamentComparison
     public function prepare(string $datasetId, int $maxRows = ResearchTournament::DEFAULT_MAX_ROWS): array
     {
         if ($maxRows < 100 || $maxRows > 4000) {
-            throw new InvalidArgumentException('Tournament sample cap must be between 100 and 4000.');
+            throw new InvalidArgumentException('Tournament scoring sample cap must be between 100 and 4000.');
         }
         [$manifest, $dataset] = $this->datasets->open($datasetId);
         if (($manifest['feature_version'] ?? null) !== FeatureEngine::VERSION
@@ -61,35 +67,17 @@ final class TournamentComparison
         $rows = [];
         for ($n = 1; $n <= $sampleCount; $n++) {
             $position = $first + intdiv($n * $eligibleCount + $sampleCount - 1, $sampleCount) - 1;
-            $row = $dataset->at($position);
-            $vector = NormalizedVector::from($row['vector'], $manifest['keys']);
-            $weights = $row['feature_weights'] ?? [];
-            if (! is_array($weights) || ! array_is_list($weights) || ($weights !== [] && count($weights) !== count($vector))) {
-                throw new InvalidArgumentException('Invalid comparison feature weights.');
-            }
-            foreach ($weights as $weight) {
-                if ((! is_int($weight) && ! is_float($weight)) || ! is_finite((float) $weight) || $weight < 0 || $weight > 1) {
-                    throw new InvalidArgumentException('Invalid comparison feature weight.');
-                }
-            }
-            $legacyActionTime = ! array_key_exists('action_label_available_at_ms', $row);
-            $rows[] = [
-                'source_index' => $position,
-                'decision_at_ms' => $row['decision_at_ms'],
-                'label_available_at_ms' => $row['label_available_at_ms'],
-                // Only an absent historic field can use the original fallback.
-                // A present null is not a finalized Action label.
-                'action_label_available_at_ms' => $legacyActionTime ? $row['label_available_at_ms'] : $row['action_label_available_at_ms'],
-                'action_time_basis' => $legacyActionTime ? 'legacy_shared_timestamp' : 'explicit',
-                'feature_weights' => $weights, 'vector' => $vector,
-                'outcome' => $row['label'] ?? null, 'action' => $row['action_label'] ?? null,
-            ];
+            $rows[] = $this->normalize($dataset->at($position), $position, $manifest['keys']);
         }
         $sampleHash = ComparisonDigest::hash($rows);
         $targets = [];
         foreach (self::TARGETS as $target => $classes) {
             $targets[$target] = $this->target($rows, $sampleHash, $target, $classes, $asOfMs);
         }
+
+        $this->appendTrainingRows($dataset, $manifest['keys'], $rows, $targets, $asOfMs);
+        $historyHash = $this->historyHash($rows, $sampleCount, $sampleHash);
+        $this->expandTraining($rows, $targets, $historyHash, $sampleCount, $asOfMs);
 
         return [
             'version' => self::VERSION, 'dataset_id' => $datasetId,
@@ -103,15 +91,145 @@ final class TournamentComparison
                 array_flip(['status', 'from_ms', 'as_of_ms', 'history_policy', 'taker_fee', 'minimum_distance_observations', 'horizon', 'formula'])) : null,
             'source_missing_policy' => $manifest['missing_policy'] ?? null,
             'history_days' => ResearchTournament::HISTORY_DAYS, 'history_from_ms' => $fromMs, 'history_as_of_ms' => $asOfMs,
-            'window_rows' => $eligibleCount, 'sample_limit' => $maxRows, 'sampled_rows' => count($rows),
-            'sample_policy' => 'uniform_30_day_history_same_for_all_candidates',
+            'window_rows' => $eligibleCount, 'sample_limit' => $maxRows, 'sampled_rows' => $sampleCount,
+            'sample_policy' => 'uniform_30_day_scoring_same_for_all_candidates',
+            'training_policy' => self::TRAINING_POLICY, 'training_history_sha256' => $historyHash,
+            'supplemental_rows' => count($rows) - $sampleCount,
             'missing_policy' => 'reject_invalid_features_exclude_unavailable_target_labels_record_legacy_action_time',
             'sample_sha256' => $sampleHash, 'rows' => $rows, 'targets' => $targets,
             'qualification' => 'research_only_not_production_evidence',
         ];
     }
 
-    /** Persist exactly one immutable copy of a verified bounded comparison. */
+    private function normalize(array $row, int $position, array $keys): array
+    {
+        $vector = NormalizedVector::from($row['vector'], $keys);
+        $weights = $row['feature_weights'] ?? [];
+        if (! is_array($weights) || ! array_is_list($weights) || ($weights !== [] && count($weights) !== count($vector))) {
+            throw new InvalidArgumentException('Invalid comparison feature weights.');
+        }
+        foreach ($weights as $weight) {
+            if ((! is_int($weight) && ! is_float($weight)) || ! is_finite((float) $weight) || $weight < 0 || $weight > 1) {
+                throw new InvalidArgumentException('Invalid comparison feature weight.');
+            }
+        }
+        $legacyActionTime = ! array_key_exists('action_label_available_at_ms', $row);
+
+        return [
+            'source_index' => $position,
+            'decision_at_ms' => $row['decision_at_ms'],
+            'label_available_at_ms' => $row['label_available_at_ms'],
+            // Only an absent historic field can use the original fallback.
+            // A present null is not a finalized Action label.
+            'action_label_available_at_ms' => $legacyActionTime ? $row['label_available_at_ms'] : $row['action_label_available_at_ms'],
+            'action_time_basis' => $legacyActionTime ? 'legacy_shared_timestamp' : 'explicit',
+            'feature_weights' => $weights, 'vector' => $vector,
+            'outcome' => $row['label'] ?? null, 'action' => $row['action_label'] ?? null,
+        ];
+    }
+
+    /**
+     * Preserve the scoring prefix, including unlabelled decisions used by the balance replay.
+     * Append training-only rows once, even when both targets can use them. This includes
+     * days before the scoring window and rows skipped by the scoring sampler.
+     */
+    private function appendTrainingRows(DatasetRows $dataset, array $keys, array &$rows, array $targets, int $asOfMs): void
+    {
+        $cutoffs = array_map(static fn (array $task): ?int => $task['holdout']['test_from_ms'], $targets);
+        $until = max($cutoffs);
+        if ($until === null) {
+            return;
+        }
+        $sampled = array_flip(array_column($rows, 'source_index'));
+        $initial = memory_get_usage();
+        $limit = ini_parse_quantity((string) ini_get('memory_limit'));
+        foreach ($dataset->metadata() as $entry) {
+            if ($entry['decision_at_ms'] >= $until) {
+                break;
+            }
+            $index = $entry['index'];
+            if (isset($sampled[$index])) {
+                continue;
+            }
+            $row = $this->normalize($dataset->at($index), $index, $keys);
+            foreach ($targets as $target => $task) {
+                if ($cutoffs[$target] !== null && $row['decision_at_ms'] < $cutoffs[$target]
+                    && $this->exclusion($row, $target, $task['classes'], $task['label_time_key'], $asOfMs) === null) {
+                    $rows[] = $row;
+                    break;
+                }
+            }
+            // Reserve space for split indices, canonical JSON and worker inputs.
+            // A history that cannot fit must be reported in full as unavailable.
+            if (count($rows) % 256 === 0 && $limit > 0 && $initial + 5 * (memory_get_usage() - $initial) > $limit) {
+                throw new OverflowException('Full tournament training history exceeds the available memory budget.');
+            }
+        }
+    }
+
+    private function exclusion(array $row, string $target, array $classes, string $timeKey, int $asOfMs): ?string
+    {
+        return match (true) {
+            $row[$target] === null => 'missing_label',
+            ! in_array($row[$target], $classes, true) => 'invalid_label',
+            ! is_int($row[$timeKey]) || $row[$timeKey] <= $row['decision_at_ms'] => 'missing_or_invalid_label_time',
+            $row[$timeKey] > $asOfMs => 'immature_label',
+            default => null,
+        };
+    }
+
+    private function historyHash(array $rows, int $sampleCount, string $sampleHash): string
+    {
+        $hash = hash_init('sha256');
+        hash_update($hash, self::TRAINING_POLICY.$sampleHash);
+        for ($i = $sampleCount; $i < count($rows); $i++) {
+            hash_update($hash, ComparisonDigest::encode($rows[$i])."\n");
+        }
+
+        return hash_final($hash);
+    }
+
+    /** Choose all evaluation dates before expanding any training split. */
+    private function expandTraining(array $rows, array &$targets, string $historyHash, int $sampleCount, int $asOfMs): void
+    {
+        $positions = array_column($rows, 'source_index');
+        asort($positions, SORT_NUMERIC);
+        foreach ($targets as $target => &$task) {
+            $timeKey = $task['label_time_key'];
+            $cutoff = $task['holdout']['test_from_ms'];
+            $pool = [];
+            foreach ($positions as $i => $_) {
+                $row = $rows[$i];
+                if ($cutoff === null || $row['decision_at_ms'] >= $cutoff) {
+                    break;
+                }
+                if ($this->exclusion($row, $target, $task['classes'], $timeKey, $asOfMs) === null) {
+                    $pool[] = $i;
+                    if ($i >= $sampleCount && $row[$timeKey] < $cutoff && $target === 'action' && $row['action_time_basis'] === 'legacy_shared_timestamp') {
+                        $task['legacy_action_times']++;
+                    }
+                }
+            }
+            foreach ($task['folds'] as $ordinal => $fold) {
+                $past = [];
+                foreach ($pool as $i) {
+                    if ($rows[$i]['decision_at_ms'] >= $fold['test_from_ms']) {
+                        break;
+                    }
+                    $past[] = $i;
+                }
+                $task['folds'][$ordinal] = $this->split($rows, $historyHash, $target, $timeKey, $past, $fold['test']);
+            }
+            $task['holdout'] = $this->split($rows, $historyHash, $target, $timeKey, $pool, $task['holdout']['test']);
+            $first = $task['holdout']['train'][0] ?? null;
+            $task['training_from_ms'] = $first === null ? null : $rows[$first]['decision_at_ms'];
+            $task['target_sha256'] = ComparisonDigest::hash(['training_history_sha256' => $historyHash,
+                'target' => $target, 'indices' => $task['indices']]);
+        }
+        unset($task);
+    }
+
+    /** Persist exactly one immutable copy of a verified comparison. */
     public function freeze(string $datasetId, int $maxRows = ResearchTournament::DEFAULT_MAX_ROWS): string
     {
         return $this->persist($this->prepare($datasetId, $maxRows));
@@ -120,7 +238,13 @@ final class TournamentComparison
     /** @return array{market: string, reason?: string, hash?: string, balance?: array} */
     public function forEligibleDispatch(string $datasetId, int $maxRows, bool $preview): array
     {
-        $cohort = $this->prepare($datasetId, $maxRows);
+        try {
+            $cohort = $this->prepare($datasetId, $maxRows);
+        } catch (OverflowException $error) {
+            $source = $this->datasets->manifest($datasetId);
+
+            return ['market' => implode(' ', [$source['exchange'], $source['symbol'], $source['period']]), 'reason' => $error->getMessage()];
+        }
         $market = implode(' ', [$cohort['exchange'], $cohort['symbol'], $cohort['period']]);
         $check = app(TournamentBalanceComparison::class)->preflight($cohort, $preview);
         if (isset($check['reason'])) {
@@ -165,21 +289,35 @@ final class TournamentComparison
             throw new RuntimeException('Tournament comparison missing or checksum mismatch.');
         }
         $cohort = json_decode($record->payload, true, flags: JSON_THROW_ON_ERROR);
-        if (($cohort['version'] ?? null) !== self::VERSION || $cohort['dataset_id'] !== $record->dataset_id
+        $sampleCount = $cohort['sampled_rows'] ?? -1;
+        $current = ($cohort['version'] ?? null) === self::VERSION;
+        if ((! $current && ($cohort['version'] ?? null) !== self::LEGACY_VERSION) || $cohort['dataset_id'] !== $record->dataset_id
             || self::marketKey($cohort) !== $record->market_key
             || $cohort['feature_version'] !== FeatureEngine::VERSION
             || $cohort['schema_version'] !== FeatureSchema::VERSION || $cohort['normalization'] !== NormalizedVector::VERSION
             || $cohort['label_definition']['version'] !== SemanticLabels::VERSION
-            || $cohort['sampled_rows'] !== count($cohort['rows'])
-            || count($cohort['rows']) > 4000 || ! hash_equals($cohort['sample_sha256'], ComparisonDigest::hash($cohort['rows']))) {
+            || ! is_int($sampleCount) || $sampleCount < 0 || $sampleCount > 4000 || $sampleCount > $cohort['sample_limit']
+            || $sampleCount + ($current ? $cohort['supplemental_rows'] : 0) !== count($cohort['rows'])
+            || count($cohort['rows']) > $cohort['source_rows']) {
             throw new RuntimeException('Incompatible tournament comparison.');
         }
+        $sample = array_slice($cohort['rows'], 0, $sampleCount);
+        if (! hash_equals($cohort['sample_sha256'], ComparisonDigest::hash($sample))) {
+            throw new RuntimeException('Tournament scoring sample mismatch.');
+        }
+        $expected = [];
         foreach (self::TARGETS as $target => $classes) {
-            // Verify target membership, chronology, and every split digest.
-            $expected = $this->target($cohort['rows'], $cohort['sample_sha256'], $target, $classes, $cohort['history_as_of_ms']);
-            if (ComparisonDigest::hash($cohort['targets'][$target]) !== ComparisonDigest::hash($expected)) {
-                throw new RuntimeException('Tournament comparison split mismatch.');
+            $expected[$target] = $this->target($sample, $cohort['sample_sha256'], $target, $classes, $cohort['history_as_of_ms']);
+        }
+        if ($current) {
+            $historyHash = $this->historyHash($cohort['rows'], $sampleCount, $cohort['sample_sha256']);
+            if ($cohort['training_policy'] !== self::TRAINING_POLICY || ! hash_equals($historyHash, $cohort['training_history_sha256'])) {
+                throw new RuntimeException('Tournament training history mismatch.');
             }
+            $this->expandTraining($cohort['rows'], $expected, $historyHash, $sampleCount, $cohort['history_as_of_ms']);
+        }
+        if (ComparisonDigest::hash($cohort['targets']) !== ComparisonDigest::hash($expected)) {
+            throw new RuntimeException('Tournament comparison split mismatch.');
         }
 
         return $cohort;
@@ -212,14 +350,9 @@ final class TournamentComparison
         $excluded = ['missing_label' => 0, 'invalid_label' => 0, 'missing_or_invalid_label_time' => 0, 'immature_label' => 0];
         $legacyTimes = 0;
         foreach ($rows as $index => $row) {
-            if ($row[$target] === null) {
-                $excluded['missing_label']++;
-            } elseif (! in_array($row[$target], $classes, true)) {
-                $excluded['invalid_label']++;
-            } elseif (! is_int($row[$timeKey]) || $row[$timeKey] <= $row['decision_at_ms']) {
-                $excluded['missing_or_invalid_label_time']++;
-            } elseif ($row[$timeKey] > $asOfMs) {
-                $excluded['immature_label']++;
+            $reason = $this->exclusion($row, $target, $classes, $timeKey, $asOfMs);
+            if ($reason !== null) {
+                $excluded[$reason]++;
             } else {
                 $indices[] = $index;
                 $legacyTimes += (int) ($target === 'action' && $row['action_time_basis'] === 'legacy_shared_timestamp');

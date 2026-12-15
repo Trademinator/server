@@ -12,6 +12,8 @@ final class EvaluatedResearchFit
 
     public const MAX_BYTES = 4 * 1024 * 1024;
 
+    private const MAX_UNPACKED_BYTES = 32 * 1024 * 1024;
+
     public static function freeze(array $state, array $input): array
     {
         $artifact = [
@@ -27,6 +29,10 @@ final class EvaluatedResearchFit
             'state' => $state,
         ];
         $bytes = serialize($artifact);
+        // KNN retains the training vectors. Keep the stored limit and the exact fitted state.
+        if (strlen($bytes) > self::MAX_BYTES && strlen($bytes) <= self::MAX_UNPACKED_BYTES) {
+            $bytes = gzencode($bytes, 6) ?: $bytes;
+        }
         if (strlen($bytes) > self::MAX_BYTES) {
             throw new RuntimeException('Evaluated fitted artifact exceeds the bounded storage limit.');
         }
@@ -40,6 +46,12 @@ final class EvaluatedResearchFit
         if (($fit['version'] ?? null) !== self::VERSION || $bytes === false || strlen($bytes) > self::MAX_BYTES
             || ! is_string($fit['sha256'] ?? null) || ! hash_equals($fit['sha256'], hash('sha256', $bytes))) {
             throw new RuntimeException('Evaluated fit checksum or format mismatch.');
+        }
+        if (str_starts_with($bytes, "\x1f\x8b")) {
+            $bytes = gzdecode($bytes, self::MAX_UNPACKED_BYTES);
+            if ($bytes === false) {
+                throw new RuntimeException('Invalid or oversized compressed evaluated fit.');
+            }
         }
         // Only private artifacts written by the isolated evaluator, verified against
         // the independently recorded checksum, are ever decoded.

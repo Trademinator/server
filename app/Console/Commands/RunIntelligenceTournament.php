@@ -12,7 +12,7 @@ use Throwable;
 final class RunIntelligenceTournament extends Command
 {
     protected $signature = 'trademinator:tournament {dataset? : Frozen research dataset UUID, omitted with --all}
-        {--max-rows=2400 : Maximum candles within the latest 30 dataset days (100 to 4000)}
+        {--max-rows=2400 : Scoring sample within the last 30 days (100 to 4000). Training uses all eligible history}
         {--all : Queue each currently published market dataset}';
 
     protected $description = 'Queue research-only Rubix Outcome and Action tournaments on the dedicated tournament queue';

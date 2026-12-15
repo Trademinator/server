@@ -75,13 +75,18 @@
             <h2>Frozen comparison cohort</h2>
             <dl class="owner-details">
                 <dt>Source / sampled / window rows</dt><dd>{{ $cohort['source_rows'] }} / {{ $cohort['sampled_rows'] }} / {{ $cohort['window_rows'] }}</dd>
-                <dt>History window</dt><dd><x-display-time :value="$cohort['history_from_ms']" unit="milliseconds" /> → <x-display-time :value="$cohort['history_as_of_ms']" unit="milliseconds" /></dd>
+                <dt>Scoring window</dt><dd><x-display-time :value="$cohort['history_from_ms']" unit="milliseconds" /> → <x-display-time :value="$cohort['history_as_of_ms']" unit="milliseconds" /></dd>
+                <dt>Training history</dt>
+                <dd>{{ isset($cohort['training_policy']) ? 'All eligible history before each test, using only labels already known at that time.' : 'Sampled rows from the scoring window only.' }}</dd>
                 <dt>Feature contract</dt><dd>{{ $cohort['schema'] }} · {{ $cohort['feature_version'] }} · {{ $cohort['normalization'] }}<br>{{ implode(', ', $cohort['feature_keys']) }}</dd>
                 <dt>Outcome horizon / lookback</dt><dd>{{ $cohort['label_definition']['horizon'] ?? '—' }} / {{ $cohort['label_definition']['lookback'] ?? '—' }}</dd>
                 <dt>Sampling</dt><dd>{{ $cohort['sample_policy'] }}</dd>
             </dl>
             @foreach($cohort['targets'] as $target => $t)
-                <h3>{{ ucfirst($target) }} · {{ $t['eligible_rows'] }} eligible rows</h3>
+                <h3>{{ ucfirst($target) }} · {{ $t['eligible_rows'] }} eligible rows in the scoring sample</h3>
+                @if(isset($t['training_from_ms']))
+                    <p class="owner-muted">Earliest training decision <x-display-time :value="$t['training_from_ms']" unit="milliseconds" /></p>
+                @endif
                 <p class="owner-muted">Exclusions: {{ $fmt::value($t['excluded']) }} · Legacy shared Action maturity timestamps: {{ $t['legacy_action_times'] }}</p>
                 <div class="owner-scroll"><table class="owner-table"><thead><tr><th>Split</th><th>Train / test</th><th>Purged</th><th>Test start / end</th><th>Training labels available by</th><th>Digest</th></tr></thead><tbody>
                 @foreach($t['splits'] as $split)

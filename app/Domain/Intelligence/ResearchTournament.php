@@ -9,7 +9,7 @@ use Throwable;
 
 /**
  * Shadow-only Rubix tournament. Never writes intelligence_heads or publishes
- * model artifacts. All candidates share the same time-safe, bounded sample.
+ * model artifacts. Scoring is sampled, training uses every eligible prior row.
  */
 final class ResearchTournament
 {
@@ -61,6 +61,7 @@ final class ResearchTournament
             'source_rows_sha256' => $cohort['source_rows_sha256'],
             'source_manifest_sha256' => $cohort['source_manifest_sha256'],
             'sample_sha256' => $cohort['sample_sha256'],
+            'comparison_version' => $cohort['version'], 'training_policy' => $cohort['training_policy'] ?? null,
             'evaluator_version' => self::VERSION, 'rubix_version' => InstalledVersions::getPrettyVersion('rubix/ml'),
             'candidates' => $candidates, 'thresholds' => $thresholds,
             'execution_mode' => $isolate ? 'isolated' : 'inline',
@@ -79,7 +80,7 @@ final class ResearchTournament
                 'status' => 'research_only', 'dataset_id' => $cohort['dataset_id'],
                 'run_id' => $runId, 'cohort_sha256' => $cohortHash,
                 'run_manifest_sha256' => ComparisonDigest::hash($manifest),
-                'comparison_version' => TournamentComparison::VERSION,
+                'comparison_version' => $cohort['version'], 'training_policy' => $cohort['training_policy'] ?? null,
                 'exchange' => $cohort['exchange'], 'symbol' => $cohort['symbol'], 'period' => $cohort['period'],
                 'schema' => $cohort['schema'], 'feature_keys' => $cohort['feature_keys'], 'source_rows' => $cohort['source_rows'],
                 'source_rows_sha256' => $cohort['source_rows_sha256'], 'sample_sha256' => $cohort['sample_sha256'],

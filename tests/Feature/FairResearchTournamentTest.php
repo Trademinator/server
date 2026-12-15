@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Intelligence\EvaluatedResearchFit;
 use App\Domain\Intelligence\FairIncumbentComparison;
 use App\Domain\Intelligence\FairResearchTournament;
 use App\Domain\Intelligence\FairTournamentMetrics;
@@ -89,6 +90,31 @@ it('freezes equal search spaces, selects only on folds and repeats seeded observ
     $this->assertDatabaseEmpty('tournament_shadow_models');
     $this->assertDatabaseEmpty('market_signals');
 })->skip(fn () => extension_loaded('tensor'), 'Native tensor seeding is intentionally not qualified.');
+
+it('scores a bounded holdout in an isolated worker with a full training set larger than the old input and fit limits', function () {
+    $source = IntelligenceFixtures::snapshot(25000, period: '1h');
+    $comparison = app(TournamentComparison::class);
+    $hash = $comparison->freeze($source['dataset_id'], 100);
+    $cohort = $comparison->load($hash);
+    $service = app(FairResearchTournament::class);
+    $manifest = $service->manifest($hash, $cohort, 90, 'distributed');
+    $split = $cohort['targets']['action']['holdout'];
+    $variants = $manifest['candidates']['action']['weighted_knn'];
+    $id = array_key_first($variants);
+    $result = $service->evaluateSplit($cohort['rows'], 'action', 'weighted_knn', $id, $variants[$id], $split,
+        $manifest['thresholds']['action'], $manifest['runtime'], hrtime(true) + 60_000_000_000, true, true, true);
+    expect($result['status'])->toBe('evaluated', $result['reason'] ?? '')
+        ->and($result['evaluated'])->toBe(20);
+    $fit = $result['fitted_artifact'];
+    $artifact = EvaluatedResearchFit::decode($fit);
+    expect($artifact['training_rows'])->toBeGreaterThan(24000)
+        ->and($artifact['training_rows'])->toBe(count($split['train']))
+        ->and($artifact['trained_until_ms'])->toBeLessThan($split['test_from_ms'])
+        ->and(strlen(serialize($artifact)))->toBeGreaterThan(EvaluatedResearchFit::MAX_BYTES)
+        ->and(strlen(base64_decode($fit['base64'], true)))->toBeLessThan(EvaluatedResearchFit::MAX_BYTES);
+    $fit['sha256'] = str_repeat('0', 64);
+    expect(fn () => EvaluatedResearchFit::decode($fit))->toThrow(RuntimeException::class, 'checksum');
+});
 
 it('rejects an incumbent trained on the comparison and scores an actual earlier automatic Outcome artifact on a later holdout', function () {
     $source = IntelligenceFixtures::snapshot(240);

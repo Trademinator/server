@@ -101,6 +101,7 @@ final class FairResearchTournament
         return [
             'version' => TournamentRunStore::VERSION, 'evaluator_version' => self::VERSION,
             'metrics_version' => FairTournamentMetrics::VERSION, 'cohort_sha256' => $hash,
+            'comparison_version' => $cohort['version'], 'training_policy' => $cohort['training_policy'] ?? null,
             'dataset_id' => $cohort['dataset_id'], 'exchange' => $cohort['exchange'], 'symbol' => $cohort['symbol'], 'period' => $cohort['period'],
             'source_rows_sha256' => $cohort['source_rows_sha256'], 'source_manifest_sha256' => $cohort['source_manifest_sha256'],
             'sample_sha256' => $cohort['sample_sha256'], 'runtime' => $runtime, 'candidates' => $plans, 'thresholds' => $thresholds,

@@ -10,7 +10,7 @@ final class FreezeTournamentComparison extends Command
 {
     protected $signature = 'trademinator:tournament-cohort
         {dataset? : Frozen source dataset UUID}
-        {--max-rows=2400 : Maximum sampled rows (100 to 4000)}
+        {--max-rows=2400 : Maximum scoring rows (100 to 4000). Training uses all eligible history}
         {--inspect= : Verify and inspect an existing cohort SHA-256 without writing}';
 
     protected $description = 'Freeze or inspect immutable research comparison inputs without training or promotion';

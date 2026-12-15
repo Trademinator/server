@@ -378,12 +378,29 @@ final class OwnerTournamentReport
         if ($hash === null) {
             return null;
         }
-        $row = DB::table('tournament_comparison_cohorts')->where('cohort_sha256', $hash)->first(['dataset_id', 'market_key',
-            DB::raw('CASE WHEN LENGTH(payload) <= '.self::MAX_COHORT_BYTES.' THEN payload ELSE NULL END AS payload')]);
+        // Verify the complete frozen input, but keep training vectors out of the PHP report.
+        $sqlite = DB::connection()->getDriverName() === 'sqlite';
+        $query = DB::table('tournament_comparison_cohorts')->where('cohort_sha256', $hash)
+            ->select(['dataset_id', 'market_key'])
+            ->selectRaw("CASE WHEN JSON_VALID(payload) THEN JSON_REMOVE(payload, '$.rows') END AS metadata");
+        if ($sqlite) {
+            // SQLite has no built-in SHA-256. Bound the checksum read independently of JSON decoding.
+            $limit = ini_parse_quantity((string) ini_get('memory_limit'));
+            $query->selectRaw('CASE WHEN LENGTH(payload) <= ? THEN payload END AS original', [
+                $limit > 0 ? intdiv($limit, 4) : PHP_INT_MAX,
+            ]);
+        } else {
+            $query->selectRaw('SHA2(payload, 256) AS digest');
+        }
+        $row = $query->first();
         if ($row === null) {
             throw new RuntimeException('Frozen cohort missing.');
         }
-        $data = $this->decode($row->payload, $hash);
+        $digest = $sqlite ? hash('sha256', $row->original ?? '') : $row->digest;
+        if (! is_string($digest) || ! hash_equals($hash, $digest) || strlen($row->metadata ?? '') > self::MAX_COHORT_BYTES) {
+            throw new RuntimeException('Missing, oversized or checksum-invalid evidence.');
+        }
+        $data = $this->decode($row->metadata);
         if ($row->dataset_id !== $run['row']->dataset_id || $row->market_key !== $run['row']->market_key
             || ($data['dataset_id'] ?? null) !== $row->dataset_id || ($data['sample_sha256'] ?? null) !== ($run['manifest']['sample_sha256'] ?? null)
             || ($data['source_manifest_sha256'] ?? null) !== ($run['manifest']['source_manifest_sha256'] ?? null)
@@ -393,10 +410,10 @@ final class OwnerTournamentReport
         }
         $summary = array_intersect_key($data, array_flip(['version', 'source_rows', 'sampled_rows', 'window_rows', 'sample_limit',
             'history_days', 'history_from_ms', 'history_as_of_ms', 'schema', 'feature_keys', 'feature_version', 'normalization',
-            'label_definition', 'action_label_analysis', 'sample_policy', 'missing_policy']));
+            'label_definition', 'action_label_analysis', 'sample_policy', 'missing_policy', 'training_policy', 'supplemental_rows']));
         foreach (TournamentComparison::TARGETS as $target => $_) {
             $t = $data['targets'][$target];
-            $summary['targets'][$target] = ['eligible_rows' => count($t['indices']), ...array_intersect_key($t, array_flip(['excluded', 'legacy_action_times', 'target_sha256']))];
+            $summary['targets'][$target] = ['eligible_rows' => count($t['indices']), ...array_intersect_key($t, array_flip(['excluded', 'legacy_action_times', 'target_sha256', 'training_from_ms']))];
             foreach ([...$t['folds'], $t['holdout']] as $i => $split) {
                 $summary['targets'][$target]['splits'][] = [
                     'name' => $i === count($t['folds']) ? 'Holdout' : 'Fold '.($i + 1),

@@ -42,11 +42,13 @@ it('freezes the identical chronological sample and target splits once across rep
     $hash = $service->freeze($manifest['dataset_id'], 120);
     expect($service->freeze($manifest['dataset_id'], 120))->toBe($hash);
     $cohort = $service->load($hash);
+    $sample = array_slice($cohort['rows'], 0, $cohort['sampled_rows']);
     expect($cohort['source_rows'])->toBe(1000)
         ->and($cohort['sampled_rows'])->toBe(120)
         ->and($cohort['window_rows'])->toBe(718)
         ->and($cohort['source_rows_sha256'])->toBe($manifest['rows_sha256'])
-        ->and($cohort['sample_sha256'])->toBe(ComparisonDigest::hash($cohort['rows']))
+        ->and($cohort['sample_sha256'])->toBe(ComparisonDigest::hash($sample))
+        ->and($cohort['training_policy'])->toBe(TournamentComparison::TRAINING_POLICY)
         ->and($cohort['history_from_ms'])->toBe($manifest['as_of_ms'] - 30 * 86400000);
     $expectedPositions = [];
     $eligible = range(282, 999);
@@ -55,11 +57,19 @@ it('freezes the identical chronological sample and target splits once across rep
             $expectedPositions[] = $position;
         }
     }
-    expect(array_column($cohort['rows'], 'source_index'))->toBe($expectedPositions);
+    expect(array_column($sample, 'source_index'))->toBe($expectedPositions);
     foreach ($cohort['targets'] as $target) {
         $holdout = $target['holdout'];
         expect($target['folds'])->toHaveCount(3);
         foreach ([...$target['folds'], $holdout] as $split) {
+            $training = TournamentComparison::materialize($cohort['rows'], $split['train']);
+            $firstTest = $sample[$split['test'][0]]['source_index'];
+            // Labels in the fixture mature two intervals after each decision.
+            expect(array_column($training, 'source_index'))->toBe(range(0, $firstTest - 3))
+                ->and($split['test_from_ms'])->toBeGreaterThanOrEqual($cohort['history_from_ms'])
+                ->and($split['test_until_ms'])->toBeLessThanOrEqual($cohort['history_as_of_ms'])
+                ->and(max($split['test']))->toBeLessThan($cohort['sampled_rows'])
+                ->and($split['purged_rows'])->toBe(2);
             expect(array_intersect($split['train'], $split['test']))->toBe([])
                 ->and($split['train_labels_available_by_ms'])->toBeLessThan($split['test_from_ms']);
         }
@@ -72,6 +82,42 @@ it('freezes the identical chronological sample and target splits once across rep
     expect($service->freeze($manifest['dataset_id'], 100))->not->toBe($hash);
     $this->assertDatabaseCount('tournament_comparison_cohorts', 2);
     $this->assertDatabaseEmpty('intelligence_tournament_runs');
+});
+
+it('adds historical labels only after maturity for each target and keeps scoring dates and replay positions fixed', function () {
+    $source = IntelligenceFixtures::snapshot(1000, period: '1h');
+    $service = app(TournamentComparison::class);
+    $original = $service->prepare($source['dataset_id'], 120);
+    $boundary = $original['targets']['action']['folds'][0]['test_from_ms'];
+    $source = comparisonEditRows($source, function (array &$rows) use ($boundary): void {
+        $rows[0]['action_label_available_at_ms'] = $boundary;
+        $rows[1]['action_label_available_at_ms'] = null;
+        $rows[2]['action_label_available_at_ms'] = $rows[2]['decision_at_ms'];
+        $rows[3]['action_label'] = 'other';
+        $rows[4]['action_label_available_at_ms'] = $rows[4]['label_available_at_ms'];
+        $rows[4]['label_available_at_ms'] = $boundary;
+    });
+    $hash = $service->freeze($source['dataset_id'], 120);
+    File::deleteDirectory(app(DatasetStore::class)->directory($source['dataset_id']));
+    $cohort = $service->load($hash);
+    expect($cohort['sample_sha256'])->toBe($original['sample_sha256'])
+        ->and($cohort['training_history_sha256'])->not->toBe($original['training_history_sha256']);
+    foreach (['action', 'outcome'] as $target) {
+        $before = $original['targets'][$target];
+        $after = $cohort['targets'][$target];
+        expect(array_column($after['folds'], 'test'))->toBe(array_column($before['folds'], 'test'))
+            ->and($after['holdout']['test'])->toBe($before['holdout']['test'])
+            ->and($after['folds'][0]['split_sha256'])->not->toBe($before['folds'][0]['split_sha256']);
+    }
+    $training = static fn (string $target, int $fold): array => array_column(
+        TournamentComparison::materialize($cohort['rows'], $cohort['targets'][$target]['folds'][$fold]['train']), 'source_index');
+    expect($training('action', 0))->not->toContain(0, 1, 2, 3)
+        ->and($training('action', 0))->toContain(4)
+        ->and($training('action', 1))->toContain(0)
+        ->and($training('action', 1))->not->toContain(1, 2, 3)
+        ->and($training('outcome', 0))->toContain(0, 1, 2, 3)
+        ->and($training('outcome', 0))->not->toContain(4)
+        ->and($training('outcome', 1))->toContain(4);
 });
 
 it('excludes future or missing target labels without discarding the other target or inventing maturity', function () {

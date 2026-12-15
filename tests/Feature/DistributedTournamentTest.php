@@ -418,7 +418,16 @@ it('starts only subscribed ready selected-period heads with present source artif
 
     $manifest = json_decode($run->manifest, true, flags: JSON_THROW_ON_ERROR);
     $balance = $manifest['thresholds']['action']['balance'];
-    expect($balance['status'])->toBe('ready')->and($balance['windows'])->toHaveCount(4);
+    expect($balance['status'])->toBe('ready')->and($balance['windows'])->toHaveCount(4)
+        ->and($manifest['training_policy'])->toBe(TournamentComparison::TRAINING_POLICY);
+    $shortHistory = $manifest;
+    unset($shortHistory['training_policy'], $shortHistory['comparison_version']);
+    $bytes = ComparisonDigest::encode($shortHistory);
+    DB::table('intelligence_tournament_runs')->where('run_id', $run->run_id)->update([
+        'manifest' => $bytes, 'manifest_sha256' => hash('sha256', $bytes),
+    ]);
+    $this->artisan('trademinator:tournament-dispatch', ['--eligible' => true, '--dry-run' => true])
+        ->expectsOutputToContain('Ready: kraken BTC/USD 1m')->assertSuccessful();
     foreach ([['status' => 'unavailable', 'reason' => 'market_rules_unavailable'],
         ['status' => 'ready', 'missing' => ['fold' => 'missing_or_unverified_candles']]] as $unusable) {
         $manifest['thresholds']['action']['balance'] = $unusable;

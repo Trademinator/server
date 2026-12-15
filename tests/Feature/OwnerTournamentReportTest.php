@@ -116,7 +116,9 @@ it('renders live durable progress, then exact stored rankings, worker history, a
     $hash = app(TournamentComparison::class)->freeze($source['dataset_id'], 240);
     $run = app(DistributedTournament::class)->start($hash);
     $this->actingAs($owner)->get('/owner/tournaments')->assertOk()->assertSee($run)->assertSee('BTC/USD')->assertSee('73 scheduled steps terminal')->assertSee('Shadow decision pending');
-    $this->get('/owner/tournaments/'.$run)->assertOk()->assertSee('Rankings pending')->assertSee('data-tournament-progress', false)->assertSee('Frozen comparison cohort')->assertDontSee('lease_token');
+    $this->get('/owner/tournaments/'.$run)->assertOk()->assertSee('Rankings pending')->assertSee('data-tournament-progress', false)
+        ->assertSee('Frozen comparison cohort')->assertSee('Scoring window')->assertSee('All eligible history before each test')
+        ->assertSee('Earliest training decision')->assertDontSee('lease_token');
     $this->getJson('/owner/tournaments/'.$run.'/progress')->assertOk()->assertHeader('Cache-Control', 'no-store, private')
         ->assertJsonPath('status', 'running')->assertJsonPath('progress.total', 73)->assertJsonPath('progress.completed', 0)
         ->assertJsonMissingPath('progress.lease_token');
@@ -191,6 +193,24 @@ it('renders live durable progress, then exact stored rankings, worker history, a
     $this->get('/owner/tournaments/'.$run)->assertOk()->assertSee('Tournament evidence unavailable')->assertDontSee('Outcome leaderboard');
     $this->get('/owner/tournaments?scope=history&q='.$run)->assertOk()->assertSee('No verified terminal ranking');
 })->skip(fn () => extension_loaded('tensor'), 'Native tensor deterministic fitting is not qualified.');
+
+it('displays full training counts without decoding the training vectors and detects changes to them', function () {
+    $source = IntelligenceFixtures::snapshot(1000, period: '1h');
+    $hash = app(TournamentComparison::class)->freeze($source['dataset_id'], 120);
+    $run = app(DistributedTournament::class)->start($hash);
+    $reports = app(OwnerTournamentReport::class);
+    $detail = $reports->readRun($run);
+    $summary = $reports->cohort($hash, $detail);
+    expect($summary)->not->toHaveKey('rows')
+        ->and($summary['sampled_rows'])->toBe(120)
+        ->and($summary['targets']['action']['splits'][0]['train'])->toBeGreaterThan(120);
+
+    $frozen = DB::table('tournament_comparison_cohorts')->where('cohort_sha256', $hash);
+    $cohort = json_decode($frozen->value('payload'), true, flags: JSON_THROW_ON_ERROR);
+    $cohort['rows'][120]['vector'][0] = 0.125;
+    $frozen->update(['payload' => ComparisonDigest::encode($cohort)]);
+    expect(fn () => $reports->cohort($hash, $detail))->toThrow(RuntimeException::class, 'checksum');
+});
 
 it('paginates immutable attempts, isolates latest per market, and shows legacy projections separately', function () {
     $owner = tournamentOwner();

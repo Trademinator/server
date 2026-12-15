@@ -2,6 +2,7 @@
 
 use App\Domain\Intelligence\ModelEvaluation;
 use App\Domain\Intelligence\ResearchTournament;
+use App\Domain\Intelligence\TournamentComparison;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Tests\Support\IntelligenceFixtures;
@@ -86,14 +87,17 @@ it('isolates candidate training into bounded PHP subprocesses without changing p
     $this->assertDatabaseCount('intelligence_heads', 0);
 });
 
-it('limits the tournament to the last 30 days of its frozen dataset without changing the model expiration', function () {
-    $manifest = IntelligenceFixtures::snapshot(125);
+it('limits scoring to the last 30 days and trains on older eligible history', function () {
+    $manifest = IntelligenceFixtures::snapshot(240, period: '4h');
     $report = app(ResearchTournament::class)->run($manifest['dataset_id'], 120);
 
     expect($report['history_days'])->toBe(30)
         ->and($report['history_as_of_ms'])->toBe($manifest['as_of_ms'])
         ->and($report['history_from_ms'])->toBe(max(0, $manifest['as_of_ms'] - 30 * 86_400_000))
-        ->and($report['sample_limit'])->toBe(120);
+        ->and($report['sample_limit'])->toBe(120)
+        ->and($report['training_policy'])->toBe(TournamentComparison::TRAINING_POLICY)
+        ->and($report['tasks']['action']['train_rows'])->toBeGreaterThan(120)
+        ->and($report['tasks']['action']['holdout_from_ms'])->toBeGreaterThanOrEqual($report['history_from_ms']);
 });
 
 it('reports insufficient research history without claiming measured evaluation results', function () {

@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Domain\Intelligence\DistributedTournament;
 use App\Domain\Intelligence\TournamentBalanceComparison;
+use App\Domain\Intelligence\TournamentComparison;
 use App\Domain\Intelligence\TournamentDispatchCandidates;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +16,7 @@ final class DispatchFairTournament extends Command
         {--eligible : Prepare a bounded batch of currently eligible subscribed market heads}
         {--dry-run : Preview --eligible without saving cohorts, starting runs or dispatching jobs}
         {--limit=4 : Maximum markets for --eligible, 1 to 8}
-        {--max-rows=2400 : Sample cap for --eligible}';
+        {--max-rows=2400 : Scoring sample cap for --eligible. Training uses all eligible history}';
 
     protected $description = 'Create durable fair research tournament work on the existing tournament queue';
 
@@ -55,6 +56,7 @@ final class DispatchFairTournament extends Command
                         || DB::table('intelligence_tournament_runs as r')->join('tournament_distributed_runs as d', 'd.run_id', '=', 'r.run_id')
                             ->where('r.dataset_id', $head->dataset_id)->where('d.phase', 'completed')
                             ->where('r.manifest->selection_policy', TournamentBalanceComparison::SELECTION)
+                            ->where('r.manifest->training_policy', TournamentComparison::TRAINING_POLICY)
                             ->where('r.manifest->thresholds->action->balance->status', 'ready')
                             // MariaDB's JSON_VALUE only returns scalars. The empty list is a JSON array.
                             ->whereRaw("JSON_EXTRACT(r.manifest, '$.thresholds.action.balance.missing') = ?", ['[]'])->exists()) {
