@@ -5,9 +5,9 @@ namespace App\Http\Controllers\Markets;
 use App\Domain\Intelligence\CoinGeckoReadiness;
 use App\Domain\Intelligence\IntelligenceReadiness;
 use App\Domain\Intelligence\ModelStore;
+use App\Domain\Intelligence\SignalAbstention;
 use App\Domain\Intelligence\SignalFreshness;
 use App\Domain\Intelligence\SignalJournal;
-use App\Domain\Intelligence\SignalAbstention;
 use App\Domain\MarketData\MarketCatalog;
 use App\Http\Controllers\Controller;
 use App\Models\Market;
@@ -36,7 +36,7 @@ final class IntelligenceController extends Controller
                 $modelReady = ModelStore::isReadyReport($report);
                 $reason = match (true) {
                     $report === null => 'no_model',
-                    ! $modelReady => ModelStore::intelligenceReadiness($report)['outcome']['reason']
+                    ! $modelReady => ModelStore::intelligenceReadiness($report)['action']['reason']
                         ?? ($report['reason'] ?? 'model_unavailable'),
                     default => 'awaiting_recording',
                 };
@@ -73,8 +73,7 @@ final class IntelligenceController extends Controller
 
         $trainingStates = ModelStore::intelligenceReadiness($trainingReport);
         $trainingReason = $period === null ? 'period_pending'
-            : (! $trainingStates['outcome']['ready'] ? $trainingStates['outcome']['reason']
-                : (! $trainingStates['action']['ready'] ? $trainingStates['action']['reason'] : 'awaiting_recording'));
+            : (! $trainingStates['action']['ready'] ? $trainingStates['action']['reason'] : 'awaiting_recording');
         $progress = $readiness->describe($item->market->exchange->class, $item->market->symbol, $period,
             $item->market->feed, $trainingReport, $signal, $trainingReason);
 

@@ -4,6 +4,7 @@ use App\Domain\Features\FeatureEngine;
 use App\Domain\Intelligence\IntelligenceTrainer;
 use App\Domain\Intelligence\KnowledgeWindow;
 use App\Domain\Intelligence\ModelStore;
+use App\Domain\Intelligence\SignalDecisionMatrix;
 use App\Domain\Intelligence\WeightedKnn;
 use App\Domain\Research\FeatureSchema;
 use App\Models\MarketFeed;
@@ -163,6 +164,74 @@ it('preserves the healthy published signal and its thresholds when a newer train
 
     $this->assertDatabaseHas('intelligence_heads', ['model_id' => $published['model_id']]);
 });
+
+it('shows an Action recommendation with its own confidence when the Outcome forecast is unavailable', function (string $outcomeAlgorithm) {
+    $this->travelTo('2026-11-26 04:00:00 UTC');
+    $user = User::factory()->create();
+    $subscription = latestReadinessSubscription($user);
+    $published = latestReadinessModel($subscription, [
+        'status' => 'ready', 'reason' => 'validated',
+        'training_data' => ['action_rows' => 7400],
+        'outcome' => ['algorithmic' => ['algorithm' => $outcomeAlgorithm]],
+    ], published: true);
+    $decisionAt = now()->subHour()->getTimestampMs();
+    $action = ['action' => 'sell', 'reason' => 'supported', 'confidence' => 0.82];
+    $outcome = ['outcome' => 'neutral', 'reason' => 'optional_outcome_unavailable', 'confidence' => 0.0];
+    MarketSignal::factory()->create([
+        'market_id' => $subscription->market_id, 'period' => '4h',
+        'model_id' => $published['model_id'], 'decision_at_ms' => $decisionAt,
+        'action' => 'sell', 'reason' => 'supported', 'recorded_at_ms' => now()->getTimestampMs(),
+        'payload' => [...WeightedKnn::abstain('supported'), 'action' => 'sell',
+            'confidence' => 0.82, 'decision_at_ms' => $decisionAt, 'patterns' => [],
+            'scoring' => ['version' => SignalDecisionMatrix::VERSION, 'decision_mode' => 'action_only',
+                'action' => $action, 'outcome' => $outcome]],
+    ]);
+
+    $this->actingAs($user)->get(route('markets.intelligence', $subscription->getKey()))->assertOk()
+        ->assertViewHas('progress', fn (array $progress): bool => $progress['requirements_available']
+            && $progress['target_requirements']['action']['required_for_trading'])
+        ->assertSee('Production: Available')
+        ->assertSee('Action<strong>SELL</strong>', false)
+        ->assertSee('Action recommendation: <strong>SELL</strong>', false)
+        ->assertSee('Action confidence<strong>82.0%</strong>', false)
+        ->assertSee('Outcome forecast · informational<strong>Unavailable</strong>', false)
+        ->assertSee('Action validation is ready.')
+        ->assertSee('Finalized Action training rows')->assertSee('7,400 out of 375')
+        ->assertDontSee('degraded mode')->assertDontSee('Action-only fallback result')
+        ->assertDontSee('Decision matrix result');
+
+    $this->get(route('dashboard', ['subscription' => $subscription->getKey()]))->assertOk()
+        ->assertViewHas('details', fn (array $details): bool => $details['signal_fresh']
+            && $details['signal']->action === 'sell'
+            && str_contains($details['progress']['action'], 'Action validation is ready.'))
+        ->assertSee('Production: Available')->assertSee('82.0%');
+})->with(['weighted_knn', 'unsupported_optional_learner']);
+
+it('identifies the Action validation failure when both targets are unavailable', function (string $surface) {
+    $this->travelTo('2026-11-26 04:00:00 UTC');
+    $user = User::factory()->create();
+    $subscription = latestReadinessSubscription($user);
+    latestReadinessModel($subscription, [
+        'reason' => 'action_knn_unavailable',
+        'outcome' => ['reason' => 'holdout_failed', 'algorithmic' => ['reason' => 'holdout_failed']],
+        'action' => ['status' => 'abstaining', 'reason' => 'insufficient_directional_evidence',
+            'algorithmic' => ['reason' => 'insufficient_directional_evidence'],
+            'human' => ['status' => 'insufficient_candle_labels', 'influence' => false]],
+    ], published: true);
+    $url = $surface === 'intelligence' ? route('markets.intelligence', $subscription->getKey())
+        : route('dashboard', ['subscription' => $subscription->getKey()]);
+    $viewKey = $surface === 'intelligence' ? 'progress' : 'details';
+
+    $this->actingAs($user)->get($url)->assertOk()
+        ->assertViewHas($viewKey, function (array $value) use ($surface): bool {
+            $progress = $surface === 'intelligence' ? $value : $value['progress'];
+
+            return str_contains($progress['action'], 'too few finalized BUY/SELL opportunities');
+        })
+        ->assertSee('Production: Unavailable')
+        ->assertSee('Insufficient directional evidence (<code>insufficient_directional_evidence</code>).', false)
+        ->assertDontSee('Holdout failed (<code>holdout_failed</code>).', false);
+})->with(['intelligence', 'dashboard']);
 
 it('refreshes latest training counts within the dashboard cache lifetime without moving the published head', function () {
     $this->travelTo('2026-11-26 04:00:00 UTC');

@@ -15,6 +15,7 @@ use Closure;
 use Illuminate\Support\Facades\Cache;
 use InvalidArgumentException;
 use RuntimeException;
+use Throwable;
 
 final class MarketIntelligence
 {
@@ -253,49 +254,18 @@ final class MarketIntelligence
         return $this->inferPayload($model, $current->payload, $history, $current->available_at_ms, $context);
     }
 
-    /** Reuse the production fusion path without publishing a signal or writing market features. */
+    /** Reuse the production decision policy without publishing a signal or writing market features. */
     public function inferPayload(array $model, array $payload, array $history, int $inferenceAt, array $context): array
     {
-        if (! ModelStore::supportsProductionAlgorithms($model)) {
+        if (! ModelStore::supportsProductionTarget($model, 'action')) {
             return [...SignalAbstention::action('unsupported_model_algorithm'), ...$context];
         }
         $prepared = $this->predictionVector($model, $payload, $history, $inferenceAt, $context);
         $settings = $model['settings'];
-        $selectedTargets = $this->targets->forModel($model);
-        // The common fusion floor is retained. Target-local thresholds may be stricter,
-        // but cannot weaken the common safeguard for the final supported source.
-        $outcomeMinimum = max((float) $settings['min_confidence'], $selectedTargets->outcome->minimumConfidence());
-        $actionMinimum = max((float) $settings['min_confidence'], $selectedTargets->action->minimumConfidence());
-        $outcomeFusion = new TrainingSourceFusion($outcomeMinimum);
+        $actionLearner = $this->targets->forTarget($model, 'action');
+        $actionMinimum = max((float) $settings['min_confidence'], $actionLearner->minimumConfidence());
         $actionFusion = new TrainingSourceFusion($actionMinimum);
-        $outcomeAlgorithmic = $selectedTargets->outcome->predict($model, $prepared, $inferenceAt);
-        $outcomeHuman = $this->humanOutcome->predict(
-            $model['outcome']['human'] ?? [], $payload, $inferenceAt,
-            $this->models->humanKnowledge($model, 'outcome')
-        );
-        $outcome = $outcomeFusion->combine(
-            $outcomeAlgorithmic, $outcomeHuman, SemanticLabels::OUTCOMES, 'outcome',
-            (int) ($model['outcome']['human']['samples'] ?? 0)
-        );
-
-        // Optional forest uses only separately frozen context; never append
-        // context dimensions to the Core/Technical KNN query.
-        $coreOutcome = $outcome;
-        try {
-            $insight = $this->coinGeckoInsight->predict(
-                $model['coingecko_insight'] ?? [], $payload,
-                $this->models->coinGeckoEstimator($model)
-            );
-        } catch (RuntimeException $error) {
-            $insight = ['reason' => 'optional_artifact_unavailable', 'confidence' => 0.0,
-                'outcome' => 'neutral', 'votes' => array_fill_keys(SemanticLabels::OUTCOMES, 0.0)];
-        }
-        $fusion = $this->coinGeckoFusion->combine(
-            $outcome, $insight, $model['coingecko_insight'] ?? [], $outcomeMinimum
-        );
-        $outcome = $fusion['outcome'];
-
-        $actionAlgorithmic = $selectedTargets->action->predict($model, $prepared, $inferenceAt);
+        $actionAlgorithmic = $actionLearner->predict($model, $prepared, $inferenceAt);
         $actionHuman = $this->candleKnn->predict(
             $model['action']['human'] ?? [], $payload, $inferenceAt,
             $this->models->humanKnowledge($model, 'action')
@@ -304,16 +274,67 @@ final class MarketIntelligence
             $actionAlgorithmic, $actionHuman, ['buy', 'hodl', 'sell'], 'action',
             (int) ($model['action']['human']['samples'] ?? 0)
         );
+        $decision = SignalDecisionMatrix::resolve($action);
+        $actionMetadata = ProductionTargetPair::targetSignalMetadata($actionLearner, $model, $action);
 
-        $baseDecision = SignalDecisionMatrix::resolve($action, $coreOutcome);
-        $decision = SignalDecisionMatrix::resolve($action, $outcome);
-        if ($baseDecision['action'] === 'hodl' && $decision['action'] !== 'hodl') {
-            // Never turn an existing HOLD into a trade via optional insight.
-            $decision = $baseDecision;
-            $fusion['fusion']['reason'] = 'non_escalation_guard';
+        $outcomeLearner = null;
+        $outcomeMinimum = (float) $settings['min_confidence'];
+        $outcome = SignalAbstention::outcome('unsupported_outcome_algorithm');
+        try {
+            if (ModelStore::supportsProductionTarget($model, 'outcome')) {
+                $outcomeLearner = $this->targets->forTarget($model, 'outcome');
+                $outcomeMinimum = max($outcomeMinimum, $outcomeLearner->minimumConfidence());
+                $outcomeFusion = new TrainingSourceFusion($outcomeMinimum);
+                $outcomeAlgorithmic = $outcomeLearner->predict($model, $prepared, $inferenceAt);
+                $outcomeHuman = $this->humanOutcome->predict(
+                    $model['outcome']['human'] ?? [], $payload, $inferenceAt,
+                    $this->models->humanKnowledge($model, 'outcome')
+                );
+                $outcome = $outcomeFusion->combine(
+                    $outcomeAlgorithmic, $outcomeHuman, SemanticLabels::OUTCOMES, 'outcome',
+                    (int) ($model['outcome']['human']['samples'] ?? 0)
+                );
+            }
+        } catch (Throwable $error) {
+            report($error);
+            $outcome = [...SignalAbstention::outcome('optional_outcome_unavailable'), 'error_type' => $error::class];
+        }
+        $coreOutcome = $outcome;
+        try {
+            $insight = $this->coinGeckoInsight->predict(
+                $model['coingecko_insight'] ?? [], $payload,
+                $this->models->coinGeckoEstimator($model)
+            );
+        } catch (Throwable $error) {
+            report($error);
+            $insight = [...SignalAbstention::outcome('optional_artifact_unavailable'), 'error_type' => $error::class];
+        }
+        try {
+            $fusion = $this->coinGeckoFusion->combine(
+                $outcome, $insight, $model['coingecko_insight'] ?? [], $outcomeMinimum
+            );
+            $outcome = $fusion['outcome'];
+        } catch (Throwable $error) {
+            report($error);
+            $fusion = ['fusion' => [
+                'applied' => false, 'weight' => 0.0, 'scope' => 'outcome_information_only',
+                'reason' => 'optional_fusion_unavailable', 'error_type' => $error::class,
+            ]];
+        }
+        $outcomeMetadata = ['algorithm_diagnostics' => ['outcome' => [
+            'version' => AlgorithmDiagnostics::VERSION, 'target' => 'outcome', 'source' => 'algorithmic',
+            'reason' => $outcome['reason'], 'model_id' => $model['model_id'] ?? null,
+        ]]];
+        if ($outcomeLearner !== null) {
+            try {
+                $outcomeMetadata = ProductionTargetPair::targetSignalMetadata($outcomeLearner, $model, $outcome);
+            } catch (Throwable $error) {
+                report($error);
+            }
         }
         $context['coingecko_insight'] = $insight;
-        $context['intelligence_profile'] = $fusion['fusion']['applied'] ? 'enhanced' : ($model['outcome']['schema'] ?? 'core');
+        $context['intelligence_profile'] = $fusion['fusion']['applied'] ? 'enhanced'
+            : ($model['action']['schema'] ?? $model['outcome']['schema'] ?? 'core');
         $context['regime'] = $outcome['reason'] === 'supported' ? $outcome['outcome'] : 'neutral';
 
         return [
@@ -325,7 +346,7 @@ final class MarketIntelligence
             'similarity' => $decision['similarity'],
             'votes' => $action['votes'],
             'scoring' => [
-                'version' => 'outcome-action-matrix-v3',
+                'version' => SignalDecisionMatrix::VERSION,
                 'decision_mode' => $decision['mode'],
                 'outcome' => $outcome,
                 'outcome_core' => $coreOutcome,
@@ -335,7 +356,7 @@ final class MarketIntelligence
                 'resolved_action' => $decision['action'] === 'hodl' ? 'hold' : $decision['action'],
             ],
             ...$context,
-            ...$selectedTargets->signalMetadata($model, $outcome, $action),
+            ...array_replace_recursive($outcomeMetadata, $actionMetadata),
         ];
     }
 

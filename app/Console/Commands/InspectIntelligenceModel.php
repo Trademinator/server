@@ -4,13 +4,14 @@ namespace App\Console\Commands;
 
 use App\Domain\Intelligence\AlgorithmDiagnostics;
 use App\Domain\Intelligence\ModelStore;
+use App\Domain\Intelligence\SignalDecisionMatrix;
 use Illuminate\Console\Command;
 use Throwable;
 
 final class InspectIntelligenceModel extends Command
 {
     protected $signature = 'trademinator:model-info {model}
-        {--validation-summary : Show compact persisted Outcome/Action validation without reading private KNN sidecars}';
+        {--validation-summary : Show current Action eligibility and saved validation without reading private KNN sidecars}';
 
     protected $description = 'Verify an intelligence artifact or inspect its persisted validation summary';
 
@@ -51,6 +52,11 @@ final class InspectIntelligenceModel extends Command
             'symbol' => $report['symbol'] ?? null,
             'period' => $report['period'] ?? null,
             'validation_version' => $report['validation_version'] ?? null,
+            'current_policy' => [
+                'decision_policy' => SignalDecisionMatrix::VERSION,
+                'production_eligible' => ModelStore::isReadyReport($report),
+                'roles' => ['action' => 'trading_recommendation', 'outcome' => 'informational', 'coingecko' => 'informational'],
+            ],
             'overall' => ['status' => $report['status'] ?? null, 'reason' => $report['reason'] ?? null],
             'outcome' => [
                 'status' => $outcome['status'] ?? null,

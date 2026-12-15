@@ -9,6 +9,7 @@ use InvalidArgumentException;
 final class FeatureSchema
 {
     public const BOUNDARY_TOLERANCE = 1e-12;
+
     public const VERSION = 'knn-schema-v2-optional-coingecko';
 
     public static function baseSchema(string $schema): string
@@ -23,16 +24,18 @@ final class FeatureSchema
 
     public static function modelCompatible(array $report): bool
     {
-        $schema = $report['outcome']['schema'] ?? $report['training_data']['schema'] ?? null;
+        $schema = $report['training_data']['schema'] ?? $report['action']['schema'] ?? $report['outcome']['schema'] ?? null;
         if (! is_string($schema) || ! is_array($report['keys'] ?? null)) {
             return false;
         }
         try {
             if ($schema === 'custom') {
                 $keys = array_values($report['keys']);
+
                 return $keys !== [] && count($keys) === count(array_unique($keys))
                     && array_diff($keys, array_merge(FeatureEngine::KEYS, ContextFeatures::KEYS)) === [];
             }
+
             return array_values($report['keys']) === self::keys($schema);
         } catch (InvalidArgumentException) {
             return false;

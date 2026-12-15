@@ -3,12 +3,14 @@
 use App\Domain\Intelligence\IntelligenceTrainer;
 use App\Domain\Intelligence\KnnTuner;
 use App\Domain\Intelligence\MarketIntelligence;
+use App\Domain\Intelligence\ModelPromotionPolicy;
 use App\Domain\Intelligence\ModelStore;
 use App\Domain\Intelligence\ModelUnavailable;
 use App\Domain\Intelligence\OutcomeKnnTuner;
 use App\Domain\Intelligence\ProductionTargetAlgorithm;
 use App\Domain\Intelligence\ProductionTargetPair;
 use App\Domain\Intelligence\ProductionTargetSelector;
+use App\Domain\Intelligence\SignalDecisionMatrix;
 use App\Domain\Intelligence\TrainingImplementation;
 use App\Domain\Intelligence\TrainingRuntime;
 use App\Jobs\TrainMarketIntelligence;
@@ -84,7 +86,7 @@ it('trains both targets with independent parameter ranges and preserves their fr
     $this->assertDatabaseHas('intelligence_heads', ['model_id' => $report['model_id']]);
 });
 
-it('does not use the Outcome tuning failure as the Action readiness result', function () {
+it('publishes validated Action intelligence when informational Outcome tuning fails', function () {
     config(['intelligence.targets.outcome.settings' => ['k_cap' => 3]]);
     $manifest = IntelligenceFixtures::snapshot();
     $report = app(IntelligenceTrainer::class)->train($manifest['dataset_id']);
@@ -92,14 +94,96 @@ it('does not use the Outcome tuning failure as the Action readiness result', fun
         ->and($report['action']['algorithmic']['status'])->toBe('ready')
         ->and(ModelStore::intelligenceReadiness($report)['outcome']['ready'])->toBeFalse()
         ->and(ModelStore::intelligenceReadiness($report)['action']['ready'])->toBeTrue()
-        ->and($report['status'])->toBe('abstaining');
+        ->and($report['status'])->toBe('ready')
+        ->and(ModelStore::isReadyReport($report))->toBeTrue();
+    $this->assertDatabaseHas('intelligence_heads', ['model_id' => $report['model_id']]);
+});
+
+it('requires validated Action even when informational Outcome is ready', function () {
+    config(['intelligence.targets.action.settings' => ['k_cap' => 3]]);
+    $manifest = IntelligenceFixtures::snapshot();
+
+    $report = app(IntelligenceTrainer::class)->train($manifest['dataset_id']);
+
+    expect($report['outcome']['status'])->toBe('ready');
+    expect($report['action']['status'])->toBe('abstaining');
+    expect($report['status'])->toBe('abstaining');
+    expect(ModelStore::isReadyReport($report))->toBeFalse();
     $this->assertDatabaseEmpty('intelligence_heads');
+});
+
+it('keeps Action training requirements independent of the informative Outcome horizon', function () {
+    config(['intelligence.knn.gap' => 5]);
+
+    $targets = app(ProductionTargetSelector::class)->forTraining();
+
+    expect($targets->minimumRows(1000))->toBe(58);
+    expect($targets->action->minimumRows(2))->toBe(58);
+    expect($targets->action->minimumRows(1000, true))->toBe(67);
+    expect($targets->outcome->minimumRows(1000))->toBeGreaterThan(58);
+});
+
+it('publishes Action after an informational Outcome learner fails', function (string $failedMethod) {
+    $manifest = IntelligenceFixtures::snapshot();
+    $selected = app(ProductionTargetSelector::class)->forTraining();
+    $outcome = Mockery::mock(ProductionTargetAlgorithm::class);
+    foreach (get_class_methods(ProductionTargetAlgorithm::class) as $method) {
+        if ($method !== $failedMethod) {
+            $outcome->shouldReceive($method)->andReturnUsing(fn (...$arguments) => $selected->outcome->$method(...$arguments));
+        }
+    }
+    $outcome->shouldReceive($failedMethod)->andThrow(new RuntimeException('Informational Outcome failed.'));
+    $pair = new ProductionTargetPair($outcome, $selected->action, $selected->sharedSettings);
+
+    $report = app(IntelligenceTrainer::class)->train($manifest['dataset_id'], selectedTargets: $pair);
+
+    expect($report['status'])->toBe('ready');
+    expect($report['action']['status'])->toBe('ready');
+    expect($report['outcome'])->toMatchArray(['status' => 'abstaining', 'reason' => 'optional_outcome_training_error']);
+    expect($report['knowledge_rows'])->toBe(240);
+    $this->assertDatabaseHas('intelligence_heads', ['model_id' => $report['model_id']]);
+})->with(['validation failure' => ['validateRows'], 'training failure' => ['train']]);
+
+it('promotes equal or better Action without requiring an Outcome improvement', function (float $precision, bool $promote) {
+    $manifest = IntelligenceFixtures::snapshot();
+    $incumbent = app(IntelligenceTrainer::class)->train($manifest['dataset_id']);
+    $incumbent['action']['algorithmic']['holdout']['semantic_precision'] = 0.80;
+    $candidate = $incumbent;
+    $candidate['trained_as_of_ms']++;
+    $candidate['action']['algorithmic']['provenance']['trained_as_of_ms'] = $candidate['trained_as_of_ms'];
+    $candidate['action']['algorithmic']['holdout']['semantic_precision'] = $precision;
+    $candidate['outcome']['status'] = 'abstaining';
+    $candidate['outcome']['reason'] = 'no_eligible_k';
+    unset($candidate['outcome']['algorithmic']['holdout']);
+    $candidate['holdout_from_ms']++;
+
+    $actual = ModelPromotionPolicy::mayPromote($candidate, $incumbent);
+
+    expect($actual)->toBe($promote);
+    $this->assertDatabaseHas('intelligence_heads', ['model_id' => $incumbent['model_id']]);
+})->with([
+    'better Action' => [0.85, true],
+    'equal Action' => [0.80, true],
+    'worse Action' => [0.75, false],
+]);
+
+it('retains the incumbent when the Action holdouts are not comparable', function () {
+    $manifest = IntelligenceFixtures::snapshot();
+    $incumbent = app(IntelligenceTrainer::class)->train($manifest['dataset_id']);
+    $candidate = $incumbent;
+    $candidate['trained_as_of_ms']++;
+    $candidate['action']['algorithmic']['provenance']['trained_as_of_ms'] = $candidate['trained_as_of_ms'];
+    $candidate['action']['holdout_from_ms']++;
+    $candidate['action']['algorithmic']['provenance']['holdout_from_ms']++;
+
+    expect(ModelPromotionPolicy::mayPromote($candidate, $incumbent))->toBeFalse();
+    $this->assertDatabaseHas('intelligence_heads', ['model_id' => $incumbent['model_id']]);
 });
 
 it('preserves default generation identities while reserving separate target search budgets and identities for explicit overrides', function () {
     $default = hash('sha256', implode('|', [
         TrainingImplementation::VERSION, OutcomeKnnTuner::POLICY_VERSION,
-        KnnTuner::POLICY_VERSION,
+        KnnTuner::POLICY_VERSION, SignalDecisionMatrix::VERSION,
     ]));
     expect(TrainingImplementation::fingerprint())->toBe($default);
     $before = new TrainMarketIntelligence('kraken', 'BTC/USD', '1m', '2024-01-01');

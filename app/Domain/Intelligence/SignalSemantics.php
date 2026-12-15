@@ -35,6 +35,13 @@ final class SignalSemantics
         if ($reason !== 'supported') {
             return null;
         }
+        if (($scoring['version'] ?? null) === SignalDecisionMatrix::VERSION) {
+            return match ($action) {
+                'buy' => 'supported_buy_by_action_intelligence',
+                'sell' => 'supported_sell_by_action_intelligence',
+                default => null,
+            };
+        }
         if (in_array(($scoring['version'] ?? null), ['outcome-action-matrix-v1', 'outcome-action-matrix-v2', 'outcome-action-matrix-v3'], true)) {
             return match ($action) {
                 'buy' => 'supported_buy_by_outcome_action_matrix',

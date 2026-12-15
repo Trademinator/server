@@ -127,6 +127,24 @@ final class IntelligencePresentation
         return null;
     }
 
+    public static function actionOnly(array $signal): bool
+    {
+        return ($signal['scoring']['version'] ?? null) === 'action-only-v1';
+    }
+
+    public static function outcomeForecast(array $signal, ?array $report = null): string
+    {
+        $outcome = self::component($signal, 'outcome', $report);
+        if ($outcome === null) {
+            return 'Not recorded';
+        }
+        if (($outcome['reason'] ?? null) !== 'supported') {
+            return 'Unavailable';
+        }
+
+        return ucwords(str_replace('_', ' ', $outcome['outcome'] ?? 'unknown'));
+    }
+
     /** Historical signals never inherit the identity of today's production model. */
     public static function prediction(array $signal, string $target, ?array $report = null): array
     {

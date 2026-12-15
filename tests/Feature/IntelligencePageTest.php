@@ -81,11 +81,11 @@ it('renders actual history counts and failed validation requirements for a legac
         $response = $this->actingAs($owner)->get(route('markets.intelligence', $subscription->getKey()));
 
         $response->assertOk()->assertSee('227 retained examples')
-            ->assertSee('Outcome + Action scoring')->assertSee('Human influence follows')
+            ->assertSee('Action decisions and market forecasts')->assertSee('Human influence follows')
             ->assertSee('Outcome KNN: Not ready')->assertSee('Action KNN: Not ready')
             ->assertSee('Outcome KNN')->assertSee('Action KNN')->assertSee('Human weight')
-            ->assertSee('Not recorded')->assertSee('No current recorded Outcome/Action scoring is available.')
-            ->assertSee('227 out of 380')->assertSee('Outcome K selection requirements')
+            ->assertSee('Not recorded')->assertSee('No current recorded Action prediction is available.')
+            ->assertSee('227 out of 375')->assertSee('Informational Outcome K selection requirements')
             ->assertSee(route('human-training.index', [
                 'exchange' => $exchange->class, 'symbol' => $market->symbol, 'period' => '1m',
             ]))

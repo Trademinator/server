@@ -58,26 +58,37 @@ it('can attempt four-hour training immediately from backfilled history older tha
     $progress = readiness(period: '4h');
 
     expect($progress['history']['closed'])->toBe(450)
+        ->and($progress['history']['action_candidates'])->toBe(449)
         ->and($progress['history']['potential'])->toBe(437)
         ->and($progress['eta'])->toBeNull()
         ->and($progress['issues'])->toBe([])
         ->and($progress['eta_note'])->toContain('attempt training now');
 });
 
-it('shows configured row requirements and a conditional data ETA excluding open and immature features', function () {
+it('shows Action input requirements independently of the informational Outcome horizon', function () {
     $this->travelTo('2024-01-01 03:20:00 UTC');
     readinessFeatures(201);
     readinessFeatures(201, version: 'old-version');
 
     $progress = readiness();
 
-    expect($progress['minimum'])->toBe(405);
-    expect($progress['full_fold_minimum'])->toBe(468);
+    expect($progress['minimum'])->toBe(375);
+    expect($progress['full_fold_minimum'])->toBe(438);
     expect($progress['history']['closed'])->toBe(200);
+    expect($progress['history']['action_candidates'])->toBe(199);
     expect($progress['history']['potential'])->toBe(187);
     expect($progress['history']['immature'])->toBe(13);
-    expect($progress['eta']->format('Y-m-d H:i:s'))->toBe('2024-01-01 06:58:00');
+    expect($progress['eta'])->toBeNull();
+    expect($progress['eta_note'])->toContain('cannot be inferred from the Outcome horizon');
     expect($progress['next_training']->format('Y-m-d H:i:s'))->toBe('2024-01-01 04:00:00');
+
+    config(['intelligence.horizon' => 50]);
+    $longerOutcome = readiness();
+
+    expect($longerOutcome['minimum'])->toBe(375);
+    expect($longerOutcome['history']['action_candidates'])->toBe(199);
+    expect($longerOutcome['history']['potential'])->toBe(149);
+    expect($longerOutcome['eta'])->toBeNull();
 });
 
 it('keeps the minimum as a history requirement without promising model quality', function (int $count) {
@@ -89,7 +100,7 @@ it('keeps the minimum as a history requirement without promising model quality',
     $report = app(IntelligenceTrainer::class)->train($manifest['dataset_id']);
     $progress = readiness($report);
 
-    expect($progress['minimum'])->toBe(57);
+    expect($progress['minimum'])->toBe(52);
     expect($report['status'])->toBe('abstaining');
     expect($progress['source']['usable_rows'])->toBe($count);
 })->with([56, 57]);
@@ -150,9 +161,10 @@ it('uses calendar-month boundaries and the configured scheduler timezone', funct
 
     $progress = readiness(period: '1M');
 
-    expect($progress['minimum'])->toBe(10);
+    expect($progress['minimum'])->toBe(5);
+    expect($progress['history']['action_candidates'])->toBe(7);
     expect($progress['history']['potential'])->toBe(5);
-    expect($progress['eta']->format('Y-m-d H:i:s'))->toBe('2025-02-01 00:00:00');
+    expect($progress['eta'])->toBeNull();
     expect($progress['next_training']->format('Y-m-d H:i:s'))->toBe('2024-09-02 08:00:00');
 });
 
@@ -204,7 +216,7 @@ it('bounds feature loading while reporting all available history and the latest 
     expect($queries)->toBeLessThanOrEqual(3);
     expect($progress['history'])->toMatchArray([
         'closed' => 3205, 'checked' => 2000, 'sampled' => true,
-        'complete' => 2000, 'potential' => 1987, 'immature' => 13,
+        'complete' => 2000, 'action_candidates' => 1999, 'potential' => 1987, 'immature' => 13,
         'missing_keys' => [], 'invalid' => false, 'gaps' => 0, 'stale' => false,
     ]);
 });
@@ -248,9 +260,9 @@ it('labels sampled readiness counts on the dashboard and the intelligence page',
     ]);
 
     $this->actingAs($user)->get('/dashboard')
-        ->assertSee('Potential training rows (checked sample)')
+        ->assertSee('Potential Action input rows (checked sample)')
         ->assertSee('Checked the latest 2,000 of 3,205 rows in the available history.');
     $this->get(route('markets.intelligence', $subscription->getKey()))
-        ->assertSee('Potential training rows (checked sample)')
+        ->assertSee('Potential Action input rows (checked sample)')
         ->assertSee('training, which uses all available eligible history.');
 });

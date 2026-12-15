@@ -4,6 +4,7 @@ use App\Domain\Intelligence\AlgorithmDiagnostics;
 use App\Domain\Intelligence\IntelligenceTrainer;
 use App\Domain\Intelligence\MarketIntelligence;
 use App\Domain\Intelligence\ModelStore;
+use App\Domain\Intelligence\ProductionTargetSelector;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
@@ -81,3 +82,41 @@ it('loads an unmarked legacy model without changing its prediction or rebuilding
     $this->assertDatabaseCount('intelligence_models', 1);
     $this->assertDatabaseHas('intelligence_heads', ['model_id' => $id]);
 })->with(['m4-intelligence-v1', 'm4-intelligence-v2', 'm4-intelligence-v3']);
+
+it('uses an existing validated Action artifact despite its old joint status and unavailable Outcome', function () {
+    config(['intelligence.targets.outcome.settings' => ['k_cap' => 3]]);
+    $manifest = IntelligenceFixtures::snapshot();
+    $report = app(IntelligenceTrainer::class)->train($manifest['dataset_id']);
+    $store = app(ModelStore::class);
+    $id = $report['model_id'];
+    $model = $store->forPrediction($id);
+    $knowledgeDigest = hash_file('sha256', $store->knowledgePath($id));
+    $model['status'] = $report['status'] = 'abstaining';
+    $model['reason'] = $report['reason'] = 'outcome_knn_unavailable';
+    $model['outcome']['algorithmic']['algorithm'] = $report['outcome']['algorithmic']['algorithm'] = 'unavailable_outcome';
+    unset($model['decision_policy'], $report['decision_policy']);
+    $bytes = serialize($model);
+    file_put_contents($store->path($id), $bytes);
+    $json = json_encode($report, JSON_THROW_ON_ERROR);
+    DB::table('intelligence_models')->where('model_id', $id)->update([
+        'status' => 'abstaining', 'report' => $json, 'sha256' => hash('sha256', $bytes),
+    ]);
+    unlink($store->humanKnowledgePath($id, 'outcome'));
+
+    $loaded = $store->forPrediction($id);
+    $compact = $store->latestReports([ModelStore::marketKey('kraken', 'BTC/USD', '1m')], readinessOnly: true)->first();
+    $action = app(ProductionTargetSelector::class)->forTarget($loaded, 'action');
+
+    expect(ModelStore::isReadyReport($compact))->toBeTrue();
+    expect(ModelStore::intelligenceReadiness($compact))->toBe([
+        'outcome' => ['ready' => false, 'reason' => 'unsupported_model_algorithm'],
+        'action' => ['ready' => true, 'reason' => 'validated'],
+    ]);
+    expect($action->id())->toBe('weighted_knn');
+    expect($store->currentUnavailableReason($id, hash('sha256', $bytes), $compact))->toBeNull();
+    expect(hash_file('sha256', $store->knowledgePath($id)))->toBe($knowledgeDigest);
+    expect(hash_file('sha256', $store->path($id)))->toBe(hash('sha256', $bytes));
+    expect(DB::table('intelligence_models')->where('model_id', $id)->value('report'))->toBe($json);
+    $this->assertDatabaseCount('intelligence_models', 1);
+    $this->assertDatabaseHas('intelligence_heads', ['model_id' => $id]);
+});

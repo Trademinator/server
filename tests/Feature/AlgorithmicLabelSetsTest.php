@@ -67,6 +67,33 @@ it('keeps semantic label outcomes stable when a feature dataset uses a frozen se
     $this->assertDatabaseCount('algorithmic_label_sets', 1);
 });
 
+it('retains finalized Action rows while their informational Outcome horizon is unavailable', function () {
+    IntelligenceFixtures::candles(110);
+    $timestamp = IntelligenceFixtures::START + 90 * 60000;
+    $asOf = IntelligenceFixtures::START + 110 * 60000;
+    app(AlgorithmicLabelSets::class)->publish('kraken', 'BTC/USD', '1m', $asOf, [
+        'as_of_ms' => $asOf,
+        'action' => ['as_of_ms' => $asOf, 'horizon' => 500, 'action_counts' => ['buy' => 0, 'hold' => 0, 'sell' => 2]],
+        'outcome_horizon' => 500,
+        'action_labels' => [$timestamp => 'sell', $timestamp + 60000 => 'sell'],
+        'action_available_at_ms' => [$timestamp => $timestamp + 120000, $timestamp + 60000 => $asOf + 60000],
+        'outcome_labels' => [],
+    ]);
+
+    $manifest = app(DatasetSnapshotBuilder::class)->build('kraken', 'BTC/USD', '1m',
+        new SemanticLabels(2, 3), schema: 'custom', custom: ['candle.body'], asOfMs: $asOf);
+    [, $rows] = app(DatasetStore::class)->load($manifest['dataset_id']);
+
+    expect($rows)->toHaveCount(1);
+    expect($rows[0])->toMatchArray([
+        'microtimestamp' => $timestamp, 'label' => null, 'action_label' => 'sell',
+        'action_label_available_at_ms' => $timestamp + 120000,
+        'label_available_at_ms' => $timestamp + 120000,
+    ]);
+    expect($manifest['label_definition']['horizon'])->toBe(500)
+        ->and($manifest['skipped']['action_without_outcome'])->toBe(1);
+});
+
 it('rebuilds age-limited label caches and ignores later changes to the model lifetime', function () {
     IntelligenceFixtures::candles();
     $until = now()->getTimestampMs();

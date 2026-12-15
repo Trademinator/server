@@ -1,9 +1,11 @@
 <?php
 
-uses(Tests\TestCase::class);
-
-use App\Domain\Intelligence\CoinGeckoOutcomeFusion;
 use App\Domain\Intelligence\CoinGeckoInsight;
+use App\Domain\Intelligence\CoinGeckoOutcomeFusion;
+use App\Domain\Intelligence\SignalDecisionMatrix;
+use Tests\TestCase;
+
+uses(TestCase::class);
 
 beforeEach(function (): void {
     config(['intelligence.coingecko_insight.enabled' => true,
@@ -38,7 +40,7 @@ it('remains a shadow advisor unless influence is explicitly enabled', function (
         ->and($result['fusion']['reason'])->toBe('shadow_mode');
 });
 
-it('can veto a weak bullish consensus but cannot supply an unsupported primary outcome', function (): void {
+it('can weaken the informational Outcome consensus without changing supported Action confidence', function (): void {
     config(['intelligence.coingecko_insight.influence_enabled' => true]);
     $bundle = ['status' => 'validated', 'holdout' => ['f1_improvement' => 0.10]];
     $fusion = new CoinGeckoOutcomeFusion;
@@ -46,8 +48,16 @@ it('can veto a weak bullish consensus but cannot supply an unsupported primary o
 
     expect($veto['fusion']['applied'])->toBeTrue()
         ->and($veto['fusion']['weight'])->toBe(0.15)
+        ->and($veto['fusion']['scope'])->toBe('outcome_information_only')
+        ->and($veto['fusion']['reason'])->toBe('weak_outcome_consensus')
         ->and($veto['outcome']['reason'])->toBe('weak_context_consensus')
         ->and($veto['outcome']['outcome'])->toBe('neutral');
+
+    $action = ['action' => 'buy', 'reason' => 'supported', 'confidence' => 0.84,
+        'neighbors' => 10, 'effective_neighbors' => 8.0, 'similarity' => 0.93];
+    expect(SignalDecisionMatrix::resolve($action, $veto['outcome']))->toMatchArray([
+        'action' => 'buy', 'reason' => 'supported', 'mode' => 'action_only', 'confidence' => 0.84,
+    ]);
 
     $abstain = coreOutcomeForCoinGecko();
     $abstain['reason'] = 'no_similar_history';

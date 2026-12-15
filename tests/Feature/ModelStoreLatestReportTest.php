@@ -1,6 +1,8 @@
 <?php
 
+use App\Domain\Features\FeatureEngine;
 use App\Domain\Intelligence\AlgorithmDiagnostics;
+use App\Domain\Intelligence\IntelligenceTrainer;
 use App\Domain\Intelligence\ModelStore;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -87,6 +89,112 @@ it('projects readiness in SQL without hydrating large report diagnostics', funct
         ->where('models.model_id', $id)->value('report');
     expect(json_decode($published, true, flags: JSON_THROW_ON_ERROR)['action']['status'])->toBe('ready');
 });
+
+it('uses the shared or Action schema with a strict fallback for legacy Outcome metadata', function (?string $schema, ?string $trainingSchema, ?string $actionSchema, bool $ready, string $reason) {
+    $this->freezeTime();
+    $key = ModelStore::marketKey('bitso', 'BTC/MXN', '4h');
+    $id = (string) Str::uuid7();
+    $report = [
+        'status' => 'ready', 'validation_version' => IntelligenceTrainer::VERSION,
+        'feature_version' => FeatureEngine::VERSION,
+        'rubix_ml_major' => \Rubix\ML\VERSION, 'trained_as_of_ms' => now()->getTimestampMs(),
+        'keys' => ['candle.direction'], 'training_data' => ['schema' => $trainingSchema],
+        'outcome' => ['schema' => $schema, 'status' => 'ready', 'reason' => 'validated'],
+        'action' => ['schema' => $actionSchema, 'status' => 'ready', 'reason' => 'validated'],
+    ];
+    latestReportFixture($key, $id, '2026-11-26 00:12:40', $report);
+
+    $compact = app(ModelStore::class)->latestReports([$key], readinessOnly: true)->get($key);
+    $listing = ModelStore::decodeListingReport(DB::table('intelligence_models')->where('model_id', $id)
+        ->selectRaw(ModelStore::listingReportSql('report').' as report')->value('report'));
+
+    expect($compact['outcome']['schema'])->toBe($schema);
+    expect($compact['action']['schema'])->toBe($actionSchema);
+    expect($listing['action']['schema'] ?? null)->toBe($actionSchema);
+    $expected = ['outcome' => ['ready' => $ready, 'reason' => $reason],
+        'action' => ['ready' => $ready, 'reason' => $reason]];
+    expect(ModelStore::intelligenceReadiness($report))->toBe($expected);
+    expect(ModelStore::intelligenceReadiness($compact))->toBe($expected);
+    expect(ModelStore::intelligenceReadiness($listing))->toBe($expected);
+    expect(ModelStore::isReadyReport($report))->toBe($ready);
+    expect(ModelStore::isReadyReport($compact))->toBe($ready);
+    expect(ModelStore::isReadyReport($listing))->toBe($ready);
+})->with([
+    'missing Outcome schema uses shared schema' => [null, 'custom', null, true, 'validated'],
+    'Action schema works without shared or Outcome schema' => [null, null, 'custom', true, 'validated'],
+    'Action schema takes precedence over invalid Outcome schema' => ['null', null, 'custom', true, 'validated'],
+    'legacy Outcome schema remains supported' => ['custom', null, null, true, 'validated'],
+    'invalid informational schema cannot block Action' => ['null', 'custom', null, true, 'validated'],
+    'literal null is an unsupported shared schema' => ['custom', 'null', 'custom', false, 'model_schema_outdated'],
+    'invalid Action schema cannot fall through to Outcome' => ['custom', null, 'null', false, 'model_schema_outdated'],
+    'missing shared and target schemas' => [null, null, null, false, 'model_schema_outdated'],
+]);
+
+it('preserves strict provenance comparisons when projecting nullable and typed metadata', function (string|int|null $sourceHash, string|int|null $provenanceHash, bool $ready, string $reason) {
+    $this->freezeTime();
+    $key = ModelStore::marketKey('bitso', 'BTC/MXN', '4h');
+    $id = (string) Str::uuid7();
+    $trainedAt = now()->getTimestampMs();
+    $provenance = [
+        'version' => 'production-target-v1', 'target' => 'outcome', 'algorithm' => 'weighted_knn',
+        'policy' => 'readiness-test-v1', 'dataset_id' => null,
+        'source_rows_sha256' => $provenanceHash, 'trained_as_of_ms' => $trainedAt,
+    ];
+    $report = [
+        'status' => 'ready', 'dataset_id' => null, 'source_rows_sha256' => $sourceHash,
+        'feature_version' => FeatureEngine::VERSION,
+        'validation_version' => IntelligenceTrainer::VERSION,
+        'rubix_ml_major' => \Rubix\ML\VERSION, 'trained_as_of_ms' => $trainedAt,
+        'keys' => ['candle.direction'], 'training_data' => ['schema' => 'custom'],
+        'outcome' => ['status' => 'ready', 'reason' => 'validated',
+            'algorithmic' => ['algorithm' => 'weighted_knn', 'provenance' => $provenance]],
+        'action' => ['status' => 'ready', 'reason' => 'validated'],
+    ];
+    latestReportFixture($key, $id, '2026-11-26 00:12:40', $report);
+
+    $compact = app(ModelStore::class)->latestReports([$key], readinessOnly: true)->get($key);
+
+    expect($compact['dataset_id'])->toBeNull();
+    expect($compact['source_rows_sha256'])->toBe($sourceHash);
+    expect($compact['trained_as_of_ms'])->toBe($trainedAt);
+    expect($compact['outcome']['algorithmic']['provenance'])->toBe($provenance);
+    $expected = ['outcome' => ['ready' => $ready, 'reason' => $reason],
+        'action' => ['ready' => true, 'reason' => 'validated']];
+    expect(ModelStore::intelligenceReadiness($report))->toBe($expected);
+    expect(ModelStore::intelligenceReadiness($compact))->toBe($expected);
+})->with([
+    'matching null metadata' => [null, null, true, 'validated'],
+    'matching literal null strings' => ['null', 'null', true, 'validated'],
+    'matching integer metadata' => [42, 42, true, 'validated'],
+    'different metadata types' => ['42', 42, false, 'unsupported_model_algorithm'],
+    'null differs from the literal null string' => [null, 'null', false, 'unsupported_model_algorithm'],
+]);
+
+it('requires the current shared feature version for full and projected readiness', function (?string $version, bool $ready) {
+    $this->freezeTime();
+    $key = ModelStore::marketKey('bitso', 'BTC/MXN', '4h');
+    $id = (string) Str::uuid7();
+    $report = [
+        'status' => 'ready', 'feature_version' => $version,
+        'validation_version' => IntelligenceTrainer::VERSION,
+        'rubix_ml_major' => \Rubix\ML\VERSION, 'trained_as_of_ms' => now()->getTimestampMs(),
+        'keys' => ['candle.direction'], 'training_data' => ['schema' => 'custom'],
+        'outcome' => ['status' => 'ready', 'reason' => 'validated'],
+        'action' => ['status' => 'ready', 'reason' => 'validated'],
+    ];
+    latestReportFixture($key, $id, '2026-11-26 00:12:40', $report);
+    $compact = app(ModelStore::class)->latestReports([$key], readinessOnly: true)->get($key);
+    $state = ['ready' => $ready, 'reason' => $ready ? 'validated' : 'model_version_mismatch'];
+
+    expect(ModelStore::isReadyReport($report))->toBe($ready);
+    expect(ModelStore::isReadyReport($compact))->toBe($ready);
+    expect(ModelStore::intelligenceReadiness($report))->toBe(['outcome' => $state, 'action' => $state]);
+    expect(ModelStore::intelligenceReadiness($compact))->toBe(['outcome' => $state, 'action' => $state]);
+})->with([
+    'current feature version' => [FeatureEngine::VERSION, true],
+    'obsolete feature version' => ['obsolete-features', false],
+    'missing feature version' => [null, false],
+]);
 
 it('selects one deterministic latest attempt per requested market and period in one query', function () {
     $fourHourKey = ModelStore::marketKey('bitso', 'BTC/MXN', '4h');

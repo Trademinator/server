@@ -1,7 +1,11 @@
 <?php
 
+use App\Domain\Features\FeatureEngine;
+use App\Domain\Intelligence\IntelligenceTrainer;
 use App\Domain\Intelligence\KnowledgeRequestJournal;
+use App\Domain\Intelligence\KnowledgeWaterfall;
 use App\Domain\Intelligence\ModelStore;
+use App\Domain\Research\FeatureSchema;
 use App\Jobs\BuildMarketFeatures;
 use App\Jobs\BuildOwnerDatasetSnapshot;
 use App\Jobs\CollectMarketFeed;
@@ -46,6 +50,38 @@ it('includes never-trained pairs and explanatory color bars on the EXISTING inte
         ->assertSee('Build snapshot')
         ->assertSee('Train AI')
         ->assertSee('Repair gaps / full recovery');
+});
+
+it('keeps current Action readiness green when the saved overall status and Outcome horizon are unavailable', function () {
+    $this->freezeTime();
+    [, $market] = waterfallOwnerAndMarket();
+    $report = [
+        'status' => 'abstaining', 'reason' => 'outcome_knn_unavailable',
+        'feature_version' => FeatureEngine::VERSION, 'validation_version' => IntelligenceTrainer::VERSION,
+        'rubix_ml_major' => \Rubix\ML\VERSION, 'keys' => FeatureSchema::keys('core'),
+        'training_data' => ['schema' => 'core'], 'trained_as_of_ms' => now()->subDay()->getTimestampMs(),
+        'action' => ['status' => 'ready', 'reason' => 'validated'],
+        'outcome' => ['status' => 'abstaining', 'reason' => 'no_eligible_k'],
+    ];
+    DB::table('market_action_label_analyses')->insert([
+        'exchange' => 'kraken', 'symbol' => 'BTC/USD', 'period' => '1m',
+        'as_of_ms' => now()->getTimestampMs(), 'source' => 'live',
+        'analysis' => json_encode(['candles_examined' => 100, 'status' => 'insufficient_distance_observations'], JSON_THROW_ON_ERROR),
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $waterfall = app(KnowledgeWaterfall::class)->describe('kraken', 'BTC/USD', '1m', $report, marketId: $market->market_id);
+
+    expect($waterfall['ai']['state'])->toBe('green')
+        ->and($waterfall['ai']['detail'])->toContain('Action Intelligence is ready.', 'Outcome forecast is unavailable')
+        ->not->toContain('degraded')
+        ->and($waterfall['labels']['state'])->toBe('green')
+        ->and($waterfall['labels']['detail'])->toContain('training selects finalized labels independently');
+
+    $report['action'] = ['status' => 'abstaining', 'reason' => 'insufficient_directional_evidence'];
+    $report['outcome'] = ['status' => 'ready', 'reason' => 'validated'];
+    $unavailable = app(KnowledgeWaterfall::class)->describe('kraken', 'BTC/USD', '1m', $report, marketId: $market->market_id);
+    expect($unavailable['ai']['state'])->toBe('red')
+        ->and($unavailable['ai']['detail'])->toContain('insufficient_directional_evidence');
 });
 
 it('queues a requested feature build only for the authorized selected market and period', function () {

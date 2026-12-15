@@ -89,14 +89,18 @@ it('requires complete verified prospective pairs against the actual incumbent an
     $b = relativeAlternative($a, 4);
     [$better,$worse] = $a['score'] > $b['score'] ? [$a, $b] : [$b, $a];
     $metrics = ['challenger' => $better, 'incumbent' => $worse];
-    $result = RelativePrimaryQuality::prospective('outcome', $metrics, true, true, true);
+    $result = RelativePrimaryQuality::prospective('outcome', $metrics, true, true, true, policyCurrent: true);
     expect($result['status'])->toBe('better')->and($result['quality_gate_passed'])->toBeTrue()
         ->and($result['production_eligible'])->toBeFalse();
-    expect(RelativePrimaryQuality::prospective('outcome', ['challenger' => $worse, 'incumbent' => $better], true, true, true)['status'])->toBe('worse')
-        ->and(RelativePrimaryQuality::prospective('outcome', ['challenger' => $a, 'incumbent' => $a], true, true, true)['status'])->toBe('equal')
-        ->and(RelativePrimaryQuality::prospective('outcome', $metrics, false, true, true)['reason'])->toBe('paired_evidence_incomplete')
-        ->and(RelativePrimaryQuality::prospective('outcome', $metrics, true, false, true)['reason'])->toBe('incumbent_changed_or_missing')
-        ->and(RelativePrimaryQuality::prospective('outcome', $metrics, true, true, false)['reason'])->toBe('history_integrity_invalidated')
+    $legacy = RelativePrimaryQuality::prospective('outcome', $metrics, true, true, true, policyCurrent: false);
+    expect($legacy['reason'])->toBe('decision_policy_changed')
+        ->and($legacy['quality_gate_passed'])->toBeNull()
+        ->and($legacy['status'])->toBe('unavailable');
+    expect(RelativePrimaryQuality::prospective('outcome', ['challenger' => $worse, 'incumbent' => $better], true, true, true, policyCurrent: true)['status'])->toBe('worse')
+        ->and(RelativePrimaryQuality::prospective('outcome', ['challenger' => $a, 'incumbent' => $a], true, true, true, policyCurrent: true)['status'])->toBe('equal')
+        ->and(RelativePrimaryQuality::prospective('outcome', $metrics, false, true, true, policyCurrent: true)['reason'])->toBe('paired_evidence_incomplete')
+        ->and(RelativePrimaryQuality::prospective('outcome', $metrics, true, false, true, policyCurrent: true)['reason'])->toBe('incumbent_changed_or_missing')
+        ->and(RelativePrimaryQuality::prospective('outcome', $metrics, true, true, false, policyCurrent: true)['reason'])->toBe('history_integrity_invalidated')
         ->and(RelativePrimaryQuality::compare('outcome', $a, [...$a, 'supported' => 0], true)['quality_gate_passed'])->toBeNull()
         ->and(RelativePrimaryQuality::compare('outcome', $a, [...$a, 'evaluated' => 21], true)['quality_gate_passed'])->toBeNull();
 });
@@ -113,5 +117,5 @@ it('does not equate zero directional calls with an Action score of zero', functi
     $none = FairTournamentMetrics::summarize($holds, 'action', $classes);
     expect($none['score'])->toBeNull()
         ->and(RelativePrimaryQuality::compare('action', $good, $none, true)['quality_gate_passed'])->toBeNull()
-        ->and(FairTournamentRanking::confirm($none,'action',ResearchAlgorithmParameters::relativeThresholds('action'))['holdout_confirmed'])->toBeFalse();
+        ->and(FairTournamentRanking::confirm($none, 'action', ResearchAlgorithmParameters::relativeThresholds('action'))['holdout_confirmed'])->toBeFalse();
 });

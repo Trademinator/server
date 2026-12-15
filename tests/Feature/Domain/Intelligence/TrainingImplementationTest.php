@@ -5,6 +5,7 @@ use App\Domain\Intelligence\IntelligenceTrainer;
 use App\Domain\Intelligence\MarketIntelligence;
 use App\Domain\Intelligence\ModelStore;
 use App\Domain\Intelligence\ModelUnavailable;
+use App\Domain\Intelligence\SignalDecisionMatrix;
 use App\Domain\Intelligence\TrainingImplementation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -32,9 +33,10 @@ it('persists the loaded training policies while keeping compatible legacy report
     $report = app(ModelStore::class)->report($built['model_id']);
 
     expect($report['training_implementation'])->toBe([
-        'version' => 'knn-training-implementation-v1',
+        'version' => TrainingImplementation::VERSION,
         'outcome_policy' => 'outcome-exhaustive-k-v1',
         'action_policy' => 'action-exhaustive-k-v1',
+        'decision_policy' => SignalDecisionMatrix::VERSION,
         'fingerprint' => TrainingImplementation::fingerprint(),
     ]);
     expect(ModelStore::isReadyReport($report))->toBeTrue();
@@ -62,7 +64,7 @@ it('persists the learner identity for both targets and safely accepts legacy unm
     expect(ModelStore::intelligenceReadiness($built)['outcome']['ready'])->toBeTrue();
 });
 
-it('never serves or publishes an explicit unsupported production learner', function (string $target) {
+it('rejects publication of an explicit unsupported production learner', function (string $target) {
     $this->travelTo('2024-01-01 04:10:00 UTC');
     $manifest = IntelligenceFixtures::snapshot();
     $built = app(IntelligenceTrainer::class)->train($manifest['dataset_id']);
@@ -72,8 +74,15 @@ it('never serves or publishes an explicit unsupported production learner', funct
 
     expect(fn () => $store->save($artifact))->toThrow(InvalidArgumentException::class, 'unsupported production algorithm');
     $this->assertDatabaseCount('intelligence_models', 1);
+})->with(['outcome', 'action']);
 
-    $built[$target]['algorithmic']['algorithm'] = 'random_forest';
+it('does not serve an unsupported Action learner', function () {
+    $this->travelTo('2024-01-01 04:10:00 UTC');
+    $manifest = IntelligenceFixtures::snapshot();
+    $built = app(IntelligenceTrainer::class)->train($manifest['dataset_id']);
+    $store = app(ModelStore::class);
+
+    $built['action']['algorithmic']['algorithm'] = 'random_forest';
     DB::table('intelligence_models')->where('model_id', $built['model_id'])
         ->update(['report' => json_encode($built, JSON_THROW_ON_ERROR)]);
     $key = ModelStore::marketKey('kraken', 'BTC/USD', '1m');
@@ -81,13 +90,49 @@ it('never serves or publishes an explicit unsupported production learner', funct
     $signal = app(MarketIntelligence::class)->predict('kraken', 'BTC/USD', '1m');
 
     expect(ModelStore::isReadyReport($compact))->toBeFalse();
-    expect(ModelStore::intelligenceReadiness($compact)[$target])->toBe([
+    expect(ModelStore::intelligenceReadiness($compact)['action'])->toBe([
         'ready' => false, 'reason' => 'unsupported_model_algorithm',
     ]);
     expect(fn () => $store->forPrediction($built['model_id']))->toThrow(ModelUnavailable::class, 'unsupported_model_algorithm');
     expect($signal)->toMatchArray(['action' => 'hodl', 'reason' => 'unsupported_model_algorithm', 'confidence' => 0.0]);
     $this->assertDatabaseHas('intelligence_heads', ['market_key' => $key, 'model_id' => $built['model_id']]);
-})->with(['outcome', 'action']);
+});
+
+it('preserves the Action decision when an existing informational Outcome learner is unsupported', function () {
+    $this->travelTo('2024-01-01 04:05:00 UTC');
+    config(['lead_lag.enabled' => false]);
+    $manifest = IntelligenceFixtures::snapshot();
+    $report = app(IntelligenceTrainer::class)->train($manifest['dataset_id']);
+    $store = app(ModelStore::class);
+    $model = $store->forPrediction($report['model_id']);
+    IntelligenceFixtures::feature(243, 0.21);
+    IntelligenceFixtures::feature(244, 0.21);
+    $service = app(MarketIntelligence::class);
+    $before = $service->predict('kraken', 'BTC/USD', '1m');
+    expect($before['reason'])->toBe('supported');
+
+    $model['outcome']['algorithmic']['algorithm'] = $report['outcome']['algorithmic']['algorithm'] = 'random_forest';
+    $bytes = serialize($model);
+    file_put_contents($store->path($report['model_id']), $bytes);
+    DB::table('intelligence_models')->where('model_id', $report['model_id'])->update([
+        'report' => json_encode($report, JSON_THROW_ON_ERROR), 'sha256' => hash('sha256', $bytes),
+    ]);
+    $key = ModelStore::marketKey('kraken', 'BTC/USD', '1m');
+    $compact = $store->latestReports([$key], readinessOnly: true)->get($key);
+    $after = $service->predict('kraken', 'BTC/USD', '1m');
+
+    expect(ModelStore::isReadyReport($compact))->toBeTrue();
+    expect(ModelStore::intelligenceReadiness($compact)['outcome'])->toBe([
+        'ready' => false, 'reason' => 'unsupported_model_algorithm',
+    ]);
+    expect(ModelStore::intelligenceReadiness($compact)['action']['ready'])->toBeTrue();
+    expect($after)->toMatchArray([
+        'action' => $before['action'], 'confidence' => $before['confidence'], 'reason' => $before['reason'],
+    ]);
+    expect($after['scoring']['outcome_core']['reason'])->toBe('unsupported_outcome_algorithm');
+    $this->assertDatabaseCount('intelligence_models', 1);
+    $this->assertDatabaseHas('intelligence_heads', ['market_key' => $key, 'model_id' => $report['model_id']]);
+});
 
 it('stores independent parameter selections and holdout diagnostics with the frozen model settings', function () {
     $this->travelTo('2024-01-01 04:10:00 UTC');

@@ -148,11 +148,13 @@ final class RelativePrimaryQuality
             'reason' => $new > $old ? 'primary_score_improved' : ($new === $old ? 'equal_quality_retain_incumbent_on_tie' : 'primary_score_regressed')];
     }
 
-    public static function prospective(string $target, array $metrics, bool $complete, bool $current, bool $integrity): array
+    public static function prospective(string $target, array $metrics, bool $complete, bool $current, bool $integrity, bool $policyCurrent): array
     {
-        $result = self::compare($target, $metrics['challenger'] ?? [], $metrics['incumbent'] ?? [], $complete && $current && $integrity);
+        $result = self::compare($target, $metrics['challenger'] ?? [], $metrics['incumbent'] ?? [], $complete && $current && $integrity && $policyCurrent);
         if (! $integrity) {
             $result['reason'] = 'history_integrity_invalidated';
+        } elseif (! $policyCurrent) {
+            $result['reason'] = 'decision_policy_changed';
         } elseif (! $current) {
             $result['reason'] = 'incumbent_changed_or_missing';
         } elseif (! $complete) {

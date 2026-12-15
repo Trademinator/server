@@ -3,8 +3,7 @@
 @php
     $productionReady = \App\Domain\Intelligence\ModelStore::isReadyReport($productionReport);
     $productionStates = \App\Domain\Intelligence\ModelStore::intelligenceReadiness($productionReport);
-    $productionReason = ! $productionStates['outcome']['ready'] ? $productionStates['outcome']['reason']
-        : (! $productionStates['action']['ready'] ? $productionStates['action']['reason'] : 'model_unavailable');
+    $productionReason = ! $productionStates['action']['ready'] ? $productionStates['action']['reason'] : 'model_unavailable';
 @endphp
 <div {{ $attributes->merge(['class' => 'guide-help']) }}>
     @if ($trainingReport)
@@ -14,9 +13,9 @@
             @endif
         </p>
         <p><strong>Recorded validation:</strong>
-            @foreach (['outcome' => 'Outcome', 'action' => 'Action'] as $component => $label)
+            @foreach (['action' => 'Action', 'outcome' => 'Outcome'] as $component => $label)
                 {{ \App\View\IntelligencePresentation::targetLabel($trainingReport, $component) }}: {{ ucfirst($trainingReport[$component]['status'] ?? 'unavailable') }}
-                (<code>{{ $trainingReport[$component]['reason'] ?? 'not_recorded' }}</code>){{ $loop->last ? '.' : ' ·' }}
+                (<code>{{ $trainingReport[$component]['reason'] ?? 'not_recorded' }}</code>){{ $component === 'outcome' ? ' · informational' : '' }}{{ $loop->last ? '.' : ' ·' }}
             @endforeach
         </p>
     @else

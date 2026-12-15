@@ -116,9 +116,9 @@ final class KnowledgeWaterfall
             } elseif ($asOf < $nowMs - KnowledgeWindow::days() * 86_400_000) {
                 $labels = $this->stage('red', 'Label analysis is beyond the configured knowledge age.', $asOf);
             } elseif (($analysis['status'] ?? null) !== 'validated') {
-                $labels = $this->stage('yellow', 'Action analysis exists, but the Outcome horizon is not validated.', $asOf);
+                $labels = $this->stage('green', 'Action analysis is available; training selects finalized labels independently. The informational Outcome horizon is not validated.', $asOf);
             } else {
-                $labels = $this->stage('green', 'Latest Action analysis is validated; immature labels remain excluded.', $asOf);
+                $labels = $this->stage('green', 'Action analysis and the informational Outcome horizon are available; training selects finalized labels independently.', $asOf);
             }
         }
 
@@ -192,17 +192,18 @@ final class KnowledgeWaterfall
             $actionReady = $readiness['action']['ready'] ?? false;
             $outcomeReady = $readiness['outcome']['ready'] ?? false;
             $trainedAt = is_int($report['trained_as_of_ms'] ?? null) ? $report['trained_as_of_ms'] : null;
-            if (($report['status'] ?? null) !== 'ready') {
-                $ai = $this->stage('red', 'Published model is not marked ready: '.($report['reason'] ?? 'not ready').'.', $trainedAt);
-            } elseif (! $actionReady) {
+            if (! $actionReady) {
                 $ai = $this->stage('red', 'Action model is unavailable: '
                     .($readiness['action']['reason'] ?? $report['reason'] ?? 'not ready').'.', $trainedAt);
-            } elseif (! $outcomeReady) {
-                $ai = $this->stage('yellow', 'Action-only degraded mode: Outcome model is not ready.', $trainedAt);
             } elseif ($trainedAt === null) {
                 $ai = $this->stage('red', 'Model has no trustworthy training cutoff.');
+            } elseif (! ModelStore::isReadyReport($report)) {
+                $ai = $this->stage('red', 'Published Action model does not meet the current compatibility requirements.', $trainedAt);
             } else {
-                $ai = $this->byAge($trainedAt, $nowMs, 'Both intelligence components are ready.',
+                $ai = $this->byAge($trainedAt, $nowMs,
+                    'Action Intelligence is ready. '.($outcomeReady
+                        ? 'The informational Outcome forecast is available.'
+                        : 'The informational Outcome forecast is unavailable; it does not block Action.'),
                     'Published model is becoming old but remains usable.', 'Published model is beyond the knowledge age limit.');
             }
             if ($historyDirty && $ai['state'] === 'green') {

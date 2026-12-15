@@ -19,12 +19,12 @@
         <p class="owner-muted">
             {{ ($quality['metric'] ?? '') === 'macro_f1' ? 'Five-class macro F1' : 'Directional BUY/SELL precision' }}:
             {{ $fmt::percentage($quality['challenger_score'] ?? null) }} versus {{ $fmt::percentage($quality['comparator_score'] ?? null) }}.
-            @if(isset($quality['comparator_algorithm'])) Losing learner: {{ $fmt::label($quality['comparator_algorithm']) }}. @endif
+            @if(isset($quality['comparator_algorithm'])) Compared with {{ $fmt::label($quality['comparator_algorithm']) }}. @endif
             {{ $fmt::reason($quality['reason'] ?? null) }}
         </p>
         @if(!empty($quality['unavailable_comparators']))
-            <small>Unmeasurable competitors (not treated as zero): {{ implode(', ', array_map($fmt::label(...), $quality['unavailable_comparators'])) }}.</small>
+            <small>No measurable score for {{ implode(', ', array_map($fmt::label(...), $quality['unavailable_comparators'])) }}.</small>
         @endif
-        <p class="owner-muted">{{ $note ?? 'This is a quality gate only, not production qualification.' }}</p>
+        <p class="owner-muted">{{ $note ?? 'Production qualification requires additional checks.' }}</p>
     </div>
 @endif

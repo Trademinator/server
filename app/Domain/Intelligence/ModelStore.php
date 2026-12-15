@@ -28,18 +28,7 @@ final class ModelStore
     public static function supportsProductionAlgorithms(array $report): bool
     {
         foreach (['outcome', 'action'] as $target) {
-            $id = ProductionTargetSelector::storedIdentity($report, $target);
-            if (! ProductionTargetSelector::supports($target, $id)) {
-                return false;
-            }
-            $provenance = $report[$target]['algorithmic']['provenance'] ?? null;
-            if ($provenance !== null && (! is_array($provenance)
-                || ($provenance['version'] ?? null) !== 'production-target-v1'
-                || ($provenance['target'] ?? null) !== $target || ($provenance['algorithm'] ?? null) !== $id
-                || ! is_string($provenance['policy'] ?? null) || $provenance['policy'] === ''
-                || ($provenance['dataset_id'] ?? null) !== ($report['dataset_id'] ?? null)
-                || ($provenance['source_rows_sha256'] ?? null) !== ($report['source_rows_sha256'] ?? null)
-                || ($provenance['trained_as_of_ms'] ?? null) !== ($report['trained_as_of_ms'] ?? null))) {
+            if (! self::supportsProductionTarget($report, $target)) {
                 return false;
             }
         }
@@ -47,13 +36,30 @@ final class ModelStore
         return true;
     }
 
+    public static function supportsProductionTarget(array $report, string $target): bool
+    {
+        $id = ProductionTargetSelector::storedIdentity($report, $target);
+        if (! ProductionTargetSelector::supports($target, $id)) {
+            return false;
+        }
+        $provenance = $report[$target]['algorithmic']['provenance'] ?? null;
+
+        return $provenance === null || (is_array($provenance)
+            && ($provenance['version'] ?? null) === 'production-target-v1'
+            && ($provenance['target'] ?? null) === $target && ($provenance['algorithm'] ?? null) === $id
+            && is_string($provenance['policy'] ?? null) && $provenance['policy'] !== ''
+            && ($provenance['dataset_id'] ?? null) === ($report['dataset_id'] ?? null)
+            && ($provenance['source_rows_sha256'] ?? null) === ($report['source_rows_sha256'] ?? null)
+            && ($provenance['trained_as_of_ms'] ?? null) === ($report['trained_as_of_ms'] ?? null));
+    }
+
     public static function isReadyReport(?array $report): bool
     {
         return $report !== null && ($report['feature_version'] ?? null) === FeatureEngine::VERSION
             && FeatureSchema::modelCompatible($report)
             && self::rubixCompatible($report)
-            && self::supportsProductionAlgorithms($report)
-            && ($report['status'] ?? null) === 'ready'
+            && self::supportsProductionTarget($report, 'action')
+            && ($report['action']['status'] ?? null) === 'ready'
             && ($report['validation_version'] ?? null) === IntelligenceTrainer::VERSION
             && ($report['trained_as_of_ms'] ?? 0) > KnowledgeWindow::fromMs(now()->getTimestampMs());
     }
@@ -61,7 +67,7 @@ final class ModelStore
     /** Check current eligibility and the model header without hydrating knowledge sidecars. */
     public function currentUnavailableReason(string $id, string $expectedHash, ?array $report): ?string
     {
-        if ($report !== null && ! self::supportsProductionAlgorithms($report)) {
+        if ($report !== null && ! self::supportsProductionTarget($report, 'action')) {
             return 'unsupported_model_algorithm';
         }
         if (! self::isReadyReport($report)) {
@@ -95,8 +101,8 @@ final class ModelStore
     {
         $unavailable = match (true) {
             $report === null => 'no_model',
-            ! self::supportsProductionAlgorithms($report) => 'unsupported_model_algorithm',
             ! self::rubixCompatible($report) => 'model_version_mismatch',
+            ($report['feature_version'] ?? null) !== FeatureEngine::VERSION => 'model_version_mismatch',
             ($report['validation_version'] ?? null) !== IntelligenceTrainer::VERSION => 'model_version_mismatch',
             ! FeatureSchema::modelCompatible($report) => 'model_schema_outdated',
             ($report['trained_as_of_ms'] ?? 0) <= KnowledgeWindow::fromMs(now()->getTimestampMs()) => 'stale_model',
@@ -115,7 +121,7 @@ final class ModelStore
         ];
         $readiness = [];
         foreach ($reasons as $name => $reason) {
-            $reason = $unavailable ?? $reason;
+            $reason = $unavailable ?? (self::supportsProductionTarget($report, $name) ? $reason : 'unsupported_model_algorithm');
             $readiness[$name] = ['ready' => $reason === 'validated', 'reason' => $reason];
         }
 
@@ -370,46 +376,47 @@ final class ModelStore
     public static function readinessReportSql(string $column): string
     {
         // Only internal, trusted column expressions are passed by callers.
+        // Preserve JSON types: unquoting converts MariaDB's JSON null to the
+        // string "null", breaking schema fallback and provenance comparisons.
         $sql = <<<'SQL'
 JSON_OBJECT(
-    'model_id', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.model_id')),
-    'exchange', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.exchange')),
-    'symbol', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.symbol')),
-    'period', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.period')),
-    'dataset_id', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.dataset_id')),
-    'source_rows_sha256', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.source_rows_sha256')),
-    'status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.status')),
-    'reason', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.reason')),
-    'feature_version', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.feature_version')),
-    'validation_version', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.validation_version')),
-    'rubix_ml_major', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.rubix_ml_major')),
+    'model_id', JSON_EXTRACT(__REPORT__, '$.model_id'),
+    'exchange', JSON_EXTRACT(__REPORT__, '$.exchange'),
+    'symbol', JSON_EXTRACT(__REPORT__, '$.symbol'),
+    'period', JSON_EXTRACT(__REPORT__, '$.period'),
+    'dataset_id', JSON_EXTRACT(__REPORT__, '$.dataset_id'),
+    'source_rows_sha256', JSON_EXTRACT(__REPORT__, '$.source_rows_sha256'),
+    'status', JSON_EXTRACT(__REPORT__, '$.status'),
+    'reason', JSON_EXTRACT(__REPORT__, '$.reason'),
+    'feature_version', JSON_EXTRACT(__REPORT__, '$.feature_version'),
+    'validation_version', JSON_EXTRACT(__REPORT__, '$.validation_version'),
+    'rubix_ml_major', JSON_EXTRACT(__REPORT__, '$.rubix_ml_major'),
     'trained_as_of_ms', JSON_EXTRACT(__REPORT__, '$.trained_as_of_ms'),
     'keys', JSON_EXTRACT(__REPORT__, '$.keys'),
-    'training_data', JSON_OBJECT('schema', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.training_data.schema'))),
+    'training_data', JSON_OBJECT('schema', JSON_EXTRACT(__REPORT__, '$.training_data.schema')),
     'outcome', JSON_OBJECT(
-        'schema', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.schema')),
-        'status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.status')),
-        'reason', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.reason')),
-        'algorithmic', JSON_OBJECT('status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.algorithmic.status')),
+        'schema', JSON_EXTRACT(__REPORT__, '$.outcome.schema'),
+        'status', JSON_EXTRACT(__REPORT__, '$.outcome.status'),
+        'reason', JSON_EXTRACT(__REPORT__, '$.outcome.reason'),
+        'algorithmic', JSON_OBJECT('status', JSON_EXTRACT(__REPORT__, '$.outcome.algorithmic.status'),
             'algorithm', JSON_EXTRACT(__REPORT__, '$.outcome.algorithmic.algorithm'),
             'provenance', JSON_EXTRACT(__REPORT__, '$.outcome.algorithmic.provenance')),
-        'human', JSON_OBJECT('status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.outcome.human.status')))
+        'human', JSON_OBJECT('status', JSON_EXTRACT(__REPORT__, '$.outcome.human.status'))
     ),
     'action', JSON_OBJECT(
-        'status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.action.status')),
-        'reason', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.action.reason')),
-        'algorithmic', JSON_OBJECT('status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.action.algorithmic.status')),
+        'schema', JSON_EXTRACT(__REPORT__, '$.action.schema'),
+        'status', JSON_EXTRACT(__REPORT__, '$.action.status'),
+        'reason', JSON_EXTRACT(__REPORT__, '$.action.reason'),
+        'algorithmic', JSON_OBJECT('status', JSON_EXTRACT(__REPORT__, '$.action.algorithmic.status'),
             'algorithm', JSON_EXTRACT(__REPORT__, '$.action.algorithmic.algorithm'),
             'provenance', JSON_EXTRACT(__REPORT__, '$.action.algorithmic.provenance')),
-        'human', JSON_OBJECT('status', JSON_UNQUOTE(JSON_EXTRACT(__REPORT__, '$.action.human.status')))
+        'human', JSON_OBJECT('status', JSON_EXTRACT(__REPORT__, '$.action.human.status'))
     )
 )
 SQL;
 
-        // SQLite returns unquoted scalars from JSON_EXTRACT and requires
-        // JSON() to embed array values into JSON_OBJECT.
+        // Explicitly embed the feature-key array as JSON on SQLite.
         if (DB::connection()->getDriverName() === 'sqlite') {
-            $sql = preg_replace('/JSON_UNQUOTE\((JSON_EXTRACT\([^)]*\))\)/', '$1', $sql);
             $sql = str_replace(
                 "'keys', JSON_EXTRACT(__REPORT__, '$.keys')",
                 "'keys', JSON(JSON_EXTRACT(__REPORT__, '$.keys'))",
@@ -432,7 +439,7 @@ SQL;
             'model_id', 'dataset_id', 'source_rows_sha256', 'exchange', 'symbol', 'period', 'status', 'reason',
             'feature_version', 'validation_version', 'rubix_ml_major', 'trained_as_of_ms',
             'keys', 'knowledge_rows', 'k', 'action_k', 'settings', 'action_label_analysis',
-            'training_data', 'build_performance', 'outcome.schema',
+            'training_data', 'build_performance', 'outcome.schema', 'action.schema',
         ];
         foreach (['outcome', 'action'] as $target) {
             foreach (['status', 'reason', 'algorithmic.status', 'algorithmic.reason',
@@ -550,7 +557,7 @@ SQL;
         }
         // Check independently stored JSON before any old Rubix __unserialize() can run.
         $report = json_decode($record->report, true, flags: JSON_THROW_ON_ERROR);
-        if (! self::supportsProductionAlgorithms($report)) {
+        if (! self::supportsProductionTarget($report, 'action')) {
             throw new ModelUnavailable($id, 'unsupported_model_algorithm');
         }
         $this->requireCompatibleRubix($report, $id);
@@ -561,7 +568,7 @@ SQL;
             || ($artifact['model_id'] ?? null) !== $id) {
             throw new RuntimeException('Unsupported intelligence artifact.');
         }
-        if (! self::supportsProductionAlgorithms($artifact)) {
+        if (! self::supportsProductionTarget($artifact, 'action')) {
             throw new ModelUnavailable($id, 'unsupported_model_algorithm');
         }
         $this->requireCompatibleRubix($artifact, $id);

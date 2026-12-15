@@ -88,6 +88,7 @@ final class FairShadowSession
         $pin = $this->incumbent->pin($cohort);
         $data = [
             'version' => self::VERSION, 'run_id' => $runId, 'run_report_sha256' => $run->report_sha256,
+            'decision_policy' => SignalDecisionMatrix::VERSION,
             'cohort_sha256' => $run->cohort_sha256, 'target' => $target, 'algorithm' => $leader,
             'fit' => $pointer, 'variant_id' => $fit['variant_id'], 'minimum_probability' => $fit['minimum_probability'],
             'exchange' => $cohort['exchange'], 'symbol' => $cohort['symbol'], 'period' => $cohort['period'],
@@ -96,6 +97,7 @@ final class FairShadowSession
             'incumbent' => $pin, 'runtime' => FairCandidateEvaluator::runtime(), 'expected_candles' => $candles,
             'paper' => ['initial_quote' => '10000', 'fee_bps' => bcmul(Decimal::normalize($fee), '10000', 18),
                 'slippage_bps' => Decimal::normalize($slippage), 'fee_asset' => 'quote',
+                'decision_policy' => SignalDecisionMatrix::VERSION,
                 'execution' => 'next_open_strictly_after_recorded_prediction_then_close_mark', 'position' => 'all_in_long_or_cash',
                 'spread_and_liquidity' => 'not_measured_no_exchange_size_constraints'],
             'qualification' => 'research_only_no_production_promotion',
@@ -231,17 +233,27 @@ final class FairShadowSession
 
     private function assertCurrent(array $m, bool $lock = false): void
     {
-        $pin = $m['incumbent'];
+        if (! $this->incumbentIsCurrent($m, $lock)) {
+            throw new RuntimeException('Pinned incumbent changed or disappeared.');
+        }
+    }
+
+    private function incumbentIsCurrent(array $m, bool $lock = false): bool
+    {
+        $pin = $m['incumbent'] ?? null;
+        if (($pin['status'] ?? null) !== 'pinned' || ! is_string($pin['model_id'] ?? null)
+            || ! is_string($pin['artifact_sha256'] ?? null) || ! is_int($pin['publication_or_activation_ms'] ?? null)) {
+            return false;
+        }
         $query = DB::table('intelligence_heads as h')->join('intelligence_models as m', 'm.model_id', '=', 'h.model_id')
             ->where('h.market_key', ModelStore::marketKey($m['exchange'], $m['symbol'], $m['period']));
         if ($lock) {
             $query->lockForUpdate();
         }
         $row = $query->first(['m.model_id', 'm.sha256', 'm.created_at', 'h.updated_at']);
-        if ($row === null || $row->model_id !== $pin['model_id'] || ! hash_equals($row->sha256, $pin['artifact_sha256'])
-            || max((int) strtotime($row->created_at), (int) strtotime($row->updated_at)) * 1000 !== $pin['publication_or_activation_ms']) {
-            throw new RuntimeException('Pinned incumbent changed or disappeared.');
-        }
+
+        return $row !== null && $row->model_id === $pin['model_id'] && hash_equals($row->sha256, $pin['artifact_sha256'])
+            && max((int) strtotime($row->created_at), (int) strtotime($row->updated_at)) * 1000 === $pin['publication_or_activation_ms'];
     }
 
     private function manifest(object $session): array
@@ -291,7 +303,10 @@ final class FairShadowSession
                     break;
                 }
                 $point = ['decision_at_ms' => $decision, 'status' => 'missed', 'reason' => 'capture_window_elapsed'];
-                if ($now < $deadline) {
+                if (($m['decision_policy'] ?? null) !== SignalDecisionMatrix::VERSION) {
+                    $point['status'] = 'unavailable';
+                    $point['reason'] = 'decision_policy_changed';
+                } elseif ($now < $deadline) {
                     $query = MarketFeature::query()->where('exchange', $m['exchange'])->where('symbol', $m['symbol'])->where('period', $m['period'])
                         ->where('version', $m['feature_version'])->where('microtimestamp', $this->timeframe->previous($decision, $m['period']));
                     $feature = $query->first();
@@ -322,6 +337,7 @@ final class FairShadowSession
                 }
                 $point['recorded_at_ms'] = $recorded;
                 $point['fill_open_ms'] = $deadline;
+                $point['decision_policy'] = $m['decision_policy'] ?? 'outcome-action-matrix-v3';
                 $bytes = ComparisonDigest::encode($point);
                 $written = DB::transaction(function () use ($id, $session, $m, $decision, $deadline, $point, $bytes, $recorded, $lock): bool {
                     $current = DB::table('fair_shadow_sessions')->where('session_id', $id)->lockForUpdate()->first();
@@ -340,9 +356,16 @@ final class FairShadowSession
                         'session_id' => $id, 'decision_at_ms' => $decision, 'recorded_at_ms' => $recorded,
                         'status' => $point['status'], 'reason' => $point['reason'], 'evidence_sha256' => hash('sha256', $bytes), 'evidence' => $bytes,
                     ]);
-                    DB::table('fair_shadow_sessions')->where('session_id', $id)->update([
-                        'next_decision_ms' => $deadline, 'status' => $decision === (int) $current->last_decision_ms ? 'draining' : 'collecting', 'updated_at' => now(),
-                    ]);
+                    $cancelled = $point['reason'] === 'decision_policy_changed';
+                    $changes = [
+                        'next_decision_ms' => $deadline,
+                        'status' => $cancelled ? 'cancelled' : ($decision === (int) $current->last_decision_ms ? 'draining' : 'collecting'),
+                        'updated_at' => now(),
+                    ];
+                    if ($cancelled) {
+                        $changes['active_key'] = null;
+                    }
+                    DB::table('fair_shadow_sessions')->where('session_id', $id)->update($changes);
 
                     return true;
                 });
@@ -395,11 +418,24 @@ final class FairShadowSession
         $challenger = FairTournamentMetrics::prediction(TournamentComparison::TARGETS[$m['target']], $probs[0], $fit['minimum_probability']);
         $challengerMs = (hrtime(true) - $start) / 1e6;
         $start = hrtime(true);
-        $pair = $this->targets->forModel($model);
         $baseline = [];
         foreach (TournamentComparison::TARGETS as $target => $classes) {
-            $p = $pair->forTarget($target)->predict($model, ['vector' => $vector, 'weights' => []], $decision);
-            $baseline[$target] = FairTournamentMetrics::prediction($classes, ($p['reason'] ?? null) === 'supported' ? $p['votes'] : [], $m['minimum_probability']);
+            $minimumProbability = $m['minimum_probability'];
+            try {
+                $learner = $this->targets->forTarget($model, $target);
+                if ($target !== $m['target']) {
+                    $minimumProbability = $learner->minimumConfidence();
+                }
+                $p = $learner->predict($model, ['vector' => $vector, 'weights' => []], $decision);
+            } catch (Throwable $error) {
+                if ($target === 'action' || $target === $m['target']) {
+                    throw $error;
+                }
+                report($error);
+                $p = SignalAbstention::outcome('optional_outcome_unavailable');
+            }
+            $baseline[$target] = FairTournamentMetrics::prediction($classes, ($p['reason'] ?? null) === 'supported' ? $p['votes'] : [], $minimumProbability);
+            $baseline[$target]['inference_reason'] = $p['reason'] ?? null;
         }
         if ($revision !== $this->sets->revision($m['exchange'], $m['symbol'], $m['period'])) {
             throw new RuntimeException('History changed during pair inference.');
@@ -419,14 +455,12 @@ final class FairShadowSession
 
     private static function action(array $pair): string
     {
-        if (! $pair['action']['supported']) {
+        if (! ($pair['action']['supported'] ?? false)
+            || ! in_array($pair['action']['predicted'] ?? null, ['buy', 'hodl', 'sell'], true)) {
             return 'hodl';
         }
-        if (! $pair['outcome']['supported']) {
-            return $pair['action']['predicted'];
-        }
 
-        return SignalDecisionMatrix::decide($pair['action']['predicted'], $pair['outcome']['predicted']);
+        return SignalDecisionMatrix::decide($pair['action']['predicted']);
     }
 
     private function bar(array $m, int $stamp, int $asOf): ?array
@@ -651,7 +685,8 @@ final class FairShadowSession
             if ($p['decision_at_ms'] !== $expected || $p['decision_at_ms'] !== (int) $row->decision_at_ms
                 || $p['decision_at_ms'] > $m['last_decision_ms'] || $p['status'] !== $row->status
                 || $p['recorded_at_ms'] !== (int) $row->recorded_at_ms
-                || $p['fill_open_ms'] !== $this->timeframe->next($expected, $m['period'])) {
+                || $p['fill_open_ms'] !== $this->timeframe->next($expected, $m['period'])
+                || ($p['decision_policy'] ?? 'outcome-action-matrix-v3') !== ($m['decision_policy'] ?? 'outcome-action-matrix-v3')) {
                 throw new RuntimeException('Shadow observation grid or metadata mismatch.');
             }
             if ($p['status'] === 'paired') {
@@ -725,17 +760,15 @@ final class FairShadowSession
         $complete = $integrity && $session->status !== 'cancelled' && $all && $counts['paired'] === $m['expected_candles']
             && $counts['scored'] === $m['expected_candles'] && $paper['marked_candles'] === $m['expected_candles'];
 
-        $current = true;
-        try {
-            $this->assertCurrent($m);
-        } catch (RuntimeException) {
-            $current = false;
-        }
-        // Recheck history after reading the evidence; a concurrent revision is
-        // not eligible for an affirmative gate until the next inspection.
+        $current = $this->incumbentIsCurrent($m);
+        $policyCurrent = ($m['decision_policy'] ?? null) === SignalDecisionMatrix::VERSION
+            && ($m['paper']['decision_policy'] ?? null) === SignalDecisionMatrix::VERSION;
+        // A concurrent history revision requires a fresh inspection before qualification.
         $currentRevision = $this->sets->revision($m['exchange'], $m['symbol'], $m['period']);
-        $relativeIntegrity = $integrity && $currentRevision === $revision;
-        $relativeQuality = RelativePrimaryQuality::prospective($m['target'], $metrics, $complete, $current, $relativeIntegrity);
+        $relativeQuality = RelativePrimaryQuality::prospective(
+            $m['target'], $metrics, complete: $complete, current: $current,
+            integrity: $integrity && $currentRevision === $revision, policyCurrent: $policyCurrent,
+        );
 
         return ['session_id' => $id, 'status' => $session->status, 'manifest' => $m,
             'counts' => [...$counts, 'pending_labels' => $pending, 'unrecorded_candles' => $m['expected_candles'] - count($points)],
@@ -749,7 +782,7 @@ final class FairShadowSession
             'history_integrity_current' => $integrity,
             'pending_label_basis' => $pending > 0 ? ($m['target'] === 'action' ? 'await_independent_compatible_finalized_action_label_set' : 'await_independent_closed_outcome_horizon') : null,
             'paper' => $paper, 'complete_paired_evidence' => $complete,
-            'relative_quality' => $relativeQuality,
+            'incumbent_still_current' => $current, 'relative_quality' => $relativeQuality,
             'qualification' => 'research_only_pending_m5_4_7_thresholds', 'production_eligible' => false];
     }
 

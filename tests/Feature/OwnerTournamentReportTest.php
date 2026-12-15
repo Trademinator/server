@@ -170,6 +170,9 @@ it('renders live durable progress, then exact stored rankings, worker history, a
     $this->get('/owner/tournaments/shadow/'.$id)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
         ->assertSee('Paired paper-trading results')->assertSee('Maximum close-mark drawdown')->assertSee('Incomplete paired evidence')
         ->assertSee('Relative quality pending / unavailable')->assertSee('paired_evidence_incomplete')
+        ->assertSee('Action Intelligence alone determines paper BUY, HOLD and SELL decisions.')
+        ->assertSee('their paper actions are identical by design')
+        ->assertDontSee('Historical decision matrix policy')
         ->assertSee('Observation, label and price history')->assertSee('Pinned head still current')->assertSee('2/3')->assertSee('missed')->assertDontSee('active_key');
     $this->assertDatabaseCount('tournament_evaluated_fits', 8);
     $this->assertDatabaseCount('fair_shadow_observations', 3);

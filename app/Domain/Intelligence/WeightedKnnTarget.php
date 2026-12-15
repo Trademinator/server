@@ -75,7 +75,9 @@ final class WeightedKnnTarget implements ProductionTargetAlgorithm
 
     public function minimumRows(int $horizon, bool $fullFold = false): int
     {
-        return $this->learner->minimumRows($this->frozenSettings, $horizon, $fullFold);
+        // Action pivots finalize at their own availability timestamps. Outcome H
+        // is not a required waiting period for an Action training attempt.
+        return $this->learner->minimumRows($this->frozenSettings, $this->name === 'action' ? 0 : $horizon, $fullFold);
     }
 
     public function predict(array $model, array $prepared, int $inferenceAt): array

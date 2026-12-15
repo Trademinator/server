@@ -80,10 +80,15 @@ it('inspects every chronological page without rescanning offsets or ordering by 
 
     expect($result['feature_rows'])->toBe(620);
     expect($result['complete_feature_rows'])->toBe(['technical' => 120, 'core' => 620]);
-    expect($result['potential_history']['technical']['potential_mature_rows'])->toBe(118);
+    expect($result['potential_history']['technical']['potential_mature_rows'])->toBe(119);
     expect($result['effective_schema'])->toBe('technical');
     expect($queries)->toHaveCount(2);
     foreach ($queries as $query) {
         expect($query)->not->toContain(' offset ');
     }
+
+    $longOutcome = app(KnnSchemaFallback::class)->inspect('kraken', 'BTC/USD', '1m',
+        $start, $start + 620 * 60000, $start + 620 * 60000, 1000, microtime(true) + 15);
+    expect($longOutcome['effective_schema'])->toBe('technical')
+        ->and($longOutcome['potential_history'])->toBe($result['potential_history']);
 });

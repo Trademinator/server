@@ -3,6 +3,7 @@
     @php
         $fmt=\App\Domain\Intelligence\OwnerTournamentReport::class;
         $m=$detail['manifest']; $counts=$detail['counts']; $paper=$detail['paper']; $expected=$m['expected_candles'];
+        $actionOnlyPaper=($paper['basis'] ?? null)==='automatic_action_only_next_future_open_close_mark';
     @endphp
     <section class="owner-panel">
         <h2>{{ $m['exchange'] }} · {{ $m['symbol'] }} · {{ $m['period'] }} · {{ ucfirst($m['target']) }}</h2>
@@ -11,9 +12,9 @@
         @if(!$detail['history_integrity_current'])<p class="owner-notice owner-warning" role="alert">History revision invalidated collected evidence. Recorded metrics are historical and not qualification evidence.</p>@endif
         <dl class="owner-details">
             <dt>Session</dt><dd><code>{{ $detail['session_id'] }}</code></dd>
-            <dt>Challenger</dt><dd>{{ $fmt::label($m['algorithm']) }} · variant <code>{{ $m['variant_id'] }}</code></dd>
-            <dt>Exact evaluated fit</dt><dd><code>{{ $m['fit']['sha256'] }}</code></dd>
-            <dt>Pinned incumbent</dt><dd><code>{{ $m['incumbent']['model_id'] }}</code> · {{ isset($m['incumbent']['algorithms'][$m['target']]) ? $fmt::label($m['incumbent']['algorithms'][$m['target']]) : 'Unrecorded' }}<br>Artifact <code>{{ $m['incumbent']['artifact_sha256'] }}</code></dd>
+            <dt>Challenger</dt><dd>{{ isset($m['algorithm']) ? $fmt::label($m['algorithm']) : 'Unrecorded' }} · variant <code>{{ $m['variant_id'] ?? 'Unrecorded' }}</code></dd>
+            <dt>Exact evaluated fit</dt><dd><code>{{ $m['fit']['sha256'] ?? 'Unrecorded' }}</code></dd>
+            <dt>Pinned incumbent</dt><dd><code>{{ $m['incumbent']['model_id'] ?? 'Unrecorded' }}</code> · {{ isset($m['incumbent']['algorithms'][$m['target']]) ? $fmt::label($m['incumbent']['algorithms'][$m['target']]) : 'Unrecorded' }}<br>Artifact <code>{{ $m['incumbent']['artifact_sha256'] ?? 'Unrecorded' }}</code></dd>
             <dt>Incumbent identity now</dt><dd>{{ $detail['incumbent_still_current'] ? 'Pinned head still current' : 'Pinned head has changed or is unavailable — historical paired evidence only' }}</dd>
             <dt>Publication / observation grid</dt><dd><x-display-time :value="$m['published_at_ms']" unit="milliseconds" /> · <x-display-time :value="$m['first_decision_ms']" unit="milliseconds" /> → <x-display-time :value="$m['last_decision_ms']" unit="milliseconds" /></dd>
             <dt>Scoring deadline</dt><dd><x-display-time :value="$m['score_until_ms']" unit="milliseconds" /></dd>
@@ -47,7 +48,7 @@
             @endforeach
         </tbody></table></div>
         <p>Challenger minus incumbent score: {{ $fmt::percentage($detail['score_delta']) }} (percentage-point difference).</p>
-        @include('owner.tournaments.relative-quality',['quality'=>$detail['relative_quality'] ?? null,'note'=>'Equal or better than the actual incumbent satisfies the primary quality gate only. Keep the incumbent on a tie; sufficient evidence, readiness, risk and promotion requirements remain separate.'])
+        @include('owner.tournaments.relative-quality',['quality'=>$detail['relative_quality'] ?? null,'note'=>'Equal or better than the actual incumbent satisfies the primary quality gate only. Keep the incumbent on a tie. Evidence, readiness, risk and promotion requirements remain separate.'])
         <dl class="owner-details">@foreach($detail['paired_counts'] as $key=>$value)<dt>{{ str_replace('_',' ',$key) }}</dt><dd>{{ $value }}</dd>@endforeach</dl>
         @foreach(['incumbent','challenger'] as $arm)
             <details class="owner-tournament-details"><summary>{{ ucfirst($arm) }} class metrics and calibration</summary>
@@ -57,7 +58,13 @@
     </section>
     <section class="owner-panel">
         <h2>Paired paper-trading results</h2>
-        <p class="owner-notice owner-warning">Hypothetical automatic-target substitution only. Same other incumbent target, frozen costs, future candle opens, close marks. No measured spread, liquidity, leverage or exchange size constraints. These are not actual Client portfolios or returns.</p>
+        <p class="owner-notice owner-warning">Hypothetical automatic-target substitution only. Frozen costs, future candle opens, close marks. No measured spread, liquidity, leverage or exchange size constraints. These are not actual Client portfolios or returns.</p>
+        @if($actionOnlyPaper)
+            <p>Action Intelligence alone determines paper BUY, HOLD and SELL decisions. Outcome forecasts are informational.</p>
+            @if($m['target']==='outcome')<p>Both arms retain the same incumbent Action predictions, so their paper actions are identical by design. Compare Outcome forecasts using the paired classification metrics above.</p>@endif
+        @else
+            <p>Historical decision matrix policy: the substituted target and the same other incumbent target determined these recorded paper actions.</p>
+        @endif
         <p>Initial quote balance per arm: {{ $paper['assumptions']['initial_quote'] }} · fee {{ $paper['assumptions']['fee_bps'] }} bps · slippage {{ $paper['assumptions']['slippage_bps'] }} bps per fill.</p>
         @if($paper['accounts'] === null)<p>No contiguous paper price evidence yet.</p>@else
             <div class="owner-scroll"><table class="owner-table"><thead><tr><th>Metric</th><th>Incumbent</th><th>Challenger</th></tr></thead><tbody>

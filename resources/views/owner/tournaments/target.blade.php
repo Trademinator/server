@@ -36,7 +36,7 @@
     </tbody></table></div>
     @if(isset($task['relative_holdout']))
         <h3>Relative holdout confirmation</h3>
-        @include('owner.tournaments.relative-quality',['quality'=>$task['relative_holdout'],'note'=>'The validation-selected leader must equal or exceed the strongest measurable other learner on the same holdout. No minimum primary score or mandatory improvement margin; no holdout-based fallback.'])
+        @include('owner.tournaments.relative-quality',['quality'=>$task['relative_holdout'],'note'=>'The validation-selected leader must equal or exceed the strongest measurable other learner on the same holdout. No minimum primary score or mandatory improvement margin applies. The holdout cannot select a replacement.'])
     @else
         <p class="owner-muted">Historical fixed-score research policy. This saved attempt is not recalculated under the new relative policy.</p>
     @endif
@@ -88,7 +88,7 @@
     <?php $comparison=$task['incumbent_comparison'] ?? []; ?>
     @if(($comparison['status'] ?? null)==='comparable_research_only')
         <p>Challenger minus incumbent: score {{ $fmt::percentage($comparison['score_delta'] ?? null) }} · coverage {{ $fmt::percentage($comparison['coverage_delta'] ?? null) }} (percentage-point differences).</p>
-        @include('owner.tournaments.relative-quality',['quality'=>$comparison['relative_quality'] ?? null,'note'=>'Historical automatic-target comparison only; prospective qualification and remaining production gates still apply.'])
+        @include('owner.tournaments.relative-quality',['quality'=>$comparison['relative_quality'] ?? null,'note'=>'This comparison uses historical predictions. Prospective qualification and the other production checks still apply.'])
         <dl class="owner-details">@foreach($comparison['paired_counts'] ?? [] as $key=>$value)<dt>{{ str_replace('_',' ',$key) }}</dt><dd>{{ $value }}</dd>@endforeach</dl>
     @else<p class="owner-muted">No comparable incumbent evidence: {{ $fmt::reason($comparison['reason'] ?? null) }}</p>@endif
     <p class="owner-muted">Artifact metadata is not an artifact-byte verification or a current compatibility check. Publication performs those checks separately. Historical comparisons are automatic target evidence, not fused live signals or investment returns.</p>

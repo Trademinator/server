@@ -572,17 +572,8 @@ final class OwnerTournamentReport
         if ($limit > 0 && memory_get_usage(true) + $totalBytes * 12 + 16 * 1024 * 1024 > $limit) {
             throw new RuntimeException('Session evidence exceeds the current presentation memory budget.');
         }
-        $detail = $this->shadows->inspect($id);
-        $m = $detail['manifest'];
-        $head = DB::table('intelligence_heads as h')->join('intelligence_models as i', 'i.model_id', '=', 'h.model_id')
-            ->where('h.market_key', ModelStore::marketKey($m['exchange'], $m['symbol'], $m['period']))
-            ->first(['h.model_id', 'h.updated_at', 'i.created_at', 'i.sha256']);
-        $pin = $m['incumbent'];
-        $detail['incumbent_still_current'] = $head !== null && $head->model_id === $pin['model_id']
-            && hash_equals($head->sha256, $pin['artifact_sha256'])
-            && max((int) strtotime($head->created_at), (int) strtotime($head->updated_at)) * 1000 === $pin['publication_or_activation_ms'];
 
-        return $detail;
+        return $this->shadows->inspect($id);
     }
 
     /** Bounded drill-down: link matching evidence and verify checksums, never display raw feature vectors. */

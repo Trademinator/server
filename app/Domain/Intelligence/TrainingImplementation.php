@@ -4,13 +4,13 @@ namespace App\Domain\Intelligence;
 
 final class TrainingImplementation
 {
-    public const VERSION = 'knn-training-implementation-v1';
+    public const VERSION = 'knn-training-implementation-v2';
 
     public static function fingerprint(?array $targets = null): string
     {
         // Loaded policy identifiers remain accurate when a worker outlives a deployment.
         $targets ??= ProductionTargetSelector::configurationIdentity((array) config('intelligence', []));
-        $parts = [self::VERSION, self::policy($targets, 'outcome'), self::policy($targets, 'action')];
+        $parts = [self::VERSION, self::policy($targets, 'outcome'), self::policy($targets, 'action'), SignalDecisionMatrix::VERSION];
         if ($targets !== []) {
             $parts[] = json_encode($targets, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
         }
@@ -26,6 +26,7 @@ final class TrainingImplementation
             'version' => self::VERSION,
             'outcome_policy' => self::policy($targets, 'outcome'),
             'action_policy' => self::policy($targets, 'action'),
+            'decision_policy' => SignalDecisionMatrix::VERSION,
             'fingerprint' => self::fingerprint($targets),
         ];
     }
