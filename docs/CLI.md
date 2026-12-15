@@ -812,12 +812,20 @@ Implementation: [`DispatchLeadLagIntelligence.php`](../app/Console/Commands/Disp
 
 ## trademinator:algorithms
 
+Signature: `trademinator:algorithms {--json : Include policies, parameter definitions, and persistence requirements}`
+
+Description: Inspect registered intelligence learners and their research and production capabilities
+
 Read-only registry inspection. The table lists each registered learner, target capability, research availability and production-approved targets. JSON adds learner policy versions, parameter metadata, validation thresholds and artifact storage requirements. Weighted KNN is the only production-approved learner; the three other built-in learners remain research-only. Registration of an additional code-owned definition in intelligence.algorithm_definitions discovers it for its declared research targets without changing the tournament engine. A definition implementing the production contract is still not authorized unless explicitly approved in code and compatible with the implemented production storage format. Bump the learner policy version when fitting or prediction behavior changes. Do not use tournament rank or a configuration override as production authorization.
 
     php artisan trademinator:algorithms
     php artisan trademinator:algorithms --json
 
 ## trademinator:tournament-cohort
+
+Signature: `trademinator:tournament-cohort {dataset? : Frozen source dataset UUID} {--max-rows=2400 : Maximum sampled rows (100 to 4000)} {--inspect= : Verify and inspect an existing cohort SHA-256 without writing}`
+
+Description: Freeze or inspect immutable research comparison inputs without training or promotion
 
 Freeze an immutable, verified research comparison without training. The command prints the content SHA-256, source identity, sample count, label exclusions, target membership counts and chronological split digests (not the full row data). Repeated freezing of an identical source/sample reuses the same stored cohort.
 
@@ -827,6 +835,10 @@ Freeze an immutable, verified research comparison without training. The command 
 The inspect form is read-only. A saved cohort remains inspectable after the source files are pruned. The full source checksum is required before creating a new cohort; missing/corrupt source files are errors, not failed scores. The existing tournament command automatically freezes a cohort before evaluation; use trademinator:tournament-dispatch COHORT_SHA256 to queue a fair evaluation of an existing cohort. The database retains exact normalized rows and split indexes for future comparison.
 
 ## trademinator:tournament-compare
+
+Signature: `trademinator:tournament-compare {cohort : Verified frozen comparison SHA-256} {--budget-seconds=600 : Total evaluation budget, 1 to 900 seconds}`
+
+Description: Run one explicitly requested research-only fair comparison in bounded subprocesses
 
 Explicitly evaluate one frozen cohort with the versioned fair research evaluator:
 
@@ -840,6 +852,10 @@ The actual incumbent is compared separately when its saved evidence, label defin
 
 ## trademinator:tournament-dispatch
 
+Signature: `trademinator:tournament-dispatch {cohort? : Frozen cohort SHA-256} {--eligible : Prepare a bounded batch of currently eligible subscribed market heads} {--limit=4 : Maximum markets for --eligible, 1 to 8} {--max-rows=2400 : Sample cap for --eligible}`
+
+Description: Create durable fair research tournament work on the existing tournament queue
+
 Create durable fair evaluation work without fitting in the dispatcher. Supply a saved cohort digest or request a bounded batch of eligible, subscribed, current-period published heads:
 
     php -d memory_limit=512M artisan trademinator:tournament-dispatch COHORT_SHA256
@@ -849,17 +865,29 @@ Update the Server and all tournament workers before starting new relative-policy
 
 ## trademinator:tournament-work
 
+Signature: `trademinator:tournament-work {--limit=12 : Maximum step messages per tick}`
+
+Description: Recover expired fair-tournament step leases and replenish the bounded queue
+
     php artisan trademinator:tournament-work --limit=12
 
 Reconcile expired queued/running leases and enqueue bounded durable steps. The scheduler invokes this every minute with a shared lock. It never starts new cohorts automatically or performs training inline. At most 24 fair steps are in flight globally; candidate steps have a 120-second subprocess budget, 180-second job timeout, 240-second execution lease, one-hour queued lease, two execution attempts and five dispatches. Existing subscriber/aging priority applies. Each job rechecks its immutable run and split before execution and uses the current token for completion. An incomplete target cannot declare a confirmed research champion.
 
 ## trademinator:tournament-cancel
 
+Signature: `trademinator:tournament-cancel {run : Distributed run UUID} {--force : Confirm cancellation}`
+
+Description: Cancel a distributed research run while preserving its completed evidence
+
     php artisan trademinator:tournament-cancel RUN_UUID --force
 
 Cancel the whole distributed research run while preserving completed evidence. Late deliveries become no-ops. Cancelling a current queued evaluation step in the owner queue controls has the same effect; cancelling an obsolete queue token cannot cancel a newer reservation.
 
 ## trademinator:tournament-run
+
+Signature: `trademinator:tournament-run {run : Immutable run UUID} {--report : Include the full saved result, if available} {--steps : Include up to 100 durable step summaries and attempts} {--step-page=1 : Step details page}`
+
+Description: Read and verify a saved tournament attempt and its immutable manifest
 
     php artisan trademinator:tournament-run RUN_UUID
     php artisan trademinator:tournament-run RUN_UUID --report
@@ -884,11 +912,15 @@ Drain those jobs with `php -d memory_limit=512M artisan trademinator:queue-work 
 
 Signature: `trademinator:shadow {mode : publish|predict|score} {--dataset= : Tournament dataset UUID} {--limit=4 : Maximum legacy publication dispatches per invocation}`
 
-Description: Research-only versioned challenger publishing, candle prediction and delayed scoring
+Description: Research-only queued challenger publication, candle prediction and delayed scoring
 
 Queue legacy research champion fitting using `trademinator:shadow publish --dataset=DATASET_UUID`. Scheduled publication considers eligible subscribed selected-period heads with source files and unpublished legacy leaders (default batch limit four). Predict and score deduplicate outstanding jobs per model/mode. The legacy publisher does not consume fair-run history. `trademinator:shadow predict` dispatches research-only inference jobs to the tournament queue; `trademinator:shadow score` dispatches delayed scoring jobs. Scores require a **newer** frozen research dataset with finalized labels and label-availability times after the original prediction; no retroactive scoring against the training snapshot. Nothing modifies the published KNN or Client trading logic.
 
 ## trademinator:fair-shadow
+
+Signature: `trademinator:fair-shadow {mode : publish|inspect|stop|capture|score|labels} {id? : Fair run UUID for publish; session UUID for inspect or stop} {--target= : Independently confirmed outcome or action} {--candles=100 : Prospective observation grid size (1–2400, within 30 days and incumbent lifetime)} {--slippage-bps=5 : Hypothetical per-fill slippage, 0–1000 basis points} {--force : Confirm stopping a research session}`
+
+Description: Publish exact evaluated research fits, dispatch prospective paired evidence, or inspect research-only qualification
 
 Publish only a confirmed validation-selected target from a newly completed distributed comparison with a retained exact evaluated fit:
 
@@ -918,11 +950,11 @@ Same-cohort history provides a two-attempt comparison for matching completed fai
 
 ## trademinator:signal
 
-Signature: `trademinator:signal {exchange} {symbol} {period} {--raw : Compute a raw, unfiltered KNN proposal without advancing signal memory} {--recorded : Read the latest recorded Server observation without running inference}`
+Signature: `trademinator:signal {exchange} {symbol} {period} {--raw : Compute a raw, unfiltered Action proposal without advancing signal memory} {--recorded : Read the latest recorded Server observation without running inference}`
 
-Description: Explain the recorded Server signal, or explicitly inspect a raw KNN proposal
+Description: Explain the recorded Server signal, or explicitly inspect a raw Action proposal
 
-Run inference immediately and print the current closed-candle signal/evidence as JSON. Does not train a new model or place an exchange order. Missing, stale, invalid or insufficient evidence can produce abstention; inspect the reported reasons rather than interpreting every HOLD as supported directional evidence.
+With signal memory enabled, the command reads the latest recorded observation by default. Otherwise, it computes a raw Action proposal. Use `--recorded` or `--raw` to choose explicitly. Outcome forecasts are informational. Check the JSON reasons to distinguish a supported HOLD from abstention. The command does not train models or place orders.
 
 | Parameter | Default / requirement | Explanation |
 | --- | --- | --- |
@@ -1037,7 +1069,7 @@ Implementation: [`RecoverLabelQueue.php`](../app/Console/Commands/RecoverLabelQu
 
 ## trademinator:model-info
 
-Signature: `trademinator:model-info {model} {--validation-summary : Show compact persisted Outcome/Action validation without reading private KNN sidecars}`
+Signature: `trademinator:model-info {model} {--validation-summary : Show current Action eligibility and saved validation without reading private KNN sidecars}`
 
 Description: Verify an intelligence artifact or inspect its persisted validation summary
 
