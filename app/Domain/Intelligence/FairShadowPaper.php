@@ -29,8 +29,10 @@ final class FairShadowPaper
             || ($balance['slippage_bps'] ?? null) !== '5'
             || ! isset($rules['risk_factor'], $rules['fee'], $rules['amount_step'], $rules['tick_size'], $rules['min_amount'], $rules['min_price'])
             || ! in_array($rules['fee_side'] ?? null, ['get', 'give', 'base', 'quote'], true)
-            || (! isset($rules['min_cost']) && (($rules['minimum_policy'] ?? null) !== TournamentBalanceComparison::NDAX_DERIVED_CAD
-                || ! isset($rules['quote_step'])))) {
+            || (! isset($rules['min_cost']) && (! in_array($rules['minimum_policy'] ?? null,
+                [TournamentBalanceComparison::NDAX_DERIVED_CAD, TournamentBalanceComparison::NDAX_BASE_AT_LIMIT], true)
+                || $balance['quote_asset'] !== 'CAD' || ! is_numeric($rules['quote_step'] ?? null) || $rules['quote_step'] <= 0
+                || ! is_numeric($rules['min_amount']) || $rules['min_amount'] <= 0))) {
             throw new RuntimeException('Missing or incompatible tournament balance rules. Run a fresh tournament before starting a shadow.');
         }
         if (! preg_match('/^0*5(?:[.]0+)?$/D', $slippage)) {

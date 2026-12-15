@@ -201,7 +201,10 @@ final class OwnerTournamentReport
                             'relative_holdout' => $task['relative_holdout'] ?? null,
                             'balance_policy' => $task['balance_policy'] ?? null,
                             'balance_tie' => $task['balance_tie'] ?? [],
-                            'validation_balance' => $task['candidates'][$validation]['validation']['balance'] ?? null,
+                            'daily_profit' => isset($task['profit_rank']),
+                            'validation_balance' => isset($task['profit_rank'])
+                                ? ($task['candidates'][$task['profit_leader']]['holdout']['balance'] ?? null)
+                                : ($task['candidates'][$validation]['validation']['balance'] ?? null),
                         ];
                     }
                 }
@@ -330,7 +333,7 @@ final class OwnerTournamentReport
                     || ! array_key_exists('validation_leader', $task) || ! array_key_exists('research_leader', $task)
                     || ! is_bool($task['complete_evaluation'] ?? null)
                     || ($task['validation_leader'] !== null && ! isset($task['candidates'][$task['validation_leader']]))
-                    || ($task['research_leader'] !== null && ($task['research_leader'] !== $task['validation_leader'] || ! $task['complete_evaluation']
+                    || ($task['research_leader'] !== null && ($task['research_leader'] !== FairTournamentRanking::selectedLeader($task, $target, $m) || ! $task['complete_evaluation']
                         || ! ($task['candidates'][$task['research_leader']]['eligible'] ?? false)
                         || ! ($task['candidates'][$task['research_leader']]['holdout_confirmed'] ?? false)))) {
                     throw new RuntimeException('Recorded research ranking is inconsistent.');
@@ -445,9 +448,10 @@ final class OwnerTournamentReport
             $summary['targets'][$target] = ['eligible_rows' => count($t['indices']), ...array_intersect_key($t, array_flip(['excluded', 'legacy_action_times', 'target_sha256', 'training_from_ms']))];
             foreach ([...$t['folds'], $t['holdout']] as $i => $split) {
                 $summary['targets'][$target]['splits'][] = [
-                    'name' => $i === count($t['folds']) ? 'Holdout' : 'Fold '.($i + 1),
+                    'name' => $i === count($t['folds'])
+                        ? (DailyTournamentWindows::applies($data) && $target === 'action' ? '30-day scoring' : 'Holdout') : 'Fold '.($i + 1),
                     'train' => count($split['train']), 'test' => count($split['test']), 'purged' => $split['purged_rows'],
-                    ...array_intersect_key($split, array_flip(['split_sha256', 'test_from_ms', 'test_until_ms', 'train_labels_available_by_ms'])),
+                    ...array_intersect_key($split, array_flip(['split_sha256', 'test_from_ms', 'test_until_ms', 'train_labels_available_by_ms', 'window_from_ms', 'window_until_ms'])),
                 ];
             }
         }

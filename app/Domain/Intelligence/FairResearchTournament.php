@@ -96,6 +96,9 @@ final class FairResearchTournament
             }
         }
         $thresholds['action']['balance'] = $balance ?? $this->balances->freeze($cohort);
+        if (DailyTournamentWindows::applies($cohort)) {
+            $thresholds['action']['profit_window'] = DailyTournamentWindows::SELECTION;
+        }
         $pin = $this->incumbent->pin($cohort);
 
         return [
@@ -108,7 +111,7 @@ final class FairResearchTournament
             'execution_mode' => $mode, 'maximum_variants_per_algorithm' => self::MAX_VARIANTS,
             'candidate_seconds' => self::CANDIDATE_SECONDS, 'evaluation_budget_seconds' => $budget,
             'seed_policy' => 'mt19937_fixed_by_version_target_split_role_independent_of_holdout_labels_php_tensor_only',
-            'selection_policy' => TournamentBalanceComparison::SELECTION,
+            'selection_policy' => TournamentBalanceComparison::selection($cohort),
             'incumbent' => $pin, 'qualification' => 'research_only_not_production_evidence',
         ];
     }
@@ -210,7 +213,7 @@ final class FairResearchTournament
 
         $balancePolicy = $thresholds['balance'] ?? null;
         $tied = [];
-        if ($balancePolicy !== null && $validationLeader !== null) {
+        if ($balancePolicy !== null && ! DailyTournamentWindows::applies($cohort) && $validationLeader !== null) {
             $best = $ranked[$validationLeader]['validation']['balance'];
             foreach ($ranked as $name => $entry) {
                 if ($entry['validation']['validation_eligible'] && TournamentBalanceReplay::compare($entry['validation']['balance'], $best) === 0) {
@@ -241,8 +244,8 @@ final class FairResearchTournament
         $candidates = $selection['candidates'];
         $allComplete = $selection['complete_search'];
         $validationLeader = $selection['validation_leader'];
-        // Exactly one selected configuration per algorithm reaches holdout;
-        // it cannot change either selection, even if another scores higher.
+        // All parameters are locked. The daily Action tournament scores those variants
+        // in its final 30 days. Other policies only confirm the validation leader.
         $allHoldoutsComplete = $candidates !== [];
         foreach ($candidates as $algorithm => &$candidate) {
             $variant = $candidate['selected_variant'];
@@ -271,7 +274,14 @@ final class FairResearchTournament
             $candidates[$validationLeader]['eligible'] = false;
             $candidates[$validationLeader]['holdout_failed_gates'][] = 'relative_holdout_quality_not_established';
         }
-        $leader = $allHoldoutsComplete && $validationLeader !== null && $candidates[$validationLeader]['holdout_confirmed'] ? $validationLeader : null;
+        $selected = $validationLeader;
+        if ($target === 'action' && DailyTournamentWindows::applies($cohort)) {
+            $profit = FairTournamentRanking::dailyProfit($candidates, $allComplete && $allHoldoutsComplete);
+            $selection = [...$selection, ...$profit];
+            $selected = $profit['profit_leader'];
+        }
+        // A failed quality gate vetoes the winner. There is no runner-up substitution.
+        $leader = $allHoldoutsComplete && $selected !== null && $candidates[$selected]['eligible'] ? $selected : null;
         $incumbent = $evaluateIncumbent();
         $comparison = ['status' => 'unavailable', 'reason' => $incumbent['reason'] ?? 'no_confirmed_research_leader'];
         if (($incumbent['status'] ?? null) === 'evaluated' && $leader !== null) {
@@ -337,8 +347,11 @@ final class FairResearchTournament
             $input['balance_queries'] = [];
             $input['balance_times'] = [];
             $scored = array_flip($split['test']);
+            if (isset($split['balance_first'])) {
+                $input['balance_from_ms'] = $split['window_from_ms'];
+            }
             foreach ($thresholds['balance']['windows'][$splitHash] as $offset => $frame) {
-                $index = $split['test'][0] + $offset;
+                $index = ($split['balance_first'] ?? $split['test'][0]) + $offset;
                 $row = $rows[$index];
                 if ($row['decision_at_ms'] !== $frame['decision_at_ms']) {
                     throw new RuntimeException('Balance evidence does not match the frozen sample.');

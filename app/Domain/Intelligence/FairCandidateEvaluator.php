@@ -67,7 +67,7 @@ final class FairCandidateEvaluator
         // Check chronology again at the isolated boundary; final holdout rows
         // never enter fit, even through a malformed caller payload.
         $timeKey = $target === 'action' ? 'action_label_available_at_ms' : 'label_available_at_ms';
-        $cutoff = $test[0]['decision_at_ms'];
+        $cutoff = min($test[0]['decision_at_ms'], $input['balance_from_ms'] ?? PHP_INT_MAX);
         foreach ($train as $row) {
             if ($row['decision_at_ms'] >= $cutoff || ! is_int($row[$timeKey] ?? null) || $row[$timeKey] >= $cutoff
                 || ! in_array($row[$target], $classes, true)) {

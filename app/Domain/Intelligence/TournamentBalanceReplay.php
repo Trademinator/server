@@ -127,7 +127,7 @@ final class TournamentBalanceReplay
         $rules = $this->rules;
         $policy = $rules['minimum_policy'] ?? null;
         $minimum = $rules['min_cost'] ?? null;
-        if ($policy === TournamentBalanceComparison::NDAX_DERIVED_CAD && $minimum === null) {
+        if (in_array($policy, [TournamentBalanceComparison::NDAX_DERIVED_CAD, TournamentBalanceComparison::NDAX_BASE_AT_LIMIT], true) && $minimum === null) {
             $step = $rules['quote_step'] ?? null;
             if ($step === null || bccomp($step, '0', self::SCALE) <= 0 || bccomp($rules['min_amount'], '0', self::SCALE) <= 0) {
                 return false;

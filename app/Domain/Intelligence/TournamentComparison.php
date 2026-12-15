@@ -70,17 +70,28 @@ final class TournamentComparison
             $rows[] = $this->normalize($dataset->at($position), $position, $manifest['keys']);
         }
         $sampleHash = ComparisonDigest::hash($rows);
+        $daily = $manifest['period'] === '1d';
         $targets = [];
+        $cutoffs = [];
         foreach (self::TARGETS as $target => $classes) {
-            $targets[$target] = $this->target($rows, $sampleHash, $target, $classes, $asOfMs);
+            if ($daily) {
+                $cutoffs[$target] = $fromMs;
+            } else {
+                $targets[$target] = $this->target($rows, $sampleHash, $target, $classes, $asOfMs);
+                $cutoffs[$target] = $targets[$target]['holdout']['test_from_ms'];
+            }
         }
 
-        $this->appendTrainingRows($dataset, $manifest['keys'], $rows, $targets, $asOfMs);
+        $this->appendTrainingRows($dataset, $manifest['keys'], $rows, $cutoffs, $asOfMs);
         $historyHash = $this->historyHash($rows, $sampleCount, $sampleHash);
-        $this->expandTraining($rows, $targets, $historyHash, $sampleCount, $asOfMs);
+        if ($daily) {
+            $targets = DailyTournamentWindows::targets($rows, $sampleCount, $historyHash, $asOfMs);
+        } else {
+            $this->expandTraining($rows, $targets, $historyHash, $sampleCount, $asOfMs);
+        }
 
         return [
-            'version' => self::VERSION, 'dataset_id' => $datasetId,
+            'version' => $daily ? DailyTournamentWindows::VERSION : self::VERSION, 'dataset_id' => $datasetId,
             'exchange' => $manifest['exchange'], 'symbol' => $manifest['symbol'], 'period' => $manifest['period'],
             'source_rows' => count($dataset), 'source_rows_sha256' => $manifest['rows_sha256'],
             'source_manifest_sha256' => ComparisonDigest::hash($manifest),
@@ -92,7 +103,7 @@ final class TournamentComparison
             'source_missing_policy' => $manifest['missing_policy'] ?? null,
             'history_days' => ResearchTournament::HISTORY_DAYS, 'history_from_ms' => $fromMs, 'history_as_of_ms' => $asOfMs,
             'window_rows' => $eligibleCount, 'sample_limit' => $maxRows, 'sampled_rows' => $sampleCount,
-            'sample_policy' => 'uniform_30_day_scoring_same_for_all_candidates',
+            'sample_policy' => $daily ? DailyTournamentWindows::SELECTION : 'uniform_30_day_scoring_same_for_all_candidates',
             'training_policy' => self::TRAINING_POLICY, 'training_history_sha256' => $historyHash,
             'supplemental_rows' => count($rows) - $sampleCount,
             'missing_policy' => 'reject_invalid_features_exclude_unavailable_target_labels_record_legacy_action_time',
@@ -133,9 +144,8 @@ final class TournamentComparison
      * Append training-only rows once, even when both targets can use them. This includes
      * days before the scoring window and rows skipped by the scoring sampler.
      */
-    private function appendTrainingRows(DatasetRows $dataset, array $keys, array &$rows, array $targets, int $asOfMs): void
+    private function appendTrainingRows(DatasetRows $dataset, array $keys, array &$rows, array $cutoffs, int $asOfMs): void
     {
-        $cutoffs = array_map(static fn (array $task): ?int => $task['holdout']['test_from_ms'], $targets);
         $until = max($cutoffs);
         if ($until === null) {
             return;
@@ -152,9 +162,9 @@ final class TournamentComparison
                 continue;
             }
             $row = $this->normalize($dataset->at($index), $index, $keys);
-            foreach ($targets as $target => $task) {
+            foreach (self::TARGETS as $target => $classes) {
                 if ($cutoffs[$target] !== null && $row['decision_at_ms'] < $cutoffs[$target]
-                    && $this->exclusion($row, $target, $task['classes'], $task['label_time_key'], $asOfMs) === null) {
+                    && self::exclusion($row, $target, $classes, self::timeKey($target), $asOfMs) === null) {
                     $rows[] = $row;
                     break;
                 }
@@ -167,7 +177,12 @@ final class TournamentComparison
         }
     }
 
-    private function exclusion(array $row, string $target, array $classes, string $timeKey, int $asOfMs): ?string
+    public static function timeKey(string $target): string
+    {
+        return $target === 'action' ? 'action_label_available_at_ms' : 'label_available_at_ms';
+    }
+
+    public static function exclusion(array $row, string $target, array $classes, string $timeKey, int $asOfMs): ?string
     {
         return match (true) {
             $row[$target] === null => 'missing_label',
@@ -203,7 +218,7 @@ final class TournamentComparison
                 if ($cutoff === null || $row['decision_at_ms'] >= $cutoff) {
                     break;
                 }
-                if ($this->exclusion($row, $target, $task['classes'], $timeKey, $asOfMs) === null) {
+                if (self::exclusion($row, $target, $task['classes'], $timeKey, $asOfMs) === null) {
                     $pool[] = $i;
                     if ($i >= $sampleCount && $row[$timeKey] < $cutoff && $target === 'action' && $row['action_time_basis'] === 'legacy_shared_timestamp') {
                         $task['legacy_action_times']++;
@@ -218,9 +233,9 @@ final class TournamentComparison
                     }
                     $past[] = $i;
                 }
-                $task['folds'][$ordinal] = $this->split($rows, $historyHash, $target, $timeKey, $past, $fold['test']);
+                $task['folds'][$ordinal] = self::split($rows, $historyHash, $target, $timeKey, $past, $fold['test']);
             }
-            $task['holdout'] = $this->split($rows, $historyHash, $target, $timeKey, $pool, $task['holdout']['test']);
+            $task['holdout'] = self::split($rows, $historyHash, $target, $timeKey, $pool, $task['holdout']['test']);
             $first = $task['holdout']['train'][0] ?? null;
             $task['training_from_ms'] = $first === null ? null : $rows[$first]['decision_at_ms'];
             $task['target_sha256'] = ComparisonDigest::hash(['training_history_sha256' => $historyHash,
@@ -290,7 +305,13 @@ final class TournamentComparison
         }
         $cohort = json_decode($record->payload, true, flags: JSON_THROW_ON_ERROR);
         $sampleCount = $cohort['sampled_rows'] ?? -1;
-        $current = ($cohort['version'] ?? null) === self::VERSION;
+        $daily = DailyTournamentWindows::applies($cohort);
+        $current = $daily || ($cohort['version'] ?? null) === self::VERSION;
+        if ($daily && ($cohort['period'] !== '1d' || $cohort['sample_policy'] !== DailyTournamentWindows::SELECTION
+            || $cohort['history_days'] !== ResearchTournament::HISTORY_DAYS
+            || $cohort['history_from_ms'] !== max(0, $cohort['history_as_of_ms'] - ResearchTournament::HISTORY_DAYS * 86400000))) {
+            throw new RuntimeException('Incompatible daily tournament windows.');
+        }
         if ((! $current && ($cohort['version'] ?? null) !== self::LEGACY_VERSION) || $cohort['dataset_id'] !== $record->dataset_id
             || self::marketKey($cohort) !== $record->market_key
             || $cohort['feature_version'] !== FeatureEngine::VERSION
@@ -306,15 +327,21 @@ final class TournamentComparison
             throw new RuntimeException('Tournament scoring sample mismatch.');
         }
         $expected = [];
-        foreach (self::TARGETS as $target => $classes) {
-            $expected[$target] = $this->target($sample, $cohort['sample_sha256'], $target, $classes, $cohort['history_as_of_ms']);
+        if (! $daily) {
+            foreach (self::TARGETS as $target => $classes) {
+                $expected[$target] = $this->target($sample, $cohort['sample_sha256'], $target, $classes, $cohort['history_as_of_ms']);
+            }
         }
         if ($current) {
             $historyHash = $this->historyHash($cohort['rows'], $sampleCount, $cohort['sample_sha256']);
             if ($cohort['training_policy'] !== self::TRAINING_POLICY || ! hash_equals($historyHash, $cohort['training_history_sha256'])) {
                 throw new RuntimeException('Tournament training history mismatch.');
             }
-            $this->expandTraining($cohort['rows'], $expected, $historyHash, $sampleCount, $cohort['history_as_of_ms']);
+            if ($daily) {
+                $expected = DailyTournamentWindows::targets($cohort['rows'], $sampleCount, $historyHash, $cohort['history_as_of_ms']);
+            } else {
+                $this->expandTraining($cohort['rows'], $expected, $historyHash, $sampleCount, $cohort['history_as_of_ms']);
+            }
         }
         if (ComparisonDigest::hash($cohort['targets']) !== ComparisonDigest::hash($expected)) {
             throw new RuntimeException('Tournament comparison split mismatch.');
@@ -345,12 +372,12 @@ final class TournamentComparison
 
     private function target(array $rows, string $sampleHash, string $target, array $classes, int $asOfMs): array
     {
-        $timeKey = $target === 'action' ? 'action_label_available_at_ms' : 'label_available_at_ms';
+        $timeKey = self::timeKey($target);
         $indices = [];
         $excluded = ['missing_label' => 0, 'invalid_label' => 0, 'missing_or_invalid_label_time' => 0, 'immature_label' => 0];
         $legacyTimes = 0;
         foreach ($rows as $index => $row) {
-            $reason = $this->exclusion($row, $target, $classes, $timeKey, $asOfMs);
+            $reason = self::exclusion($row, $target, $classes, $timeKey, $asOfMs);
             if ($reason !== null) {
                 $excluded[$reason]++;
             } else {
@@ -360,7 +387,7 @@ final class TournamentComparison
         }
         $cut = (int) floor(count($indices) * 0.8);
         $test = array_slice($indices, $cut);
-        $holdout = $this->split($rows, $sampleHash, $target, $timeKey, array_slice($indices, 0, $cut), $test);
+        $holdout = self::split($rows, $sampleHash, $target, $timeKey, array_slice($indices, 0, $cut), $test);
         $train = $holdout['train'];
         $warmup = (int) floor(count($train) * 0.4);
         $step = max(1, (int) floor((count($train) - $warmup) / 3));
@@ -369,7 +396,7 @@ final class TournamentComparison
             $end = $warmup + $step * $i;
             $foldTest = array_slice($train, $end, $step);
             if ($foldTest !== []) {
-                $folds[] = $this->split($rows, $sampleHash, $target, $timeKey, array_slice($train, 0, $end), $foldTest);
+                $folds[] = self::split($rows, $sampleHash, $target, $timeKey, array_slice($train, 0, $end), $foldTest);
             }
         }
 
@@ -381,12 +408,14 @@ final class TournamentComparison
         ];
     }
 
-    private function split(array $rows, string $sampleHash, string $target, string $timeKey, array $train, array $test): array
+    public static function split(array $rows, string $sampleHash, string $target, string $timeKey, array $train, array $test, array $window = []): array
     {
         $cutoff = $test === [] ? null : $rows[$test[0]]['decision_at_ms'];
+        $boundary = $window['window_from_ms'] ?? $cutoff;
         $beforePurge = count($train);
-        $train = array_values(array_filter($train, static fn (int $i): bool => $cutoff === null || $rows[$i][$timeKey] < $cutoff));
+        $train = array_values(array_filter($train, static fn (int $i): bool => $boundary === null || $rows[$i][$timeKey] < $boundary));
         $split = [
+            ...$window,
             'train' => $train, 'test' => $test, 'test_from_ms' => $cutoff,
             'test_until_ms' => $test === [] ? null : $rows[$test[array_key_last($test)]]['decision_at_ms'],
             'train_labels_available_by_ms' => $train === [] ? null : max(array_map(static fn (int $i): int => $rows[$i][$timeKey], $train)),

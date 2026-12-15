@@ -81,8 +81,8 @@ it('enforces the Crypto.com USD effective notional on the rounded order while ch
         ->and(simulateActionBalances('B', ['2000'], $crypto, [['buy_limit' => '0.0005']])['buys'])->toBe(1);
 });
 
-it('derives the NDAX CAD minimum from the SOL minimum and rounds upward to the quote currency step at each limit', function () {
-    $r = ['minimum_policy' => TournamentBalanceComparison::NDAX_DERIVED_CAD, 'tick_size' => '0.01', 'amount_step' => '0.000001', 'quote_step' => '0.00000001',
+it('derives the NDAX CAD minimum and rounds upward to the currency step at each BUY or SELL limit', function (string $minimumPolicy) {
+    $r = ['minimum_policy' => $minimumPolicy, 'tick_size' => '0.01', 'amount_step' => '0.000001', 'quote_step' => '0.00000001',
         'min_amount' => '0.01', 'min_cost' => null, 'fee_side' => 'quote', 'fee' => '0.002'];
     $one = [['buy_limit' => '0.01']];
     expect(simulateActionBalances('B', [10], $r, [['buy_limit' => '0.009999']])['buys'])->toBe(0)
@@ -101,7 +101,7 @@ it('derives the NDAX CAD minimum from the SOL minimum and rounds upward to the q
     expect(simulateActionBalances('B', ['123.39'], $cent, [['buy_limit' => '0.010044']])['buys'])->toBe(0)
         ->and(simulateActionBalances('B', ['123.39'], $cent, [['buy_limit' => '0.010045']])['buys'])->toBe(1)
         ->and(simulateActionBalances('B', ['99.96'], $cent, $one)['buys'])->toBe(1);
-});
+})->with([TournamentBalanceComparison::NDAX_DERIVED_CAD, TournamentBalanceComparison::NDAX_BASE_AT_LIMIT]);
 
 it('uses profit before base even below display precision and never ranks by free cash or marked value', function () {
     $entry = fn (string $gain, string $coins, bool $eligible, float $quality) => ['validation' => [

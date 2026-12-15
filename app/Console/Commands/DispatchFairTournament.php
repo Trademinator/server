@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Intelligence\DailyTournamentWindows;
 use App\Domain\Intelligence\DistributedTournament;
 use App\Domain\Intelligence\TournamentBalanceComparison;
 use App\Domain\Intelligence\TournamentComparison;
@@ -58,10 +59,11 @@ final class DispatchFairTournament extends Command
                 $started++;
             } else {
                 foreach ($candidates->eligibleHeads() as $head) {
+                    $period = json_decode($head->report, true, flags: JSON_THROW_ON_ERROR)['period'];
                     if (DB::table('tournament_distributed_runs')->where('active_market_key', $head->market_key)->exists()
                         || DB::table('intelligence_tournament_runs as r')->join('tournament_distributed_runs as d', 'd.run_id', '=', 'r.run_id')
                             ->where('r.dataset_id', $head->dataset_id)->where('d.phase', 'completed')
-                            ->where('r.manifest->selection_policy', TournamentBalanceComparison::SELECTION)
+                            ->where('r.manifest->selection_policy', $period === '1d' ? DailyTournamentWindows::SELECTION : TournamentBalanceComparison::SELECTION)
                             ->where('r.manifest->training_policy', TournamentComparison::TRAINING_POLICY)
                             ->where('r.manifest->thresholds->action->balance->status', 'ready')
                             // MariaDB's JSON_VALUE only returns scalars. The empty list is a JSON array.

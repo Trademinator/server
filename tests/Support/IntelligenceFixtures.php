@@ -84,8 +84,9 @@ final class IntelligenceFixtures
         ], $marketOverrides)]);
         $history = Mockery::mock(TickerRepository::class);
         $history->shouldReceive('streamHistory')->andReturnUsing(static function ($exchange, $symbol, $period, $from, $to): Generator {
-            for ($at = $from; $at <= $to; $at += 60000) {
-                $minute = intdiv($at - self::START, 60000);
+            $step = $period === '1d' ? 86400000 : 60000;
+            for ($at = $from; $at <= $to; $at += $step) {
+                $minute = intdiv($at - self::START, $step);
                 $price = (string) (100 + $minute % 4 + ($minute < 120 ? [1, 15, 0] : [1, 4, 0])[$minute % 3]);
                 yield $at => ['open' => $price, 'close' => $price, 'high' => '120', 'low' => '90', 'volume' => (string) (100 + $minute)];
             }

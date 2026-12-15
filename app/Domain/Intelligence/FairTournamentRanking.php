@@ -61,9 +61,11 @@ final class FairTournamentRanking
 
         $balance = null;
         if ($target === 'action' && isset($thresholds['balance'])) {
-            $balance = TournamentBalanceReplay::run($thresholds['balance'], $folds);
-            if ($balance['status'] !== 'evaluated') {
-                $reasons[] = $balance['reason'];
+            if (($thresholds['profit_window'] ?? null) !== DailyTournamentWindows::SELECTION) {
+                $balance = TournamentBalanceReplay::run($thresholds['balance'], $folds);
+                if ($balance['status'] !== 'evaluated') {
+                    $reasons[] = $balance['reason'];
+                }
             }
             foreach ($evaluated as $fold) {
                 if (! is_numeric($fold['macro_f1'] ?? null) || ! RelativePrimaryQuality::measurable($fold, 'action')) {
@@ -110,6 +112,58 @@ final class FairTournamentRanking
         });
 
         return $variants;
+    }
+
+    /** One frozen variant per learner. Only its final-window balance can affect the daily profit order. */
+    public static function dailyProfit(array $candidates, bool $complete): array
+    {
+        $entries = [];
+        $available = $complete;
+        foreach ($candidates as $name => $candidate) {
+            $balance = $candidate['holdout']['balance'] ?? ['status' => 'unavailable'];
+            $available = $available && $balance['status'] === 'evaluated';
+            $entries[$name] = ['validation' => [
+                'validation_eligible' => $candidate['validation']['validation_eligible'], 'balance' => $balance,
+            ]];
+        }
+        $rank = array_keys(self::order($entries));
+        $best = $rank[0] ?? null;
+        $tied = [];
+        if (! $available || $best === null || ! $entries[$best]['validation']['validation_eligible']) {
+            $best = null;
+        } else {
+            foreach ($rank as $name) {
+                if ($entries[$name]['validation']['validation_eligible'] && TournamentBalanceReplay::compare(
+                    $entries[$name]['validation']['balance'], $entries[$best]['validation']['balance']) === 0) {
+                    $tied[] = $name;
+                }
+            }
+        }
+
+        return [
+            'profit_rank' => $rank, 'profit_leader' => count($tied) > 1 ? null : $best,
+            'balance_tie' => count($tied) > 1 ? $tied : [],
+        ];
+    }
+
+    /** Recompute the recorded order before presenting or publishing a daily result. */
+    public static function selectedLeader(array $task, string $target, array $manifest): ?string
+    {
+        if ($target !== 'action' || ($manifest['comparison_version'] ?? null) !== DailyTournamentWindows::VERSION) {
+            return $task['validation_leader'] ?? null;
+        }
+        if (($manifest['selection_policy'] ?? null) !== DailyTournamentWindows::SELECTION
+            || ($manifest['thresholds']['action']['profit_window'] ?? null) !== DailyTournamentWindows::SELECTION) {
+            throw new \RuntimeException('Incompatible daily selection policy.');
+        }
+        $profit = self::dailyProfit($task['candidates'], $task['complete_evaluation']);
+        foreach ($profit as $key => $value) {
+            if (! array_key_exists($key, $task) || $task[$key] !== $value) {
+                throw new \RuntimeException('Daily profit evidence does not match the recorded ranking.');
+            }
+        }
+
+        return $profit['profit_leader'];
     }
 
     public static function confirm(array $holdout, string $target, array $thresholds): array

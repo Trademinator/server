@@ -1,9 +1,9 @@
-<?php $fmt = \App\Domain\Intelligence\OwnerTournamentReport::class; ?>
+<?php $dailyProfit = isset($task['profit_rank']); $fmt = \App\Domain\Intelligence\OwnerTournamentReport::class; ?>
 <section class="owner-panel" id="{{ $target }}">
     <h2>{{ ucfirst($target) }} leaderboard · {{ $target === 'outcome' ? 'Macro F1' : (isset($task['balance_policy']) ? 'Realized profit' : 'Directional BUY/SELL precision') }}</h2>
     <div class="owner-grid">
-        <div class="owner-stat"><span>Validation-selected leader</span><strong>{{ $task['validation_leader'] === null ? 'None' : $fmt::label($task['validation_leader']) }}</strong></div>
-        <div class="owner-stat"><span>Holdout-confirmed research leader</span><strong>{{ $fmt::label($task['research_leader']) }}</strong></div>
+        <div class="owner-stat"><span>{{ $dailyProfit ? 'Validation precision leader' : 'Validation-selected leader' }}</span><strong>{{ $task['validation_leader'] === null ? 'None' : $fmt::label($task['validation_leader']) }}</strong></div>
+        <div class="owner-stat"><span>{{ $dailyProfit ? 'Confirmed 30-day profit winner' : 'Holdout-confirmed research leader' }}</span><strong>{{ $fmt::label($task['research_leader']) }}</strong></div>
         <div class="owner-stat"><span>Evaluation</span><strong>{{ $task['complete_evaluation'] ? 'Complete' : 'Incomplete' }}</strong><span>Production promotion: not authorized</span></div>
     </div>
     @include('owner.tournaments.shadow-requirement',['requirement'=>$requirements[$target] ?? null])
@@ -12,9 +12,18 @@
         @include('owner.tournaments.balances')
     @endif
     @if($task['research_leader'] === null && empty($task['balance_tie']) && ($task['balance_policy']['status'] ?? 'ready') === 'ready')
+        @if ($dailyProfit)
+            <p class="owner-notice owner-warning">{{ ! $task['complete_evaluation'] ? 'The daily evaluation is incomplete.' : ($task['profit_leader'] === null ? 'No qualified learner has a verified winning balance.' : 'The profit leader failed its final quality checks. The incumbent stays in place.') }}</p>
+        @else
         <p class="owner-notice owner-warning">{{ !$task['complete_evaluation'] ? 'Incomplete validation or holdouts: no champion.' : ($task['validation_leader'] === null ? 'No candidate satisfied the validation selection requirements.' : 'The preselected validation leader failed final holdout confirmation. No holdout-based fallback is permitted.') }}</p>
+        @endif
     @endif
+    @if ($dailyProfit)
+        <h3>Validation and final quality checks</h3>
+        <p class="owner-muted">The table below shows prediction quality in validation order. The profit table above determines the challenger.</p>
+    @else
     <p class="owner-muted">Rank order is the persisted validation ranking, never sorted by holdout results. A candidate can pass its own gates without becoming the research leader. Abstentions remain in recall denominators; unavailable metrics are not zero.</p>
+    @endif
     <div class="owner-scroll"><table class="owner-table"><thead><tr><th>Validation rank / learner</th><th>Validation score / coverage</th><th>Holdout score / coverage</th><th>Directional evidence / calibration</th><th>Research gates / retained fit</th></tr></thead><tbody>
     @foreach($task['validation_rank'] as $name)
         @php

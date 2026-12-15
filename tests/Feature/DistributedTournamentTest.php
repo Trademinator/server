@@ -387,9 +387,9 @@ it('resolves only scoped research fallbacks and preserves published market limit
         ->and(bccomp($rules['min_amount'], $amount, 24))->toBe(0)
         ->and($rules['assumptions'])->toHaveCount($assumptions);
     if ($cost === null) {
-        expect($rules['min_cost'])->toBeNull()->and($rules['minimum_policy'])->toBe(TournamentBalanceComparison::NDAX_DERIVED_CAD)
+        expect($rules['min_cost'])->toBeNull()->and($rules['minimum_policy'])->toBe($symbol === 'SOL/CAD' ? TournamentBalanceComparison::NDAX_DERIVED_CAD : TournamentBalanceComparison::NDAX_BASE_AT_LIMIT)
             ->and($rules['quote_step'])->toBe('0.00000001')
-            ->and($rules['assumptions'][0])->toContain('0.01 SOL', '0.00000001 CAD');
+            ->and($rules['assumptions'][0])->toContain($amount.' '.explode('/', $symbol)[0], '0.00000001 CAD');
     } else {
         expect(bccomp($rules['min_cost'], $cost, 24))->toBe(0);
     }
@@ -402,6 +402,14 @@ it('resolves only scoped research fallbacks and preserves published market limit
     'Bitso published fee side wins' => ['bitso', 'BAR/USD', ['feeSide' => 'quote'], 'quote', '0.0001', '1', 0],
     'derived CAD minimum' => ['ndax', 'SOL/CAD', ['precision' => ['quote' => 1.0e-8],
         'limits' => ['amount' => ['min' => 0.01], 'cost' => ['min' => null]]], 'quote', '0.01', null, 1],
+    'BTC converts the BTC minimum' => ['ndax', 'BTC/CAD', ['precision' => ['quote' => 1.0e-8],
+        'limits' => ['amount' => ['min' => 0.0001], 'cost' => ['min' => null]]], 'quote', '0.0001', null, 1],
+    'ETH converts the ETH minimum' => ['ndax', 'ETH/CAD', ['precision' => ['quote' => 1.0e-8],
+        'limits' => ['amount' => ['min' => 0.003], 'cost' => ['min' => null]]], 'quote', '0.003', null, 1],
+    'XRP converts the XRP minimum' => ['ndax', 'XRP/CAD', ['precision' => ['quote' => 1.0e-8],
+        'limits' => ['amount' => ['min' => 2], 'cost' => ['min' => null]]], 'quote', '2.0', null, 1],
+    'explicit BTC minimum wins' => ['ndax', 'BTC/CAD', ['limits' => ['cost' => ['min' => 8]]], 'quote', '0.0001', '8', 0],
+    'explicit zero ETH minimum wins' => ['ndax', 'ETH/CAD', ['limits' => ['cost' => ['min' => 0]]], 'quote', '0.0001', '0', 0],
     'published CAD minimum wins' => ['ndax', 'SOL/CAD', ['limits' => ['cost' => ['min' => 7]]], 'quote', '0.0001', '7', 0],
     'explicit zero is known' => ['ndax', 'SOL/CAD', ['limits' => ['cost' => ['min' => 0]]], 'quote', '0.0001', '0', 0],
     'Crypto.com USD rule' => ['cryptocom', 'ETH/USD', ['precision' => ['amount' => 0.0001],
@@ -418,7 +426,9 @@ it('never turns invalid or unsupported market data into an assumed rule', functi
     $check = app(TournamentBalanceComparison::class)->preflight($cohort);
     expect($check['reason'])->toContain($missing);
 })->with([
-    ['ndax', 'BTC/CAD', ['limits' => ['cost' => ['min' => null]]], 'min_cost'],
+    ['ndax', 'BTC/CAD', ['limits' => ['cost' => ['min' => null]]], 'quote_step'],
+    ['ndax', 'XRP/CAD', ['limits' => ['cost' => ['min' => -1]]], 'min_cost'],
+    ['ndax', 'DOGE/CAD', ['precision' => ['quote' => 1.0e-8], 'limits' => ['cost' => ['min' => null]]], 'min_cost'],
     ['ndax', 'SOL/CAD', ['limits' => ['cost' => ['min' => null]]], 'quote_step'],
     ['ndax', 'SOL/CAD', ['limits' => ['cost' => ['min' => -1]]], 'min_cost'],
     ['ndax', 'SOL/CAD', ['limits' => ['cost' => ['min' => null], 'amount' => ['min' => 0]]], 'min_cost'],
@@ -434,9 +444,9 @@ it('previews eligible markets without persisting work and fills the limit past a
     $rows = [];
     IntelligenceFixtures::balanceMarket($rows);
     $exchange = Exchange::query()->where('class', 'kraken')->sole();
-    $dailyStart = IntelligenceFixtures::START - 243 * 86_400_000;
+    $dailyStart = IntelligenceFixtures::START - 113 * 86_400_000;
     foreach ([['ETH/USD', '1d', 2, $dailyStart], ['BTC/USD', '1m', 1, IntelligenceFixtures::START]] as [$symbol, $period, $subscribers, $start]) {
-        $source = IntelligenceFixtures::snapshot(period: $period, symbol: $symbol, start: $start);
+        $source = IntelligenceFixtures::snapshot(count: $period === '1d' ? 110 : 240, period: $period, symbol: $symbol, start: $start);
         $model = app(IntelligenceTrainer::class)->train($source['dataset_id']);
         expect($model['status'])->toBe('ready');
         $market = Market::query()->create(['exchange_id' => $exchange->getKey(), 'symbol' => $symbol, 'tick_size' => '0.01']);

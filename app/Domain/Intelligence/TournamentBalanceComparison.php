@@ -20,6 +20,8 @@ final class TournamentBalanceComparison
 
     public const NDAX_DERIVED_CAD = 'ndax_sol_cad_quantity_at_limit_rounded_up';
 
+    public const NDAX_BASE_AT_LIMIT = 'ndax_cad_quantity_at_limit_rounded_up';
+
     public const CRYPTOCOM_USD = 'cryptocom_spot_usd_limit';
 
     public const SELECTION = 'qualified_validation_realized_profit_then_base_independent_holdout_v1';
@@ -28,6 +30,18 @@ final class TournamentBalanceComparison
 
     public function __construct(private MarketCatalog $catalog, private TickerRepository $tickers,
         private CandleTimeframe $clock, private RiskFactorCalculator $risk) {}
+
+    public static function selection(array $cohort): string
+    {
+        return DailyTournamentWindows::applies($cohort) ? DailyTournamentWindows::SELECTION : self::SELECTION;
+    }
+
+    private static function replaySplits(array $cohort): array
+    {
+        $task = $cohort['targets']['action'];
+
+        return DailyTournamentWindows::applies($cohort) ? [$task['holdout']] : [...$task['folds'], $task['holdout']];
+    }
 
     /**
      * Only check inputs. Never train a candidate or inspect holdout scores here.
@@ -48,10 +62,10 @@ final class TournamentBalanceComparison
 
         $balance = $this->snapshot($cohort, $market);
         $task = $cohort['targets']['action'];
-        foreach ([...$task['folds'], $task['holdout']] as $index => $split) {
+        foreach (self::replaySplits($cohort) as $index => $split) {
             $key = $split['split_sha256'];
             if (empty($balance['windows'][$key]) || isset($balance['missing'][$key])) {
-                $name = $index === count($task['folds']) ? 'holdout' : 'fold '.($index + 1);
+                $name = $key === $task['holdout']['split_sha256'] ? 'holdout' : 'fold '.($index + 1);
 
                 return ['reason' => "Action {$name} has missing or unverified execution candles"];
             }
@@ -117,7 +131,7 @@ final class TournamentBalanceComparison
         }
         $task = $cohort['targets']['action'];
         $windows = $missing = [];
-        foreach ([...$task['folds'], $task['holdout']] as $split) {
+        foreach (self::replaySplits($cohort) as $split) {
             $key = $split['split_sha256'];
             $cutoff = $key === $task['holdout']['split_sha256'] ? $cohort['history_as_of_ms'] : $task['holdout']['test_from_ms'];
             try {
@@ -192,15 +206,17 @@ final class TournamentBalanceComparison
                     $value = $floor;
                 }
             }
-            if ($field === 'min_cost' && $value === null && $exchange === 'ndax' && $symbol === 'SOL/CAD'
+            if ($field === 'min_cost' && $value === null && $exchange === 'ndax'
+                && in_array($symbol, ['SOL/CAD', 'BTC/CAD', 'ETH/CAD', 'XRP/CAD'], true)
                 && bccomp($rules['min_amount'], '0', 24) > 0) {
                 if (! is_numeric($market['quote_step'] ?? null) || $market['quote_step'] <= 0) {
                     return ['reason' => 'missing CAD currency increment (quote_step)'];
                 }
-                $rules['minimum_policy'] = self::NDAX_DERIVED_CAD;
+                $rules['minimum_policy'] = $symbol === 'SOL/CAD' ? self::NDAX_DERIVED_CAD : self::NDAX_BASE_AT_LIMIT;
                 $rules['quote_step'] = Decimal::normalize($market['quote_step']);
                 $rules['min_cost'] = null;
-                $assumptions[] = 'NDAX supplies no separate CAD minimum. This replay converts '.$rules['min_amount'].' SOL at each limit price and rounds up to the '.$rules['quote_step'].' CAD currency increment.';
+                $base = explode('/', $symbol)[0];
+                $assumptions[] = 'The NDAX feed has no separate CAD minimum. This replay converts '.$rules['min_amount'].' '.$base.' at each limit price and rounds up to the '.$rules['quote_step'].' CAD currency increment.';
 
                 continue;
             }
@@ -227,15 +243,23 @@ final class TournamentBalanceComparison
             throw new RuntimeException('No validation observations.');
         }
         $period = $cohort['period'];
-        $start = $this->clock->previous($this->clock->previous($split['test_from_ms'], $period), $period);
-        $end = $this->clock->next($split['test_until_ms'], $period);
+        $rows = $cohort['rows'];
+        if ($rows[$split['test'][0]]['decision_at_ms'] !== $split['test_from_ms']
+            || $rows[$split['test'][array_key_last($split['test'])]]['decision_at_ms'] !== $split['test_until_ms']) {
+            throw new RuntimeException('Unverified execution boundaries.');
+        }
+        $index = $split['balance_first'] ?? $split['test'][0];
+        $last = $split['balance_last'] ?? $split['test'][array_key_last($split['test'])];
+        if (isset($split['balance_first']) && (! DailyTournamentWindows::applies($cohort)
+            || $rows[$index]['decision_at_ms'] < $cohort['history_from_ms'] || $last >= $cohort['sampled_rows'])) {
+            throw new RuntimeException('Unverified daily scoring boundaries.');
+        }
+        $start = $this->clock->previous($this->clock->previous($rows[$index]['decision_at_ms'], $period), $period);
+        $end = $this->clock->next($rows[$last]['decision_at_ms'], $period);
         if ($this->clock->next($end, $period) > $cutoff) {
             throw new RuntimeException('Execution window crosses the evaluation cutoff.');
         }
         $frames = [];
-        $rows = $cohort['rows'];
-        $index = $split['test'][0];
-        $last = $split['test'][array_key_last($split['test'])];
         $prior = [];
         $expected = $start;
         foreach ($this->tickers->streamHistory($cohort['exchange'], $cohort['symbol'], $period, $start, $end) as $time => $candle) {

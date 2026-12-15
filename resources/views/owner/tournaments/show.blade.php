@@ -76,6 +76,9 @@
             <dl class="owner-details">
                 <dt>Source / sampled / window rows</dt><dd>{{ $cohort['source_rows'] }} / {{ $cohort['sampled_rows'] }} / {{ $cohort['window_rows'] }}</dd>
                 <dt>Scoring window</dt><dd><x-display-time :value="$cohort['history_from_ms']" unit="milliseconds" /> → <x-display-time :value="$cohort['history_as_of_ms']" unit="milliseconds" /></dd>
+                @if ($cohort['version'] === \App\Domain\Intelligence\DailyTournamentWindows::VERSION)
+                    <dt>Validation</dt><dd>Three consecutive 30-day periods immediately before scoring. Earlier trades do not count toward profit.</dd>
+                @endif
                 <dt>Training history</dt>
                 <dd>{{ isset($cohort['training_policy']) ? 'All eligible history before each test, using only labels already known at that time.' : 'Sampled rows from the scoring window only.' }}</dd>
                 <dt>Feature contract</dt><dd>{{ $cohort['schema'] }} · {{ $cohort['feature_version'] }} · {{ $cohort['normalization'] }}<br>{{ implode(', ', $cohort['feature_keys']) }}</dd>

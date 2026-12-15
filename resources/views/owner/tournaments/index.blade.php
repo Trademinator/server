@@ -111,6 +111,7 @@
                                 @if (isset($run['leaders'][$target]))
                                     <?php $leader = $run['leaders'][$target]; ?>
                                     <strong>{{ $fmt::label($leader['confirmed']) }}</strong>
+                                    @if ($leader['daily_profit'])<small>30-day profit ranking · three earlier validation periods</small>@endif
                                     <small>Validation leader: {{ $leader['validation'] === null ? 'None' : $fmt::label($leader['validation']) }}</small>
                                     @if ($leader['confirmed'] !== null)
                                         <small>Holdout {{ $fmt::percentage($leader['score']) }} · coverage {{ $fmt::percentage($leader['coverage']) }}</small>

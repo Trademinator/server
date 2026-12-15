@@ -87,7 +87,7 @@ final class WeeklyQualification
             || $manifest['dataset_id'] !== $cycle->dataset_id || $m['period'] !== $cohort['period']
             || $m['exchange'] !== $cohort['exchange'] || $m['symbol'] !== $cohort['symbol']
             || $manifest['training_policy'] !== TournamentComparison::TRAINING_POLICY
-            || $manifest['selection_policy'] !== TournamentBalanceComparison::SELECTION
+            || $manifest['selection_policy'] !== TournamentBalanceComparison::selection($cohort)
             || $source['fit']['trained_until_ms'] >= $m['published_at_ms']
             || $source['fit']['trained_until_ms'] >= $cohort['targets']['action']['holdout']['test_from_ms']
             || ! FairTournamentRanking::usesRelativeQuality($manifest['thresholds']['action'])

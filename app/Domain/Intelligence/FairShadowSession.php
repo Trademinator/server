@@ -75,20 +75,26 @@ final class FairShadowSession
             throw new RuntimeException('A verified completed fair run is required.');
         }
         $report = json_decode($run->report, true, flags: JSON_THROW_ON_ERROR);
+        $manifest = json_decode($run->manifest, true, flags: JSON_THROW_ON_ERROR);
         $task = $report['tasks'][$target] ?? [];
         $leader = $task['research_leader'] ?? null;
         $candidate = is_string($leader) ? ($task['candidates'][$leader] ?? []) : [];
         if (($report['version'] ?? null) !== FairResearchTournament::VERSION
             || ($report['run_id'] ?? null) !== $runId || ($report['run_manifest_sha256'] ?? null) !== $run->manifest_sha256
             || ($report['cohort_sha256'] ?? null) !== $run->cohort_sha256 || ! ($task['complete_evaluation'] ?? false)
-            || $leader === null || $leader !== ($task['validation_leader'] ?? null)
+            || $leader === null || $leader !== FairTournamentRanking::selectedLeader($task, $target, $manifest)
             || ! ($candidate['eligible'] ?? false) || ! ($candidate['holdout_confirmed'] ?? false)) {
-            throw new RuntimeException('No confirmed validation-selected research leader for this target.');
+            throw new RuntimeException(($manifest['comparison_version'] ?? null) === DailyTournamentWindows::VERSION && $target === 'action'
+                ? 'No confirmed 30-day profit winner for this market.'
+                : 'No confirmed validation-selected research leader for this target.');
         }
         $pointer = $candidate['holdout']['evaluated_fit'] ?? [];
         ['artifact' => $fit, 'encoded' => $encoded] = $this->fits->verified($runId, $pointer);
         $cohort = $this->comparisons->load($run->cohort_sha256);
-        $manifest = json_decode($run->manifest, true, flags: JSON_THROW_ON_ERROR);
+        if (DailyTournamentWindows::applies($cohort) && (($manifest['comparison_version'] ?? null) !== DailyTournamentWindows::VERSION
+            || ($manifest['selection_policy'] ?? null) !== DailyTournamentWindows::SELECTION)) {
+            throw new RuntimeException('Daily shadow requires matching comparison evidence.');
+        }
         $split = $cohort['targets'][$target]['holdout'];
         $plan = $manifest['candidates'][$target][$leader][$candidate['selected_variant']];
         if ($fit['target'] !== $target || $fit['algorithm'] !== $leader || $fit['variant_id'] !== $candidate['selected_variant']

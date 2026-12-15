@@ -373,12 +373,19 @@ final class DistributedTournament
             throw new RuntimeException('Distributed run evaluator is incompatible.');
         }
 
+        $cohort = $this->comparisons->load($record->cohort_sha256);
+        if (DailyTournamentWindows::applies($cohort) && (($manifest['comparison_version'] ?? null) !== DailyTournamentWindows::VERSION
+            || ($manifest['selection_policy'] ?? null) !== DailyTournamentWindows::SELECTION)) {
+            throw new RuntimeException('Daily comparison and selection policies differ.');
+        }
         foreach (TournamentComparison::TARGETS as $target => $_) {
             $relative = FairTournamentRanking::usesRelativeQuality($manifest['thresholds'][$target] ?? []);
             $balance = $manifest['distributed_policy']['version'] === TournamentBalanceComparison::DISTRIBUTED;
-            $selection = $balance ? TournamentBalanceComparison::SELECTION : RelativePrimaryQuality::SELECTION_POLICY;
+            $selection = $balance ? TournamentBalanceComparison::selection($cohort) : RelativePrimaryQuality::SELECTION_POLICY;
             if ($relative !== ($manifest['distributed_policy']['version'] !== 'durable-steps-v1')
                 || ($relative && ($manifest['selection_policy'] ?? null) !== $selection)
+                || ($target === 'action' && ($manifest['thresholds']['action']['profit_window'] ?? null)
+                    !== (DailyTournamentWindows::applies($cohort) ? DailyTournamentWindows::SELECTION : null))
                 || (($target === 'action' && $balance) !== isset($manifest['thresholds'][$target]['balance']))
                 || ($target === 'action' && $balance && ! in_array($manifest['thresholds'][$target]['balance']['version'] ?? null,
                     [TournamentBalanceComparison::LEGACY_VERSION, TournamentBalanceComparison::VERSION], true))) {
@@ -386,7 +393,7 @@ final class DistributedTournament
             }
         }
 
-        return [$this->comparisons->load($record->cohort_sha256), $manifest];
+        return [$cohort, $manifest];
     }
 
     private function result(string $run, string $key): array
