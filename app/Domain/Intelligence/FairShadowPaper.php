@@ -65,7 +65,9 @@ final class FairShadowPaper
         unset($account);
 
         return [
-            'basis' => 'automatic_target_substitution_same_other_target_matrix_next_future_open_close_mark',
+            'basis' => ($policy['decision_policy'] ?? null) === SignalDecisionMatrix::VERSION
+                ? 'automatic_action_only_next_future_open_close_mark'
+                : 'automatic_target_substitution_same_other_target_matrix_next_future_open_close_mark',
             'status' => $marked > 0 && $gap === null ? 'marked_prefix' : 'incomplete',
             'marked_candles' => $marked, 'first_unmarked_decision_ms' => $gap,
             'assumptions' => $policy, 'accounts' => $marked > 0 ? $accounts : null,

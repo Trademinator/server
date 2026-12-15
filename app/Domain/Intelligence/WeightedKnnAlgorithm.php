@@ -137,7 +137,7 @@ final class WeightedKnnAlgorithm implements ProductionAlgorithm
         if ($preparedError === null && ($model['outcome']['algorithmic']['status'] ?? null) === 'ready'
             && is_int($outcomeK) && $outcomeK > 0) {
             $neighbors = $neighborKnn->neighborsIterable(
-                $this->models->knowledge($model), $prepared['vector'], $outcomeK,
+                $this->outcomeKnowledge($this->models->knowledge($model)), $prepared['vector'], $outcomeK,
                 $inferenceAt, $prepared['weights']
             );
             $outcomeAlgorithmic = (new OutcomeKnn($settings))->vote($neighbors, $outcomeK);
@@ -400,6 +400,15 @@ final class WeightedKnnAlgorithm implements ProductionAlgorithm
         return $selection;
     }
 
+    private function outcomeKnowledge(iterable $rows): iterable
+    {
+        foreach ($rows as $row) {
+            if (in_array($row['label'] ?? null, SemanticLabels::OUTCOMES, true)) {
+                yield $row;
+            }
+        }
+    }
+
     private function actionKnowledge(iterable $rows): iterable
     {
         foreach ($rows as $row) {
@@ -407,6 +416,7 @@ final class WeightedKnnAlgorithm implements ProductionAlgorithm
                 continue;
             }
             $row['label'] = $row['action_label'];
+            $row['label_available_at_ms'] = $row['action_label_available_at_ms'] ?? $row['label_available_at_ms'];
             yield $row;
         }
     }

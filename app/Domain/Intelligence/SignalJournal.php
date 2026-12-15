@@ -124,7 +124,7 @@ final class SignalJournal
         }
     }
 
-    /** A validated Action-only fallback still has a decision; it is not full Outcome confirmation. */
+    /** Historical Action-only fallbacks remain supported decisions in the journal. */
     public static function hasDecision(string $action, string $reason): bool
     {
         return $reason === 'supported'
@@ -156,7 +156,7 @@ final class SignalJournal
             'supported' => 'The recorded model evidence supports this signal.',
             'degraded_action_only' => 'Only Action has sufficient evidence for this candle; Outcome cannot confirm it. Supported BUY/HOLD/SELL are retained with Action-only confidence.',
             'degraded_outcome_only' => 'Outcome has evidence, but Action cannot confirm a trade. The Server returns defensive HOLD with zero confidence.',
-            'knn_abstention' => 'Neither Outcome nor Action has enough supported evidence for a decision.',
+            'knn_abstention' => 'Action has insufficient supported evidence for a decision. An Outcome forecast cannot supply a trading recommendation.',
             'no_model' => 'Training has not completed for this market yet.',
             'period_pending' => 'The collector is still selecting a reliable candle period.',
             'awaiting_recording' => 'A trained model is available, but no current recorded signal exists. Check the scheduled signal recorder and signal queue.',

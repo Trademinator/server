@@ -18,6 +18,7 @@
             @php
                 $outcomeLabel = \App\View\IntelligencePresentation::targetLabel($report, 'outcome');
                 $actionLabel = \App\View\IntelligencePresentation::targetLabel($report, 'action');
+                $actionOnly = \App\View\IntelligencePresentation::actionOnly($signal);
                 $displayAction = \App\Domain\Intelligence\SignalJournal::hasDecision($signal['action'], $signal['reason'])
                     ? ($signal['action'] === 'hodl' ? 'HOLD' : strtoupper($signal['action']))
                     : 'WAITING';
@@ -50,8 +51,8 @@
                         <small class="intelligence-signal-mode">{{ collect([$displayMode, $displayGate])->filter()->implode(' · ') }}</small>
                     @endif
                 </div>
-                <div class="review-metric">Confidence<strong>{{ \App\Helpers\Decimal::format($signal['confidence'] * 100, 1) }}%</strong></div>
-                <div class="review-metric">Market state<strong>{{ ucwords(str_replace('_', ' ', $signal['regime'] ?? 'neutral')) }}</strong></div>
+                <div class="review-metric">{{ $actionOnly ? 'Action confidence' : 'Recorded confidence' }}<strong>{{ \App\Helpers\Decimal::format($signal['confidence'] * 100, 1) }}%</strong></div>
+                <div class="review-metric">Outcome forecast · informational<strong>{{ \App\View\IntelligencePresentation::outcomeForecast($signal, $report) }}</strong></div>
 
             </div>
             @if (isset($signal['decision_at_ms']))
@@ -59,9 +60,12 @@
             @endif
             <p class="guide-help">Signals are calculated by background workers. This page shows a recorded observation only for the selected period and current model; expired directional or Action-only observations are not reused. The CLI computes a new prediction and can differ until the next recorder run.</p>
             @if ($signal['reason'] === 'degraded_action_only')
-                <p class="guide-notice">Action-only fallback: {{ $actionLabel }} supplied a supported BUY/HOLD/SELL prediction without Outcome confirmation. Its own confidence and evidence gates apply, followed by the normal Client trading safeguards.</p>
+                <p class="guide-notice">Historical Action-only fallback: {{ $actionLabel }} supplied a supported BUY/HOLD/SELL prediction without Outcome confirmation under the policy recorded at that time.</p>
             @endif
-            <p class="guide-help">Confidence describes the supported evidence (Action alone in Action-only mode); it is not a calibrated probability of profit. Market state is the supported Outcome class, when available. The Client still applies trading fees, balances and execution rules.</p>
+            <p class="guide-help">Current recommendations and their confidence come from Action Intelligence. Outcome and CoinGecko are informational and do not change the action or its confidence. Confidence is an evidence score, not a calibrated probability of profit. The Client still applies trading fees, balances and execution rules.</p>
+            @if (! $actionOnly && \App\Domain\Intelligence\SignalJournal::hasDecision($signal['action'], $signal['reason']))
+                <p class="guide-help">This historical observation keeps the result and confidence from its recorded decision policy.</p>
+            @endif
             @if ($progress['evidence_evaluated'] && $report)
                 <p class="guide-help">Evidence below is recorded for the published model and may rise or fall with market state. It is not training progress.</p>
             @endif
@@ -69,17 +73,17 @@
         @include('markets.intelligence-readiness')
         @include('markets.intelligence-lead-lag')
         @if($report)
-            <section class="guide-panel"><h2>Outcome + Action scoring</h2>
+            <section class="guide-panel"><h2>Action decisions and market forecasts</h2>
                 <p class="guide-help">Recorded scoring from published model <code>{{ $report['model_id'] ?? 'Not recorded' }}</code>.</p>
-                <p><strong>{{ $outcomeLabel }}</strong> predicts SUPER BEAR, BEAR, NEUTRAL, BULL or SUPER BULL over the market-derived horizon. <strong>{{ $actionLabel }}</strong> predicts BUY, HOLD or SELL. Each component combines algorithmic training and eligible Human Training. A validated human source can support its component when algorithmic validation is unavailable.</p>
+                <p><strong>{{ $actionLabel }}</strong> supplies the BUY, HOLD or SELL recommendation. <strong>{{ $outcomeLabel }}</strong> provides an informational forecast of SUPER BEAR, BEAR, NEUTRAL, BULL or SUPER BULL over the market-derived horizon. Each component combines algorithmic training and eligible Human Training. A validated human source can support its component when algorithmic validation is unavailable.</p>
                 <p class="guide-help">Latest training validation is separate from the recorded production candle.</p>
                 <div class="review-table-wrap"><table>
                     <thead><tr><th scope="col">Target / learner</th><th scope="col">Prediction</th><th scope="col">Reason</th><th scope="col">Confidence</th><th scope="col">Algorithmic weight</th><th scope="col">Human weight</th></tr></thead>
                     <tbody>
-                        @foreach(['outcome', 'action'] as $target)
+                        @foreach(['action', 'outcome'] as $target)
                             @php $predictionComponent = \App\View\IntelligencePresentation::component($signal, $target, $report); @endphp
                             <tr>
-                                <th scope="row">{{ \App\View\IntelligencePresentation::targetLabel($report, $target) }}</th>
+                                <th scope="row">{{ \App\View\IntelligencePresentation::targetLabel($report, $target) }}<br><small>{{ $target === 'action' ? 'Trading recommendation' : 'Informational forecast' }}</small></th>
                                 @if ($predictionComponent !== null)
                                     <td>{{ ($predictionComponent['reason'] ?? null) === 'supported' ? strtoupper(str_replace('_', ' ', ($predictionComponent[$target] ?? 'unknown') === 'hodl' ? 'hold' : ($predictionComponent[$target] ?? 'unknown'))) : 'Unavailable' }}</td>
                                     <td>{{ ucwords(str_replace('_', ' ', $predictionComponent['reason'] ?? 'unknown')) }}</td>
@@ -93,6 +97,16 @@
                         @endforeach
                     </tbody>
                 </table></div>
+                @php
+                    $contextPrediction = $signal['scoring']['coingecko_insight'] ?? $signal['coingecko_insight'] ?? null;
+                @endphp
+                @if (is_array($contextPrediction))
+                    <p>CoinGecko forecast (informational): <strong>{{ ($contextPrediction['reason'] ?? null) === 'supported' ? ucwords(str_replace('_', ' ', $contextPrediction['outcome'] ?? 'unknown')) : 'Unavailable' }}</strong>.
+                        @if (($contextPrediction['reason'] ?? null) === 'supported')
+                            Forecast confidence: {{ \App\View\IntelligencePresentation::value(['format' => 'percent', 'value' => $contextPrediction['confidence'] ?? null]) }}.
+                        @endif
+                    </p>
+                @endif
                 <x-algorithm-prediction-evidence :signal="$signal" :report="$report" show-thresholds />
                 <details>
                     <summary>Published model parameters</summary>
@@ -101,17 +115,17 @@
                         <x-algorithm-diagnostics :diagnostics="\App\View\IntelligencePresentation::diagnostics($report, $target)" :feature-keys="$report['keys'] ?? []" :validation="false" :statistics="false" />
                     @endforeach
                 </details>
-                @if(\App\View\IntelligencePresentation::component($signal, 'outcome', $report) !== null && \App\View\IntelligencePresentation::component($signal, 'action', $report) !== null)
-                    <p>{{ ($signal['scoring']['decision_mode'] ?? null) === 'degraded_action_only' ? 'Action-only fallback result' : 'Decision matrix result' }}: <strong>{{ strtoupper($signal['action'] === 'hodl' ? 'hold' : $signal['action']) }}</strong>.</p>
+                @if(\App\View\IntelligencePresentation::component($signal, 'action', $report) !== null)
+                    <p>{{ $actionOnly ? 'Action recommendation' : (($signal['scoring']['decision_mode'] ?? null) === 'degraded_action_only' ? 'Action-only fallback result' : 'Historical decision matrix result') }}: <strong>{{ \App\Domain\Intelligence\SignalJournal::hasDecision($signal['action'], $signal['reason']) ? strtoupper($signal['action'] === 'hodl' ? 'hold' : $signal['action']) : 'No supported recommendation' }}</strong>.</p>
                 @else
-                    <p class="guide-help">No current recorded Outcome/Action scoring is available. These are unavailable values, not zero-weight evidence.</p>
+                    <p class="guide-help">No current recorded Action prediction is available. Informational forecasts cannot supply a trading recommendation.</p>
                 @endif
                 @if(isset($report['outcome']['schema_selection']))
                     <p>Outcome input schema: <strong>{{ $report['outcome']['schema_selection']['effective_schema'] }}</strong>
                         (requested: {{ $report['outcome']['schema_selection']['requested_schema'] }}).
                         {{ ucwords(str_replace('_', ' ', $report['outcome']['schema_selection']['reason'])) }}.</p>
                 @endif
-                <p class="guide-help">Human influence follows W_H = min(60%, 60% × √(N_H / 750)). An unavailable human source contributes zero. With both targets supported, the 3×5 decision matrix allows Action BUY with Neutral/Bull/Super Bull, but blocks BUY with Bear/Super Bear. If Outcome is unavailable, a supported Action BUY/HOLD/SELL remains actionable on its own evidence.</p>
+                <p class="guide-help">Human influence follows W_H = min(60%, 60% × √(N_H / 750)). An unavailable human source contributes zero. A supported Action BUY/HOLD/SELL determines the recommendation even when Outcome disagrees or is unavailable. Without supported Action evidence, the Server abstains.</p>
                 @can('train-intelligence')<a href="{{ route('human-training.index', ['exchange' => $item->market->exchange->class, 'symbol' => $item->market->symbol, 'period' => $period]) }}">Open Human Training</a>@endcan
             </section>
         @endif
@@ -164,7 +178,9 @@
                 <p class="guide-help">Training uses all eligible examples within the configured history window. The validation minimum is not a history cap.</p>
                 @if ($progress['source'])
                     <p>Dataset schema: <strong>{{ $progress['source']['schema'] }}</strong>. Labeled source rows: <strong>{{ isset($progress['source']['source_rows']) ? \App\Helpers\Decimal::format($progress['source']['source_rows']) : 'Not recorded' }}</strong>.</p>
-                    @if (isset($progress['source']['usable_rows']) && $progress['requirements_available'])
+                    @if (isset($progress['source']['action_rows']) && $progress['requirements_available'])
+                        <x-intelligence-progress label="Finalized Action training rows" :value="$progress['source']['action_rows']" :target="$progress['minimum']" native />
+                    @elseif (isset($progress['source']['usable_rows']) && $progress['requirements_available'])
                         <x-intelligence-progress label="Usable history at last training" :value="$progress['source']['usable_rows']" :target="$progress['minimum']" native />
                     @elseif (!$progress['requirements_available'])
                         <p>Training requirements are unavailable for this learner.</p>
@@ -191,7 +207,8 @@
                     @endif
                 @endif
                 @if (\App\View\IntelligencePresentation::algorithm($trainingReport, 'outcome') === 'weighted_knn' && $progress['requirements_available'])
-                    <h3>Outcome K selection requirements</h3>
+                    <h3>Informational Outcome K selection requirements</h3>
+                    <p class="guide-help">These checks qualify the Outcome forecast independently. They do not block Action readiness or a trading recommendation.</p>
                     @if ($progress['tuning'])
                         <p>{{ ($trainingReport['outcome']['algorithmic']['k'] ?? $trainingReport['k'] ?? null) === null ? 'Closest candidate by number of passed checks' : 'Selected candidate' }}: K = {{ $progress['tuning']['k'] }}. All checks must pass for the same candidate.</p>
                         @include('markets.intelligence-gates', ['gates' => $progress['tuning']['gates']])

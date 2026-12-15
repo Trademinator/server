@@ -41,34 +41,34 @@ it('keeps Human Training influence gradual and capped', function () {
         ->and(HumanTrainingWeight::human(5000))->toBe(0.60);
 });
 
-it('applies all fifteen Outcome and Action combinations', function (string $action, string $outcome, string $expected) {
+it('preserves Action across all fifteen Outcome and Action combinations', function (string $action, string $outcome, string $expected) {
     expect(SignalDecisionMatrix::decide($action, $outcome))->toBe($expected);
 })->with([
     ['sell', 'super_bear', 'sell'],
     ['sell', 'bear', 'sell'],
     ['sell', 'neutral', 'sell'],
-    ['sell', 'bull', 'hodl'],
-    ['sell', 'super_bull', 'hodl'],
+    ['sell', 'bull', 'sell'],
+    ['sell', 'super_bull', 'sell'],
     ['hodl', 'super_bear', 'hodl'],
     ['hodl', 'bear', 'hodl'],
     ['hodl', 'neutral', 'hodl'],
     ['hodl', 'bull', 'hodl'],
     ['hodl', 'super_bull', 'hodl'],
-    ['buy', 'super_bear', 'hodl'],
-    ['buy', 'bear', 'hodl'],
+    ['buy', 'super_bear', 'buy'],
+    ['buy', 'bear', 'buy'],
     ['buy', 'neutral', 'buy'],
     ['buy', 'bull', 'buy'],
     ['buy', 'super_bull', 'buy'],
 ]);
 
-
-it('supports Action BUY with a neutral Outcome and keeps the lower confidence', function () {
+it('uses only Action confidence and evidence when Outcome is supported', function () {
     $a = ['action' => 'buy', 'reason' => 'supported', 'confidence' => 0.88,
         'neighbors' => 10, 'effective_neighbors' => 8.5, 'similarity' => 0.90];
     $o = ['outcome' => 'neutral', 'reason' => 'supported', 'confidence' => 0.70,
         'neighbors' => 9, 'effective_neighbors' => 7.5, 'similarity' => 0.87];
     expect(SignalDecisionMatrix::resolve($a, $o))->toMatchArray([
-        'action' => 'buy', 'reason' => 'supported', 'mode' => 'full', 'confidence' => 0.70,
+        'action' => 'buy', 'reason' => 'supported', 'mode' => 'action_only', 'confidence' => 0.88,
+        'neighbors' => 10, 'effective_neighbors' => 8.5, 'similarity' => 0.90,
     ]);
 });
 
@@ -76,9 +76,9 @@ it('preserves supported Action predictions when Outcome cannot decide', function
     $a = ['action' => $action, 'reason' => 'supported', 'confidence' => 0.82, 'neighbors' => 9, 'effective_neighbors' => 7.5, 'similarity' => 0.91];
     $o = ['outcome' => 'neutral', 'reason' => 'no_eligible_k', 'confidence' => 0.0, 'neighbors' => 0, 'effective_neighbors' => 0.0, 'similarity' => 0.0];
     $d = SignalDecisionMatrix::resolve($a, $o);
-    expect($d)->toMatchArray(['action' => $expected, 'reason' => 'degraded_action_only',
+    expect($d)->toMatchArray(['action' => $expected, 'reason' => 'supported', 'mode' => 'action_only',
         'confidence' => 0.82, 'neighbors' => 9, 'effective_neighbors' => 7.5, 'similarity' => 0.91]);
-})->with([['sell','sell'],['hodl','hodl'],['buy','buy']]);
+})->with([['sell', 'sell'], ['hodl', 'hodl'], ['buy', 'buy']]);
 
 it('still refuses an unsupported Action BUY even if Outcome is unavailable', function () {
     $a = ['action' => 'buy', 'reason' => 'weak_consensus', 'confidence' => 0.90];
@@ -88,10 +88,33 @@ it('still refuses an unsupported Action BUY even if Outcome is unavailable', fun
     ]);
 });
 
-it('returns HOLD when only Outcome KNN is supported', function () {
+it('abstains when only Outcome KNN is supported', function () {
     $d = SignalDecisionMatrix::resolve(
-        ['action'=>'hodl','reason'=>'no_eligible_k','confidence'=>0.0,'neighbors'=>0,'effective_neighbors'=>0.0,'similarity'=>0.0],
-        ['outcome'=>'super_bull','reason'=>'supported','confidence'=>0.88,'neighbors'=>9,'effective_neighbors'=>8.0,'similarity'=>0.94],
+        ['action' => 'hodl', 'reason' => 'no_eligible_k', 'confidence' => 0.0, 'neighbors' => 0, 'effective_neighbors' => 0.0, 'similarity' => 0.0],
+        ['outcome' => 'super_bull', 'reason' => 'supported', 'confidence' => 0.88, 'neighbors' => 9, 'effective_neighbors' => 8.0, 'similarity' => 0.94],
     );
-    expect($d)->toMatchArray(['action'=>'hodl','reason'=>'degraded_outcome_only','mode'=>'degraded_outcome_only','confidence'=>0.0]);
+    expect($d)->toMatchArray(['action' => 'hodl', 'reason' => 'knn_abstention', 'mode' => 'abstaining', 'confidence' => 0.0]);
+});
+
+it('keeps a supported SELL independent of missing or malformed Outcome evidence', function (array $outcome) {
+    $action = ['action' => 'sell', 'reason' => 'supported', 'confidence' => 0.82,
+        'neighbors' => 9, 'effective_neighbors' => 7.5, 'similarity' => 0.91];
+
+    $decision = SignalDecisionMatrix::resolve($action, $outcome);
+
+    expect($decision)->toMatchArray(['action' => 'sell', 'reason' => 'supported',
+        'mode' => 'action_only', 'confidence' => 0.82]);
+})->with([
+    'missing' => [[]],
+    'invalid class' => [['outcome' => 'unknown', 'reason' => 'supported']],
+    'invalid optional metrics' => [['outcome' => 'super_bull', 'reason' => 'supported', 'confidence' => null]],
+]);
+
+it('abstains on an invalid Action class even when it claims support', function () {
+    $action = ['action' => 'invalid', 'reason' => 'supported', 'confidence' => 0.99];
+
+    $decision = SignalDecisionMatrix::resolve($action);
+
+    expect($decision)->toBe(['action' => 'hodl', 'reason' => 'knn_abstention', 'mode' => 'abstaining',
+        'confidence' => 0.0, 'neighbors' => 0, 'effective_neighbors' => 0.0, 'similarity' => 0.0]);
 });

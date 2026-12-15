@@ -38,7 +38,7 @@ final class ProductionTargetPair
 
     public function minimumRows(int $horizon, bool $fullFold = false): int
     {
-        return max($this->outcome->minimumRows($horizon, $fullFold), $this->action->minimumRows($horizon, $fullFold));
+        return $this->action->minimumRows($horizon, $fullFold);
     }
 
     public function describeTraining(string $target, array $training, array $manifest): array
@@ -66,19 +66,27 @@ final class ProductionTargetPair
     public function signalMetadata(array $model, array $outcome, array $action): array
     {
         $result = [];
-        $diagnostics = [];
         foreach (['outcome' => $outcome, 'action' => $action] as $target => $prediction) {
-            $learner = $this->forTarget($target);
-            $result = array_replace($result, $learner->legacySignal($model, $prediction));
-            $diagnostics[$target] = [
-                ...$learner->predictionDiagnostics($model, $prediction['sources']['components']['algorithmic'] ?? []),
-                'version' => AlgorithmDiagnostics::VERSION,
-                'algorithm' => $learner->id(), 'target' => $target, 'source' => 'algorithmic',
-                'policy' => $model[$target]['algorithmic']['provenance']['policy'] ?? null,
-                'model_id' => $model['model_id'] ?? null,
-            ];
+            $metadata = self::targetSignalMetadata($this->forTarget($target), $model, $prediction);
+            $diagnostics = $metadata['algorithm_diagnostics'];
+            unset($metadata['algorithm_diagnostics']);
+            $result = array_replace($result, $metadata);
+            $result['algorithm_diagnostics'][$target] = $diagnostics[$target];
         }
 
-        return [...$result, 'algorithm_diagnostics' => $diagnostics];
+        return $result;
+    }
+
+    public static function targetSignalMetadata(ProductionTargetAlgorithm $learner, array $model, array $prediction): array
+    {
+        $target = $learner->target();
+
+        return [...$learner->legacySignal($model, $prediction), 'algorithm_diagnostics' => [$target => [
+            ...$learner->predictionDiagnostics($model, $prediction['sources']['components']['algorithmic'] ?? []),
+            'version' => AlgorithmDiagnostics::VERSION,
+            'algorithm' => $learner->id(), 'target' => $target, 'source' => 'algorithmic',
+            'policy' => $model[$target]['algorithmic']['provenance']['policy'] ?? null,
+            'model_id' => $model['model_id'] ?? null,
+        ]]];
     }
 }

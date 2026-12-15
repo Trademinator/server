@@ -220,6 +220,10 @@ final class DatasetSnapshotBuilder
                     $saved['feature_through'] = $timestamp;
                     $checkpoint->state['processed'] = ($checkpoint->state['processed'] ?? 0) + 1;
                     $decision = $timeframe->next($timestamp, $period);
+                    $actionLabel = $algorithmicActions[$timestamp] ?? null;
+                    $actionAvailable = $algorithmicActionAvailability[$timestamp] ?? null;
+                    $actionEligible = in_array($actionLabel, ['buy', 'hodl', 'sell'], true)
+                        && is_int($actionAvailable) && $actionAvailable > $decision && $actionAvailable <= $asOfMs;
                     if (($payload['version'] ?? null) !== FeatureEngine::VERSION
                         || ($payload['microtimestamp'] ?? null) !== $timestamp
                         || ($payload['available_at_ms'] ?? null) !== $decision || $feature->available_at_ms !== $decision) {
@@ -246,7 +250,9 @@ final class DatasetSnapshotBuilder
                         if (count($past) < $definition->lookback) {
                             $counts['semantic_warmup']++;
 
-                            continue;
+                            if (! $actionEligible) {
+                                continue;
+                            }
                         }
                     }
                     if (($payload['source_available_at_ms'] ?? $decision) > $decision) {
@@ -260,10 +266,44 @@ final class DatasetSnapshotBuilder
 
                         continue;
                     }
-                    if ($definition instanceof SemanticLabels && ! $outcomeAvailable) {
-                        $actionLabel = $algorithmicActions[$timestamp] ?? null;
-                        $actionAvailable = $algorithmicActionAvailability[$timestamp] ?? null;
-                        if ($actionLabel === null || ! is_int($actionAvailable) || $actionAvailable > $asOfMs) {
+                    if ($definition instanceof SemanticLabels && (! $outcomeAvailable
+                        || ! isset($frozenOutcomes[$timestamp]) || count($past) < $definition->lookback)) {
+                        if (! $actionEligible) {
+                            $counts['immature']++;
+
+                            continue;
+                        }
+                        // Action labels have their own finalization time. A missing
+                        // forward Outcome window must not discard that knowledge.
+                        $currentCandle = $past === [] ? null : $past[array_key_last($past)];
+                        if (($currentCandle['microtimestamp'] ?? null) !== $timestamp) {
+                            while ($candles->valid() && (int) $candles->key() < $timestamp) {
+                                $saved['source_through'] = (int) $candles->key();
+                                $candles->next();
+                            }
+                            $currentCandle = null;
+                            foreach ($window as $bar) {
+                                if ($bar['microtimestamp'] === $timestamp) {
+                                    $currentCandle = $bar;
+                                    break;
+                                }
+                            }
+                            if ($currentCandle === null && $candles->valid() && (int) $candles->key() === $timestamp) {
+                                $currentCandle = [...$candles->current(), 'microtimestamp' => $timestamp];
+                            }
+                        }
+                        if ($currentCandle === null) {
+                            $counts['missing_source']++;
+
+                            continue;
+                        }
+                        $this->validateCandle($currentCandle);
+                        if (! isset($payload['close']) || (float) $payload['close'] !== (float) $currentCandle['close']) {
+                            throw new RuntimeException('Source candles changed since M2 features were built; rebuild features.');
+                        }
+                        if (CandleProvenance::availableAt($currentCandle, $period) > $asOfMs) {
+                            $counts['unavailable_evidence']++;
+
                             continue;
                         }
                         $row = [
@@ -275,18 +315,29 @@ final class DatasetSnapshotBuilder
                             'action_label' => $actionLabel,
                             'action_label_available_at_ms' => $actionAvailable,
                             'gross_return' => null,
+                            'buy_price_return' => null,
+                            'sell_base_price_return' => null,
                             'patterns' => [],
+                            'candle' => $currentCandle,
+                            'context_features' => array_intersect_key(
+                                $payload['features'] ?? [], array_flip(ContextFeatures::KEYS)
+                            ),
                             'source' => [
                                 'feature_id' => $feature->getKey(),
                                 'history_start_ms' => $payload['history_start_ms'] ?? null,
                                 'context_snapshot_id' => $payload['context_snapshot_id'] ?? null,
+                                'reconstruction' => ['candle' => $currentCandle['reconstruction'] ?? null,
+                                    'feature_history_counts' => $payload['reconstruction_counts'] ?? [],
+                                    'label_window_counts' => []],
                                 'feature_sha256' => hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR)),
                             ],
                         ];
                         $line = json_encode($row, JSON_THROW_ON_ERROR)."\n";
                         DatasetStore::write($file, $line);
                         hash_update($hash, $line);
+                        $this->trackReconstruction($payload, $currentCandle, $reconstruction);
                         $count++;
+                        $counts['action_without_outcome'] = ($counts['action_without_outcome'] ?? 0) + 1;
                         $firstDecision ??= $decision;
                         $lastDecision = $decision;
 
@@ -393,16 +444,7 @@ final class DatasetSnapshotBuilder
                     if ($row['label'] !== null) {
                         $labels[$row['label']]++;
                     }
-                    if (($payload['reconstruction_counts'] ?? []) !== []) {
-                        $reconstruction['rows_using_reconstructed_history']++;
-                        foreach (array_keys($payload['reconstruction_counts']) as $usedMethod) {
-                            $reconstruction['methods'][$usedMethod] = ($reconstruction['methods'][$usedMethod] ?? 0) + 1;
-                        }
-                    }
-                    $method = CandleProvenance::method($window[0]);
-                    if ($method !== null) {
-                        $reconstruction['rows_with_reconstructed_candle']++;
-                    }
+                    $this->trackReconstruction($payload, $window[0], $reconstruction);
                     $count++;
                     $firstDecision ??= $decision;
                     $lastDecision = $decision;
@@ -549,6 +591,19 @@ final class DatasetSnapshotBuilder
         }
 
         return hash_final($hash);
+    }
+
+    private function trackReconstruction(array $payload, array $candle, array &$reconstruction): void
+    {
+        if (($payload['reconstruction_counts'] ?? []) !== []) {
+            $reconstruction['rows_using_reconstructed_history']++;
+            foreach (array_keys($payload['reconstruction_counts']) as $method) {
+                $reconstruction['methods'][$method] = ($reconstruction['methods'][$method] ?? 0) + 1;
+            }
+        }
+        if (CandleProvenance::method($candle) !== null) {
+            $reconstruction['rows_with_reconstructed_candle']++;
+        }
     }
 
     private function validateCandle(array $bar): void

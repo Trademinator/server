@@ -13,10 +13,10 @@ use Throwable;
 final class PredictMarketIntelligence extends Command
 {
     protected $signature = 'trademinator:signal {exchange} {symbol} {period}
-        {--raw : Compute a raw, unfiltered KNN proposal without advancing signal memory}
+        {--raw : Compute a raw, unfiltered Action proposal without advancing signal memory}
         {--recorded : Read the latest recorded Server observation without running inference}';
 
-    protected $description = 'Explain the recorded Server signal, or explicitly inspect a raw KNN proposal';
+    protected $description = 'Explain the recorded Server signal, or explicitly inspect a raw Action proposal';
 
     public function handle(MarketIntelligence $intelligence): int
     {

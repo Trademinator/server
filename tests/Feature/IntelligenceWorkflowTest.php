@@ -215,7 +215,7 @@ it('compacts an existing v2 model into a new, equivalent v3 head without retrain
     $this->assertDatabaseCount('intelligence_models', 2);
 });
 
-it('keeps final holdout targets out of K selection', function () {
+it('keeps final Outcome holdout targets out of K selection and preserves independently validated Action', function () {
     $this->travelTo('2024-01-01 04:10:00 UTC');
     $manifest = IntelligenceFixtures::snapshot();
     $first = app(IntelligenceTrainer::class)->train($manifest['dataset_id']);
@@ -238,8 +238,16 @@ it('keeps final holdout targets out of K selection', function () {
     $second = app(IntelligenceTrainer::class)->train($manifest['dataset_id']);
 
     expect($second['selection'])->toBe($first['selection']);
-    expect($second['status'])->toBe('abstaining');
-    expect($second['reason'])->toBe('outcome_knn_unavailable');
+    expect($second['outcome'])->toMatchArray(['status' => 'abstaining', 'reason' => 'holdout_failed']);
+    expect($second['outcome']['algorithmic']['holdout']['eligible'])->toBeFalse();
+    expect($second['outcome']['algorithmic']['holdout']['evaluated'])->toBeGreaterThan(0);
+    expect($second['action'])->toMatchArray(['status' => 'ready', 'reason' => 'validated']);
+    expect($second['action']['algorithmic']['selection'])->toBe($first['action']['algorithmic']['selection']);
+    expect($second['action']['algorithmic']['holdout'])->toBe($first['action']['algorithmic']['holdout']);
+    expect($second['action']['algorithmic']['holdout']['eligible'])->toBeTrue();
+    expect($second)->toMatchArray(['status' => 'ready', 'reason' => 'validated']);
+    expect(ModelStore::isReadyReport($second))->toBeTrue();
+    $this->assertDatabaseHas('intelligence_heads', ['model_id' => $first['model_id']]);
 });
 
 it('predicts from closed features while ignoring an open candle and abstains when data becomes stale', function () {
@@ -260,15 +268,21 @@ it('predicts from closed features while ignoring an open candle and abstains whe
     expect(app(MarketIntelligence::class)->predict('kraken', 'BTC/USD', '1m')['reason'])->toBe('stale_features');
 });
 
-it('publishes an abstaining model when no predictively valid Outcome K exists', function () {
+it('publishes validated Action while recording that no predictively valid informational Outcome K exists', function () {
     $this->travelTo('2024-01-01 04:10:00 UTC');
     $manifest = IntelligenceFixtures::snapshot(240, true);
 
     $report = app(IntelligenceTrainer::class)->train($manifest['dataset_id']);
 
-    expect($report['status'])->toBe('abstaining');
+    expect($report)->toMatchArray(['status' => 'ready', 'reason' => 'validated']);
     expect($report['k'])->toBeNull();
-    expect($report['reason'])->toBe('outcome_knn_unavailable');
+    expect($report['outcome'])->toMatchArray(['status' => 'abstaining', 'reason' => 'no_eligible_k']);
+    expect($report['outcome']['algorithmic']['holdout']['eligible'])->toBeFalse();
+    expect($report['action'])->toMatchArray(['status' => 'ready', 'reason' => 'validated']);
+    expect($report['action']['algorithmic']['k'])->not->toBeNull();
+    expect($report['action']['algorithmic']['holdout']['eligible'])->toBeTrue();
+    expect(ModelStore::isReadyReport($report))->toBeTrue();
+    $this->assertDatabaseHas('intelligence_heads', ['model_id' => $report['model_id']]);
 });
 
 it('fails safely on corrupted artifacts and rejects model path traversal', function () {

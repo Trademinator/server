@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Features\FeatureEngine;
 use App\Domain\Intelligence\DashboardData;
 use App\Domain\Intelligence\IntelligenceTrainer;
 use App\Domain\Intelligence\ModelStore;
@@ -29,6 +30,7 @@ function degradedSignalDisplayFixture(User $user, int $ageMinutes = 15, string $
     DB::table('research_datasets')->insert(['dataset_id' => $dataset, 'manifest' => '{}', 'created_at' => now()]);
     $report = [
         'model_id' => $model, 'dataset_id' => $dataset, 'status' => 'abstaining',
+        'feature_version' => FeatureEngine::VERSION,
         'validation_version' => IntelligenceTrainer::VERSION,
         'rubix_ml_major' => \Rubix\ML\VERSION,
         'trained_as_of_ms' => now()->subHour()->getTimestampMs(),

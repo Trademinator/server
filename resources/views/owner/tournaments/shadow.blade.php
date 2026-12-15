@@ -3,6 +3,7 @@
     @php
         $fmt=\App\Domain\Intelligence\OwnerTournamentReport::class;
         $m=$detail['manifest']; $counts=$detail['counts']; $paper=$detail['paper']; $expected=$m['expected_candles'];
+        $actionOnlyPaper=($paper['basis'] ?? null)==='automatic_action_only_next_future_open_close_mark';
     @endphp
     <section class="owner-panel">
         <h2>{{ $m['exchange'] }} · {{ $m['symbol'] }} · {{ $m['period'] }} · {{ ucfirst($m['target']) }}</h2>
@@ -56,7 +57,13 @@
     </section>
     <section class="owner-panel">
         <h2>Paired paper-trading results</h2>
-        <p class="owner-notice owner-warning">Hypothetical automatic-target substitution only. Same other incumbent target, frozen costs, future candle opens, close marks. No measured spread, liquidity, leverage or exchange size constraints. These are not actual Client portfolios or returns.</p>
+        <p class="owner-notice owner-warning">Hypothetical automatic-target substitution only. Frozen costs, future candle opens, close marks. No measured spread, liquidity, leverage or exchange size constraints. These are not actual Client portfolios or returns.</p>
+        @if($actionOnlyPaper)
+            <p>Action Intelligence alone determines paper BUY, HOLD and SELL decisions. Outcome forecasts are informational.</p>
+            @if($m['target']==='outcome')<p>Both arms retain the same incumbent Action predictions, so their paper actions are identical by design. Compare Outcome forecasts using the paired classification metrics above.</p>@endif
+        @else
+            <p>Historical decision matrix policy: the substituted target and the same other incumbent target determined these recorded paper actions.</p>
+        @endif
         <p>Initial quote balance per arm: {{ $paper['assumptions']['initial_quote'] }} · fee {{ $paper['assumptions']['fee_bps'] }} bps · slippage {{ $paper['assumptions']['slippage_bps'] }} bps per fill.</p>
         @if($paper['accounts'] === null)<p>No contiguous paper price evidence yet.</p>@else
             <div class="owner-scroll"><table class="owner-table"><thead><tr><th>Metric</th><th>Incumbent</th><th>Challenger</th></tr></thead><tbody>

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Features\FeatureEngine;
 use App\Domain\Intelligence\AlgorithmicLabelSets;
 use App\Domain\Intelligence\AlgorithmRegistry;
 use App\Domain\Intelligence\ComparisonDigest;
@@ -10,9 +11,13 @@ use App\Domain\Intelligence\FairShadowPaper;
 use App\Domain\Intelligence\FairShadowSession;
 use App\Domain\Intelligence\FairTournamentMetrics;
 use App\Domain\Intelligence\IntelligenceTrainer;
+use App\Domain\Intelligence\ModelStore;
+use App\Domain\Intelligence\NormalizedVector;
+use App\Domain\Intelligence\SignalDecisionMatrix;
 use App\Domain\Intelligence\TournamentComparison;
 use App\Domain\MarketData\MarketPurge;
 use App\Domain\Research\DatasetStore;
+use App\Domain\Research\SemanticLabels;
 use App\Jobs\EvaluateTournamentStep;
 use App\Jobs\RunFairShadow;
 use Illuminate\Support\Facades\DB;
@@ -40,13 +45,16 @@ afterEach(function () {
     File::deleteDirectory(dirname(config('research.path')));
 });
 
-function fairShadowSource(): array
+function fairShadowSource(bool $conflictingOutcomes = false): array
 {
     $source = IntelligenceFixtures::snapshot(240);
     $dir = app(DatasetStore::class)->directory($source['dataset_id']);
     $rows = array_map(fn ($line) => json_decode($line, true, flags: JSON_THROW_ON_ERROR), file($dir.'/rows.jsonl'));
     foreach ($rows as &$row) {
         $row['action_label_available_at_ms'] = $row['label_available_at_ms'];
+        if ($conflictingOutcomes) {
+            $row['label'] = ['buy' => 'super_bear', 'hodl' => 'neutral', 'sell' => 'super_bull'][$row['action_label']];
+        }
     }
     unset($row);
     $bytes = implode('', array_map(fn ($row) => json_encode($row, JSON_THROW_ON_ERROR)."\n", $rows));
@@ -82,7 +90,7 @@ function completeFairShadowRun(string $hash): array
 }
 
 it('preserves evaluated fit bytes and prospectively captures and scores actual paired targets and future paper bars', function () {
-    $source = fairShadowSource();
+    $source = fairShadowSource(conflictingOutcomes: true);
     $model = app(IntelligenceTrainer::class)->train($source['dataset_id']);
     expect($model['status'])->toBe('ready');
     $head = DB::table('intelligence_heads')->first();
@@ -133,6 +141,13 @@ it('preserves evaluated fit bytes and prospectively captures and scores actual p
         $job->handle($service);
     }
     $this->assertDatabaseCount('fair_shadow_observations', 2);
+    $actionPoint = json_decode(DB::table('fair_shadow_observations')->where('session_id', $action)->value('evidence'), true);
+    expect($actionPoint['decision_policy'])->toBe(SignalDecisionMatrix::VERSION)
+        ->and($actionPoint['incumbent']['predicted'])->toBe('sell')
+        ->and($actionPoint['incumbent_other_target']['predicted'])->toBe('super_bull')
+        ->and($actionPoint['paper_actions']['incumbent'])->toBe('sell');
+    $outcomePoint = json_decode(DB::table('fair_shadow_observations')->where('session_id', $outcome)->value('evidence'), true);
+    expect($outcomePoint['paper_actions'])->toMatchArray(['incumbent' => 'sell', 'challenger' => 'sell']);
     $this->artisan('trademinator:fair-shadow', ['mode' => 'labels'])->assertSuccessful();
     $labelJob = Queue::pushed(RunFairShadow::class, fn ($job) => $job->mode === 'labels')->first();
     expect($labelJob)->not->toBeNull();
@@ -168,6 +183,7 @@ it('preserves evaluated fit bytes and prospectively captures and scores actual p
     expect($o['counts'])->toMatchArray(['paired' => 2, 'missed' => 1, 'scored' => 2, 'invalid_labels' => 0])
         ->and($a['counts'])->toMatchArray(['paired' => 2, 'missed' => 1, 'scored' => 1, 'invalid_labels' => 1])
         ->and($o['paper']['marked_candles'])->toBe(3)
+        ->and($o['paper']['basis'])->toBe('automatic_action_only_next_future_open_close_mark')
         ->and($a['paper']['marked_candles'])->toBe(3)
         ->and($o['complete_paired_evidence'])->toBeFalse()
         ->and($a['production_eligible'])->toBeFalse();
@@ -209,6 +225,64 @@ it('preserves evaluated fit bytes and prospectively captures and scores actual p
         $this->assertDatabaseEmpty($table);
     }
 })->skip(fn () => extension_loaded('tensor'), 'Native tensor deterministic fitting is not qualified.');
+
+it('cancels a legacy shadow session on policy change while preserving its recorded decisions', function () {
+    $this->travelTo('2024-01-01 04:06:10 UTC');
+    $id = (string) Str::uuid7();
+    $run = (string) Str::uuid7();
+    $step = (string) Str::uuid7();
+    $first = IntelligenceFixtures::START + 245 * 60000;
+    $market = ModelStore::marketKey('kraken', 'BTC/USD', '1m');
+    $manifest = [
+        'version' => FairShadowSession::VERSION, 'run_id' => $run, 'target' => 'action',
+        'fit' => ['step_id' => $step], 'exchange' => 'kraken', 'symbol' => 'BTC/USD', 'period' => '1m',
+        'feature_version' => FeatureEngine::VERSION, 'normalization' => NormalizedVector::VERSION,
+        'label_definition' => (new SemanticLabels(2, 3))->metadata(),
+        'first_decision_ms' => $first, 'last_decision_ms' => $first + 120000,
+        'score_until_ms' => $first + 3600000, 'published_at_ms' => $first - 60000,
+        'expected_candles' => 3,
+        'paper' => ['initial_quote' => '10000', 'fee_bps' => '20', 'slippage_bps' => '5'],
+    ];
+    $bytes = ComparisonDigest::encode($manifest);
+    DB::table('intelligence_tournament_runs')->insert([
+        'run_id' => $run, 'dataset_id' => (string) Str::uuid7(), 'market_key' => $market,
+        'status' => 'completed', 'manifest_sha256' => hash('sha256', '{}'), 'manifest' => '{}', 'created_at' => now(),
+    ]);
+    DB::table('fair_shadow_sessions')->insert([
+        'session_id' => $id, 'run_id' => $run, 'market_key' => $market, 'active_key' => hash('sha256', $id),
+        'status' => 'collecting', 'target' => 'action', 'fit_step_id' => $step,
+        'manifest_sha256' => hash('sha256', $bytes), 'manifest' => $bytes,
+        'next_decision_ms' => $first + 60000, 'last_decision_ms' => $manifest['last_decision_ms'],
+        'score_until_ms' => $manifest['score_until_ms'], 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $point = [
+        'decision_at_ms' => $first, 'recorded_at_ms' => $first + 10000, 'fill_open_ms' => $first + 60000,
+        'status' => 'paired', 'reason' => null, 'history_revision' => 0,
+        'paper_actions' => ['incumbent' => 'hodl', 'challenger' => 'hodl'],
+    ];
+    $evidence = ComparisonDigest::encode($point);
+    DB::table('fair_shadow_observations')->insert([
+        'session_id' => $id, 'decision_at_ms' => $first, 'recorded_at_ms' => $point['recorded_at_ms'],
+        'status' => 'paired', 'reason' => null, 'evidence' => $evidence, 'evidence_sha256' => hash('sha256', $evidence),
+    ]);
+    $service = app(FairShadowSession::class);
+
+    $captured = $service->capture($id);
+
+    expect($captured)->toBe(1);
+    $this->assertDatabaseHas('fair_shadow_sessions', ['session_id' => $id, 'status' => 'cancelled', 'active_key' => null]);
+    $this->assertDatabaseHas('fair_shadow_observations', [
+        'session_id' => $id, 'decision_at_ms' => $first + 60000,
+        'status' => 'unavailable', 'reason' => 'decision_policy_changed',
+    ]);
+    expect(DB::table('fair_shadow_observations')->where('session_id', $id)->where('decision_at_ms', $first)->value('evidence'))
+        ->toBe($evidence);
+    $inspection = $service->inspect($id);
+    expect($inspection['counts'])->toMatchArray(['paired' => 1, 'unavailable' => 1, 'unrecorded_candles' => 1]);
+    expect($inspection['paper']['basis'])->toBe('automatic_target_substitution_same_other_target_matrix_next_future_open_close_mark');
+    expect($inspection['complete_paired_evidence'])->toBeFalse();
+    expect($service->capture($id))->toBe(0);
+});
 
 it('refuses to publish a historical fair report without exact retained fitted evidence', function () {
     $source = fairShadowSource();

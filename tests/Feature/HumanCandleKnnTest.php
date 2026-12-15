@@ -150,32 +150,32 @@ it('uses technical snapshots independently of CoinGecko and normalizes direction
     DB::table('market_features')->where('feature_id', $feature->feature_id)->update(['payload' => json_encode($payload)]);
     $this->travelTo('2024-01-01 04:11:00 UTC');
     $signal = app(MarketIntelligence::class)->predict('kraken', 'BTC/USD', '1m');
-    expect($signal['action'])->toBe('buy')->and($signal['reason'])->toBe('degraded_action_only')
+    expect($signal['action'])->toBe('buy')->and($signal['reason'])->toBe('supported')
         ->and($signal['outcome_knn']['sources']['components']['algorithmic']['reason'])->toBe('missing_selected_features')
         ->and($signal['action_knn']['sources']['components']['human']['reason'])->toBe('supported')
         ->and($signal['action_knn']['sources']['effective_weights'])->toBe(['algorithmic' => 0.0, 'human' => 1.0]);
 });
 
-it('keeps the combined model abstaining when Outcome validation fails despite validated Human Action', function () {
+it('publishes supported Action when Outcome validation fails and Human Action is validated', function () {
     $manifest = IntelligenceFixtures::snapshot(contradictory: true);
     [, $rows] = app(DatasetStore::class)->load($manifest['dataset_id']);
     foreach ($rows as $row) {
         twoKnnAnnotation($manifest, $row, $this->trainer, $row['action_label'] === 'hodl' ? 'hold' : $row['action_label']);
     }
     $report = app(IntelligenceTrainer::class)->train($manifest['dataset_id']);
-    expect($report['status'])->toBe('abstaining')
+    expect($report['status'])->toBe('ready')
         ->and($report['outcome']['status'])->toBe('abstaining')
         ->and($report['action']['human']['status'])->toBe('validated');
     IntelligenceFixtures::feature(250, 1.0);
     $this->travelTo('2024-01-01 04:11:00 UTC');
-    // The rejected candidate remains available for diagnostics, but failed
-    // Outcome validation cannot promote a new active model.
     $signal = app(MarketIntelligence::class)->predict('kraken', 'BTC/USD', '1m');
-    expect($signal['action'])->toBe('hodl')
-        ->and($signal['confidence'])->toBe(0.0)
-        ->and(app(ModelStore::class)->currentReport('kraken', 'BTC/USD', '1m'))->toBeNull();
+    expect($signal['action'])->toBe('sell')
+        ->and($signal['reason'])->toBe('supported')
+        ->and($signal['confidence'])->toBe($signal['scoring']['action']['confidence'])
+        ->and($signal['scoring']['outcome']['reason'])->not->toBe('supported')
+        ->and(app(ModelStore::class)->currentReport('kraken', 'BTC/USD', '1m'))->not->toBeNull();
     $this->assertDatabaseCount('intelligence_models', 1);
-    $this->assertDatabaseCount('intelligence_heads', 0);
+    $this->assertDatabaseCount('intelligence_heads', 1);
 });
 
 it('keeps final holdout annotations out of policy selection and purges both chronology boundaries', function () {

@@ -5,8 +5,8 @@ namespace App\Domain\Intelligence;
 use App\Domain\Research\SemanticLabels;
 
 /**
- * Auxiliary CoinGecko evidence can veto or reduce confidence, never create a
- * new BUY/SELL that would not have been supported by the primary KNNs.
+ * Optional CoinGecko evidence adjusts the informational Outcome forecast only.
+ * Action recommendations and their confidence never consume this result.
  */
 final class CoinGeckoOutcomeFusion
 {
@@ -16,7 +16,7 @@ final class CoinGeckoOutcomeFusion
             'enabled' => (bool) config('intelligence.coingecko_insight.enabled'),
             'influence_enabled' => (bool) config('intelligence.coingecko_insight.influence_enabled'),
             'applied' => false, 'weight' => 0.0,
-            'reason' => 'optional_unavailable',
+            'reason' => 'optional_unavailable', 'scope' => 'outcome_information_only',
         ];
         if (($core['reason'] ?? null) !== 'supported') {
             return ['outcome' => $core, 'fusion' => [...$meta, 'reason' => 'primary_outcome_unsupported']];
@@ -53,7 +53,7 @@ final class CoinGeckoOutcomeFusion
 
         return ['outcome' => $outcome, 'fusion' => [
             ...$meta, 'applied' => true, 'weight' => $weight,
-            'reason' => $supported ? 'blended' : 'context_veto',
+            'reason' => $supported ? 'blended' : 'weak_outcome_consensus',
         ]];
     }
 }

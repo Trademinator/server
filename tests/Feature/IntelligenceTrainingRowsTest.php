@@ -2,6 +2,7 @@
 
 use App\Domain\Intelligence\CoinGeckoInsight;
 use App\Domain\Intelligence\IntelligenceTrainer;
+use App\Domain\Intelligence\MarketIntelligence;
 use App\Domain\Intelligence\ModelStore;
 use App\Domain\Research\DatasetStore;
 use App\Domain\Research\FeatureSchema;
@@ -48,7 +49,8 @@ it('preserves every knowledge value while loading patterns from their original s
         $body = 0.12345678901234566 + ($index % 5) / 10;
         $direction = $index % 3 - 1;
         $row['vector'] = [$body, $direction];
-        $row['action_label_available_at_ms'] = $row['decision_at_ms'] + ($index % 2 + 1) * 60000;
+        $row['action_label_available_at_ms'] = $index === count($rows) - 1
+            ? $manifest['as_of_ms'] : $row['decision_at_ms'] + ($index % 2 + 1) * 60000;
         $row['context_features'] = ['context.activity' => $index / count($rows)];
         $row['source'] = ['context_snapshot_id' => 'context-'.$index];
         $expected[] = [
@@ -69,6 +71,8 @@ it('preserves every knowledge value while loading patterns from their original s
     $model = $store->forPrediction($report['model_id']);
 
     expect(iterator_to_array($store->knowledge($model), false))->toBe($expected)
+        ->and($report['available_at_ms'])->toBe($manifest['as_of_ms'])
+        ->and($report['action']['schema'])->toBe('custom')
         ->and($report['knowledge_rows'])->toBe(240)
         ->and($report['training_data']['action_rows'])->toBe(240)
         ->and($model['patterns']['report']['bullish_engulfing'])->toMatchArray([
@@ -78,7 +82,22 @@ it('preserves every knowledge value while loading patterns from their original s
         ->toBe($manifest['rows_sha256']);
 });
 
-it('preserves context associations after Outcome filtering and keeps them out of KNN knowledge', function () {
+it('rejects an Action label that was not independently finalized at the frozen training cutoff', function (string $maturity) {
+    $manifest = IntelligenceFixtures::snapshot();
+    [, $rows] = app(DatasetStore::class)->load($manifest['dataset_id']);
+    $rows[0]['action_label_available_at_ms'] = match ($maturity) {
+        'at_decision' => $rows[0]['decision_at_ms'],
+        'future' => $manifest['as_of_ms'] + 60000,
+        'invalid' => 'unfinished',
+    };
+    $manifest = writeTrainingRowsSnapshot($manifest, $rows);
+
+    expect(fn () => app(IntelligenceTrainer::class)->train($manifest['dataset_id']))
+        ->toThrow(InvalidArgumentException::class, 'Invalid Outcome/Action knowledge row.');
+    $this->assertDatabaseCount('intelligence_models', 0);
+})->with(['at_decision', 'future', 'invalid']);
+
+it('preserves Action knowledge independently of Outcome labels and keeps context associations out of KNN vectors', function () {
     config(['intelligence.coingecko_insight.enabled' => true,
         'intelligence.coingecko_insight.min_snapshots' => 40,
         'intelligence.coingecko_insight.min_holdout' => 10,
@@ -114,15 +133,40 @@ it('preserves context associations after Outcome filtering and keeps them out of
     $advisor = $model['coingecko_insight'];
     unset($advisor['estimator'], $advisor['estimator_sha256']);
 
-    expect($advisor)->toBe($expected['bundle'])
+    expect($advisor)->toBe([...$expected['bundle'], 'role' => 'informational', 'influence' => false])
         ->and($advisor['snapshots'])->toBe(120)
         ->and($advisor['input_keys'])->toBe([
             'context.global_regime', 'context.btc_dominance', 'context.activity',
         ])
         ->and($advisor['status'])->toBeIn(['validated', 'holdout_failed'])
-        ->and($report['knowledge_rows'])->toBe(180);
+        ->and($report['knowledge_rows'])->toBe(240)
+        ->and($report['training_data']['action_rows'])->toBe(240);
     foreach (app(ModelStore::class)->knowledge($model) as $row) {
         expect($row)->not->toHaveKeys(['context_features', 'context_snapshot_id', '_dataset_position'])
             ->and($row['vector'])->toHaveCount(count($manifest['keys']));
     }
+});
+
+it('learns and predicts SELL from finalized Action rows without matching Outcome labels', function () {
+    config(['intelligence.knn.min_train_size' => 36, 'intelligence.knn.test_size' => 12,
+        'intelligence.knn.min_validation_rows' => 5, 'intelligence.knn.min_directional_predictions' => 1]);
+    $manifest = IntelligenceFixtures::snapshot();
+    [, $rows] = app(DatasetStore::class)->load($manifest['dataset_id']);
+    foreach ($rows as &$row) {
+        if ($row['action_label'] === 'sell') {
+            $row['label'] = null;
+        }
+    }
+    unset($row);
+    $manifest = writeTrainingRowsSnapshot($manifest, $rows);
+    $report = app(IntelligenceTrainer::class)->train($manifest['dataset_id']);
+    IntelligenceFixtures::feature(249, 1.0);
+
+    $signal = app(MarketIntelligence::class)->predict('kraken', 'BTC/USD', '1m');
+
+    expect($report['status'])->toBe('ready')
+        ->and($report['training_data']['action_rows'])->toBe(240)
+        ->and($report['knowledge_rows'])->toBe(240);
+    expect($signal)->toMatchArray(['action' => 'sell', 'reason' => 'supported']);
+    expect($signal['scoring']['outcome']['reason'])->not->toBe('optional_outcome_unavailable');
 });

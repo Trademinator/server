@@ -1,9 +1,12 @@
 <?php
 
+use App\Domain\Features\FeatureEngine;
 use App\Domain\Intelligence\IntelligenceTrainer;
 use App\Domain\Intelligence\KnnTuner;
 use App\Domain\Intelligence\ModelStore;
+use App\Domain\Intelligence\SignalDecisionMatrix;
 use App\Domain\Intelligence\WeightedKnn;
+use App\Domain\Research\FeatureSchema;
 use App\Models\Exchange;
 use App\Models\Market;
 use App\Models\MarketFeed;
@@ -116,11 +119,23 @@ it('shows Outcome and Action failures separately, with HOLD and abstention diagn
 });
 
 it('prints compact validation details from the saved report without verifying sidecar files', function () {
-    $model = phase3PersistedModel();
+    $this->freezeTime();
+    $model = phase3PersistedModel([
+        'feature_version' => FeatureEngine::VERSION,
+        'keys' => FeatureSchema::keys('core'),
+        'training_data' => ['schema' => 'core'],
+        'trained_as_of_ms' => now()->subDay()->getTimestampMs(),
+    ]);
     expect(Artisan::call('trademinator:model-info', ['model' => $model, '--validation-summary' => true]))->toBe(0);
     $output = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
 
     expect($output['model_id'])->toBe($model)
+        ->and($output['current_policy']['decision_policy'])->toBe(SignalDecisionMatrix::VERSION)
+        ->and($output['current_policy']['production_eligible'])->toBeTrue()
+        ->and($output['current_policy']['roles'])->toBe([
+            'action' => 'trading_recommendation', 'outcome' => 'informational', 'coingecko' => 'informational',
+        ])
+        ->and($output['overall'])->toBe(['status' => 'abstaining', 'reason' => 'outcome_knn_unavailable'])
         ->and($output['outcome']['algorithmic']['reason'])->toBe('holdout_failed')
         ->and($output['action']['algorithmic']['holdout']['directional'])->toBe(40)
         ->and($output['action']['algorithmic']['holdout']['supported_holds'])->toBe(160)

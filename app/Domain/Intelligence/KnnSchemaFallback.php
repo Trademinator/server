@@ -12,7 +12,7 @@ use RuntimeException;
 /** Choose a fixed KNN schema before freezing training data, never from validation scores. */
 final class KnnSchemaFallback
 {
-    public const VERSION = 'knn-technical-history-fallback-v1';
+    public const VERSION = 'knn-action-history-fallback-v2';
 
     public function __construct(private CandleTimeframe $timeframe) {}
 
@@ -41,10 +41,9 @@ final class KnnSchemaFallback
                     $missing[$key]++;
                 }
             }
-            $labelAt = $decision;
-            for ($i = 0; $i < $horizon && $labelAt <= $asOf; $i++) {
-                $labelAt = $this->timeframe->next($labelAt, $period);
-            }
+            // This is an input-history estimate. Actual Action finalization
+            // timestamps are checked during training, independently of Outcome H.
+            $labelAt = $this->timeframe->next($decision, $period);
             foreach ($candidate as $name => $keys) {
                 if (FeatureSchema::vector($payload, $keys) === null) {
                     continue;
@@ -89,7 +88,7 @@ final class KnnSchemaFallback
             'reason' => $selected === 'technical' ? 'technical_history_sufficient'
                 : ($selected === 'core' ? 'insufficient_technical_history'
                     : 'insufficient_both_feature_histories'),
-            'selection_basis' => 'feature_availability_and_chronology_only',
+            'selection_basis' => 'action_feature_availability_and_chronology_estimate',
             'validation_performed' => false, 'feature_rows' => $total,
             'complete_feature_rows' => $counts, 'missing_by_key' => $missing,
             'potential_history' => $potential, 'window' => ['from_ms' => $from, 'to_ms' => $to, 'as_of_ms' => $asOf]];

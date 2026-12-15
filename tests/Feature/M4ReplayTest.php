@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Intelligence\AlgorithmRegistry;
 use App\Domain\Intelligence\IntelligenceTrainer;
 use App\Domain\Intelligence\ModelStore;
 use App\Domain\Intelligence\ResearchTournament;
@@ -20,6 +21,7 @@ use Rubix\ML\NeuralNet\ActivationFunctions\ReLU;
 use Rubix\ML\NeuralNet\Layers\Activation;
 use Rubix\ML\NeuralNet\Layers\Dense;
 use Tests\Support\IntelligenceFixtures;
+use Tests\Support\RegisteredResearchTree;
 
 beforeEach(function () {
     $this->travelTo('2026-10-19 06:00:00 UTC');
@@ -40,14 +42,14 @@ function m4ReplayAccount(): array
 
     return [$secret, $sub];
 }
-function m4ReplayModel(string $algorithm = 'decision_tree', string $symbol = 'BTC/USD'): string
+function m4ReplayModel(string $algorithm = 'decision_tree', string $symbol = 'BTC/USD', string $task = 'action'): string
 {
     $samples = [];
     $labels = [];
     $training = [];
     for ($i = 0; $i < 20; $i++) {
         $value = $i < 10 ? 0.0 : 1.0;
-        $label = $i < 10 ? 'sell' : 'buy';
+        $label = $task === 'outcome' ? ($i < 10 ? 'bear' : 'bull') : ($i < 10 ? 'sell' : 'buy');
         $samples[] = [$value];
         $labels[] = $label;
         $training[] = ['vector' => [$value], 'label' => $label, 'decision_at_ms' => 1000 + $i, 'label_available_at_ms' => 2000 + $i];
@@ -58,12 +60,12 @@ function m4ReplayModel(string $algorithm = 'decision_tree', string $symbol = 'BT
     $estimator?->train(new Labeled($samples, $labels));
     $id = (string) Str::uuid();
     $dataset = (string) Str::uuid();
-    $blob = serialize(['algorithm' => $algorithm, 'task' => 'action', 'keys' => ['candle.direction'], 'training' => $training, 'estimator' => $estimator, 'k' => 5]);
+    $blob = serialize(['algorithm' => $algorithm, 'task' => $task, 'keys' => ['candle.direction'], 'training' => $training, 'estimator' => $estimator, 'k' => 5]);
     File::ensureDirectoryExists(config('intelligence.path'));
     file_put_contents(config('intelligence.path').'/shadow-'.$id.'.model', $blob);
     DB::table('research_datasets')->insert(['dataset_id' => $dataset, 'manifest' => '{}', 'created_at' => now()]);
     DB::table('tournament_shadow_models')->insert(['shadow_model_id' => $id, 'dataset_id' => $dataset, 'market_key' => ModelStore::marketKey('bitso', $symbol, '1m'),
-        'task' => 'action', 'algorithm' => $algorithm, 'version' => ResearchTournament::VERSION, 'sha256' => hash('sha256', $blob), 'trained_until_ms' => 60000,
+        'task' => $task, 'algorithm' => $algorithm, 'version' => ResearchTournament::VERSION, 'sha256' => hash('sha256', $blob), 'trained_until_ms' => 60000,
         'published_at_ms' => 120000, 'metadata' => '{}', 'created_at' => now(), 'updated_at' => now()]);
 
     return $id;
@@ -93,6 +95,26 @@ it('runs supplied OHLCV inference across exchanges without production writes', f
         $this->assertDatabaseCount($table, 0);
     }
 })->with(['decision_tree', 'random_forest', 'weighted_knn']);
+
+it('keeps standalone Outcome replay confidence informational while Action abstains', function () {
+    [$token, $sub] = m4ReplayAccount();
+    $id = m4ReplayModel(task: 'outcome');
+    $path = '/api/v1/client/markets/'.$sub->getKey().'/replay/infer';
+
+    $response = $this->withToken($token)->postJson($path, m4ReplayInput($id));
+
+    $response->assertOk()->assertJsonPath('signal.action', 'hodl')
+        ->assertJsonPath('signal.reason', 'outcome_only_requires_action')
+        ->assertJsonPath('signal.confidence', 0)
+        ->assertJsonPath('signal.scoring.version', 'action-only-v1')
+        ->assertJsonPath('signal.scoring.decision_mode', 'abstaining')
+        ->assertJsonPath('signal.scoring.outcome.outcome', 'bull')
+        ->assertJsonPath('signal.scoring.outcome.reason', 'supported')
+        ->assertJsonPath('signal.scoring.outcome.confidence', 1);
+    $this->assertDatabaseEmpty('market_signals');
+    $this->assertDatabaseEmpty('intelligence_heads');
+});
+
 it('rejects future models historically and labels current replay', function () {
     [$token,$sub] = m4ReplayAccount();
     $id = m4ReplayModel();
@@ -166,10 +188,9 @@ it('loads pinned production models with streamed knowledge and reuses production
     $input['family'] = 'production';
     $input['model_exchange'] = 'kraken';
     $input['intelligence'] = 'current';
-    $this->withToken($token)->postJson('/api/v1/client/markets/'.$sub->getKey().'/replay/infer',$input)->assertOk()->assertJsonPath('signal.model_id',$report['model_id'])->assertJsonPath('provenance.out_of_sample',false);
-    $this->assertDatabaseCount('market_signals',0);
+    $this->withToken($token)->postJson('/api/v1/client/markets/'.$sub->getKey().'/replay/infer', $input)->assertOk()->assertJsonPath('signal.model_id', $report['model_id'])->assertJsonPath('provenance.out_of_sample', false);
+    $this->assertDatabaseCount('market_signals', 0);
 });
-
 
 it('preserves the version-one replay response for a registry-era shadow artifact and rejects an incompatible policy', function () {
     [$token, $sub] = m4ReplayAccount();
@@ -178,7 +199,7 @@ it('preserves the version-one replay response for a registry-era shadow artifact
     $legacy = $this->withToken($token)->postJson($path, m4ReplayInput($id))->assertOk()->json('signal');
     $file = config('intelligence.path').'/shadow-'.$id.'.model';
     $state = unserialize(file_get_contents($file));
-    $definition = \App\Domain\Intelligence\AlgorithmRegistry::current()->research('decision_tree', 'action');
+    $definition = AlgorithmRegistry::current()->research('decision_tree', 'action');
     $state['learner_policy'] = $definition->researchPolicy();
     $state['shadow_format'] = $definition->shadowFormat();
     $bytes = serialize($state);
@@ -211,14 +232,13 @@ it('fails closed when replay references an unregistered shadow learner or a miss
     $this->assertDatabaseEmpty('market_signals');
 })->with(['unregistered', 'missing']);
 
-
 it('replays a newly registered Action shadow learner without requiring a hardcoded algorithm branch', function () {
-    config(['intelligence.algorithm_definitions' => [\Tests\Support\RegisteredResearchTree::class]]);
+    config(['intelligence.algorithm_definitions' => [RegisteredResearchTree::class]]);
     [$token, $sub] = m4ReplayAccount();
     $id = m4ReplayModel('decision_tree');
     $file = config('intelligence.path').'/shadow-'.$id.'.model';
     $state = unserialize(file_get_contents($file));
-    $definition = \App\Domain\Intelligence\AlgorithmRegistry::current()->research('fixture_action_tree', 'action');
+    $definition = AlgorithmRegistry::current()->research('fixture_action_tree', 'action');
     $state['algorithm'] = $definition->id();
     $state['learner_policy'] = $definition->researchPolicy();
     $state['shadow_format'] = $definition->shadowFormat();

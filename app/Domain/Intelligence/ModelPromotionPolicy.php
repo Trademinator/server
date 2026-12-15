@@ -2,8 +2,6 @@
 
 namespace App\Domain\Intelligence;
 
-use App\Domain\Features\FeatureEngine;
-use App\Domain\Research\FeatureSchema;
 use App\Domain\Research\DatasetStore;
 
 /**
@@ -15,13 +13,7 @@ final class ModelPromotionPolicy
 {
     public static function mayPromote(array $candidate, ?array $incumbent): bool
     {
-        if (($candidate['status'] ?? null) !== 'ready'
-            || ! ModelStore::rubixCompatible($candidate)
-            || ! ModelStore::supportsProductionAlgorithms($candidate)
-            || ($candidate['validation_version'] ?? null) !== IntelligenceTrainer::VERSION
-            || ! FeatureSchema::modelCompatible($candidate)
-            || ($candidate['feature_version'] ?? null) !== FeatureEngine::VERSION
-            || ! self::passesRequiredGates($candidate)) {
+        if (! ModelStore::isReadyReport($candidate)) {
             return false;
         }
 
@@ -51,7 +43,6 @@ final class ModelPromotionPolicy
             && ($candidate['feature_version'] ?? null) === ($incumbent['feature_version'] ?? null)
             && ($candidate['keys'] ?? null) === ($incumbent['keys'] ?? null)
             && ($candidate['validation_version'] ?? null) === ($incumbent['validation_version'] ?? null)
-            && ($candidate['outcome']['status'] ?? null) === ($incumbent['outcome']['status'] ?? null)
             && ($candidate['action']['status'] ?? null) === ($incumbent['action']['status'] ?? null)) {
             return true;
         }
@@ -60,43 +51,28 @@ final class ModelPromotionPolicy
             return false;
         }
 
-        // Comparable evaluation requires the exact same chronological holdout.
-        foreach (['outcome', 'action'] as $name) {
-            if (ProductionTargetSelector::storedIdentity($candidate, $name) !== ProductionTargetSelector::storedIdentity($incumbent, $name)) {
-                return false;
-            }
-            if (($candidate[$name]['holdout_from_ms'] ?? $candidate['holdout_from_ms'] ?? null)
-                !== ($incumbent[$name]['holdout_from_ms'] ?? $incumbent['holdout_from_ms'] ?? null)) {
-                return false;
-            }
-            $new = $candidate[$name]['algorithmic']['holdout'] ?? null;
-            $old = $incumbent[$name]['algorithmic']['holdout'] ?? null;
-            if (! is_array($new) || ! is_array($old)
-                || ($new['evaluated'] ?? null) !== ($old['evaluated'] ?? null)) {
-                return false;
-            }
+        // Only the executable Action target participates in promotion. Its
+        // chronological holdout must remain comparable to the incumbent's.
+        if (ProductionTargetSelector::storedIdentity($candidate, 'action') !== ProductionTargetSelector::storedIdentity($incumbent, 'action')) {
+            return false;
         }
-
-        $newAction = $candidate['action']['algorithmic']['holdout']['semantic_precision'] ?? null;
-        $oldAction = $incumbent['action']['algorithmic']['holdout']['semantic_precision'] ?? null;
-        $newOutcome = $candidate['outcome']['algorithmic']['holdout']['supported_macro_f1'] ?? null;
-        $oldOutcome = $incumbent['outcome']['algorithmic']['holdout']['supported_macro_f1'] ?? null;
-        if (! is_numeric($newAction) || ! is_numeric($oldAction)
-            || ! is_numeric($newOutcome) || ! is_numeric($oldOutcome)) {
+        $newCutoff = $candidate['action']['holdout_from_ms']
+            ?? $candidate['action']['algorithmic']['provenance']['holdout_from_ms'] ?? null;
+        $oldCutoff = $incumbent['action']['holdout_from_ms']
+            ?? $incumbent['action']['algorithmic']['provenance']['holdout_from_ms'] ?? null;
+        if (! is_int($newCutoff) || $newCutoff !== $oldCutoff) {
+            return false;
+        }
+        $new = $candidate['action']['algorithmic']['holdout'] ?? null;
+        $old = $incumbent['action']['algorithmic']['holdout'] ?? null;
+        if (! is_array($new) || ! is_array($old)
+            || ($new['evaluated'] ?? null) !== ($old['evaluated'] ?? null)) {
             return false;
         }
 
-        // A strict Pareto improvement avoids trading lower quality in one
-        // mandatory path for a gain in the other without a calibrated utility.
-        return $newAction >= $oldAction && $newOutcome >= $oldOutcome
-            && ($newAction > $oldAction || $newOutcome > $oldOutcome);
-    }
+        $newAction = $new['semantic_precision'] ?? null;
+        $oldAction = $old['semantic_precision'] ?? null;
 
-    private static function passesRequiredGates(array $candidate): bool
-    {
-        // Production readiness already includes independently validated human
-        // fallback pathways. Keep the same support policy, not KNN-only gates.
-        return ($candidate['outcome']['status'] ?? null) === 'ready'
-            && ($candidate['action']['status'] ?? null) === 'ready';
+        return is_numeric($newAction) && is_numeric($oldAction) && $newAction >= $oldAction;
     }
 }

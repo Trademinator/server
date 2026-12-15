@@ -14,6 +14,7 @@ use App\Domain\Intelligence\PatternCatalog;
 use App\Domain\Intelligence\ResearchTournament;
 use App\Domain\Intelligence\ShadowArtifactCompatibility;
 use App\Domain\Intelligence\SignalAbstention;
+use App\Domain\Intelligence\SignalDecisionMatrix;
 use App\Domain\MarketData\CandleTimeframe;
 use App\Domain\Research\FeatureSchema;
 use Illuminate\Support\Facades\DB;
@@ -133,8 +134,13 @@ final class ReplayIntelligence
                 }
                 // An Outcome classifier alone is not an Action decision.
                 if ($record->task === 'outcome') {
-                    $result['action'] = 'hodl';
-                    $result['reason'] = 'outcome_only_requires_action';
+                    $outcome = $result;
+                    $result = [...$outcome, ...SignalAbstention::action('outcome_only_requires_action'),
+                        'scoring' => [
+                            'version' => SignalDecisionMatrix::VERSION, 'decision_mode' => 'abstaining',
+                            'outcome' => $outcome, 'action' => SignalAbstention::action('no_action_model'),
+                            'resolved_action' => 'hold',
+                        ]];
                 }
             }
             $result = [...$result, ...$context, 'task' => $record->task, 'algorithm' => $record->algorithm];

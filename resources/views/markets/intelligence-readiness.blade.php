@@ -2,7 +2,7 @@
     <h2>What is missing?</h2>
     <h3>Latest training readiness</h3>
     <x-intelligence-readiness :report="$trainingReport" :coingecko="$coingecko" />
-    <p class="guide-help">Outcome and Action checks identify validated components in the latest training build. CoinGecko indicates fresh optional context. Production availability is shown below. A validated model can still abstain on an individual candle. Human Training contributes independently to each target using the dynamic human-training weight.</p>
+    <p class="guide-help">Action validation determines trading readiness. Outcome forecasts and CoinGecko context are informational; their availability does not block a qualified Action model. Production availability is shown below. A validated Action model can still abstain on an individual candle. Human Training contributes independently to each target using the dynamic human-training weight.</p>
     <x-training-model-status :training-report="$trainingReport" :production-report="$report" />
     @can('manage-server')
         <p><a class="review-control" href="{{ route('owner.history-recovery.show', $item->market) }}">Repair history and rebuild</a></p>
@@ -19,12 +19,13 @@
         </ul>
     @endif
     @if ($progress['history'])
-        @if ($progress['requirements_available'])<x-intelligence-progress :label="$progress['history']['sampled'] ? 'Potential training rows (checked sample)' : 'Potential training rows now (estimate)'" :value="$progress['history']['potential']" :target="$progress['minimum']" native />@else<p>Training requirements are unavailable for this algorithm.</p>@endif
-        <p class="guide-help">{{ \App\Helpers\Decimal::format($progress['history']['closed']) }} current-version closed feature rows in the recent build window. Of the {{ \App\Helpers\Decimal::format($progress['history']['checked']) }} rows checked, {{ \App\Helpers\Decimal::format($progress['history']['complete']) }} contain every selected feature. {{ \App\Helpers\Decimal::format($progress['history']['immature']) }} complete rows are reserved for inference or still waiting for their {{ $progress['horizon'] }}-candle outcome.</p>
+        @if ($progress['requirements_available'])<x-intelligence-progress :label="$progress['history']['sampled'] ? 'Potential Action input rows (checked sample)' : 'Potential Action input rows (estimate)'" :value="$progress['history']['action_candidates']" :target="$progress['minimum']" native />@else<p>Training requirements are unavailable for this algorithm.</p>@endif
+        <p class="guide-help">{{ \App\Helpers\Decimal::format($progress['history']['closed']) }} current-version closed feature rows in the available history. Of the {{ \App\Helpers\Decimal::format($progress['history']['checked']) }} rows checked, {{ \App\Helpers\Decimal::format($progress['history']['complete']) }} contain every selected feature. Potential Action inputs exclude the candle reserved for inference; finalized Action labels and quality checks can reduce the usable count.</p>
+        <p class="guide-help">Informational Outcome history: {{ \App\Helpers\Decimal::format($progress['history']['potential']) }} complete rows have reached the {{ $progress['horizon'] }}-candle horizon; {{ \App\Helpers\Decimal::format($progress['history']['immature']) }} are reserved for inference or still awaiting that horizon. Outcome maturity does not determine Action availability.</p>
         @if ($progress['history']['sampled'])
             <p class="guide-help">Only the latest {{ \App\Helpers\Decimal::format($progress['history']['checked']) }} rows were checked for this estimate. Older eligible rows are also available to training, which uses all available eligible history.</p>
         @endif
-        <p class="guide-help">Potential rows are counted before source-candle checks, semantic warm-up, pattern and lead/lag exclusions. The actual model counts below come from the last training run.</p>
+        <p class="guide-help">Potential Action inputs are counted before label finalization, source-candle checks, pattern and lead/lag exclusions. The actual model counts below come from the last training run.</p>
         @if ($progress['history']['latest_ms'])
             <p>Latest closed feature: <x-display-time :value="$progress['history']['latest_ms']" unit="milliseconds" /></p>
         @endif

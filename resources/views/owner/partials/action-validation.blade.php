@@ -6,7 +6,7 @@
         'Human Action source' => $report['action']['human'] ?? [],
     ];
 @endphp
-<p class="owner-muted">Readiness is evaluated separately for Outcome and Action. The following are retrospective, finalized-label holdouts; they do not measure live profitability. A supported HOLD differs from an abstention.</p>
+<p class="owner-muted">Action validation determines trading readiness. Outcome validation qualifies an informational forecast independently. The following are retrospective, finalized-label holdouts; they do not measure live profitability. A supported HOLD differs from an abstention.</p>
 <div class="owner-scroll">
     <table class="owner-table">
         <thead><tr><th scope="col">Outcome source</th><th scope="col">Status</th><th scope="col">Five-class F1</th><th scope="col">Coverage</th><th scope="col">Failed gates</th></tr></thead>

@@ -16,7 +16,7 @@ class IntelligenceReadiness extends Component
     {
         $states = ModelStore::intelligenceReadiness($report);
         $states['coingecko'] = $coingecko ?? ['ready' => false, 'reason' => 'coingecko_features_unavailable'];
-        foreach (['outcome' => 'Outcome', 'action' => 'Action', 'coingecko' => 'CoinGecko context'] as $name => $targetLabel) {
+        foreach (['action' => 'Action', 'outcome' => 'Outcome', 'coingecko' => 'CoinGecko context'] as $name => $targetLabel) {
             $label = $counts !== null || $name === 'coingecko' ? $targetLabel : IntelligencePresentation::targetLabel($report, $name);
             $ready = $counts !== null || $states[$name]['ready'];
             $humanFallback = $counts === null && $ready && in_array($name, ['outcome', 'action'], true)
@@ -27,9 +27,11 @@ class IntelligenceReadiness extends Component
                 : $label.': '.($ready
                     ? ($humanFallback ? 'Ready via human-trained fallback' : 'Ready')
                     : 'Not ready — '.$this->explanation($states[$name]['reason']));
-            $this->indicators[$name] = ['ready' => $ready, 'description' => $description,
+            $role = $name === 'action' ? 'Trading recommendation' : 'Informational';
+            $this->indicators[$name] = ['ready' => $ready, 'description' => $description.' · '.$role,
                 'label' => $name === 'coingecko' ? 'CoinGecko' : ($humanFallback
                     ? ucfirst($name).' (human)' : $label),
+                'role' => $role,
                 'count' => $counts[$name] ?? 0];
         }
     }

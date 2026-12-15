@@ -115,7 +115,7 @@ final class FairIncumbentComparison
                 return $unavailable('incumbent_scan_budget_exceeded');
             }
             $classes = TournamentComparison::TARGETS[$target];
-            $learner = $this->targets->forModel($model)->forTarget($target);
+            $learner = $this->targets->forTarget($model, $target);
             $test = TournamentComparison::materialize($cohort['rows'], $split['test']);
             // The saved model must not contain any knowledge from the holdout.
             // Action timestamps may be later than the Outcome timestamp.

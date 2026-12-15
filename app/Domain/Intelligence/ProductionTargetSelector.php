@@ -77,13 +77,13 @@ final class ProductionTargetSelector
     public function forModel(array $model, ?array $fallback = null): ProductionTargetPair
     {
         return new ProductionTargetPair(
-            $this->storedTarget($model, 'outcome', $fallback),
-            $this->storedTarget($model, 'action', $fallback),
+            $this->forTarget($model, 'outcome', $fallback),
+            $this->forTarget($model, 'action', $fallback),
             $model['settings'] ?? $fallback,
         );
     }
 
-    private function storedTarget(array $model, string $target, ?array $fallback): ProductionTargetAlgorithm
+    public function forTarget(array $model, string $target, ?array $fallback = null): ProductionTargetAlgorithm
     {
         $definition = AlgorithmRegistry::current()->production($target, self::storedIdentity($model, $target));
         $settings = $model[$target]['algorithmic']['settings'] ?? $model['settings'] ?? $fallback;

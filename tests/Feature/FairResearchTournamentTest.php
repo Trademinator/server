@@ -167,7 +167,7 @@ it('does not let final holdout labels influence seeds or validation parameter se
     $this->assertDatabaseEmpty('intelligence_heads');
 })->skip(fn () => extension_loaded('tensor'), 'Native tensor seeding is intentionally not qualified.');
 
-it('compares the actual earlier automatic Action learner with explicit label maturity and matching fee policy', function () {
+it('compares the earlier Action learner with explicit maturity and matching fee policy independently of Outcome availability', function (bool $outcomeAvailable) {
     $datasets = app(DatasetStore::class);
     $policy = ['taker_fee' => 0.002, 'formula' => 'H=round(sum(d*freq)/sum(freq))', 'history_policy' => 'all_available_eligible_history'];
     $snapshot = function (int $count, array $policy) use ($datasets): array {
@@ -190,6 +190,16 @@ it('compares the actual earlier automatic Action learner with explicit label mat
     $early = $snapshot(240, $policy);
     $report = app(IntelligenceTrainer::class)->train($early['dataset_id']);
     expect($report['status'])->toBe('ready');
+    if (! $outcomeAvailable) {
+        $store = app(ModelStore::class);
+        $model = $store->forPrediction($report['model_id']);
+        $model['outcome']['algorithmic']['algorithm'] = $report['outcome']['algorithmic']['algorithm'] = 'unavailable_outcome';
+        $bytes = serialize($model);
+        file_put_contents($store->path($report['model_id']), $bytes);
+        DB::table('intelligence_models')->where('model_id', $report['model_id'])->update([
+            'report' => json_encode($report, JSON_THROW_ON_ERROR), 'sha256' => hash('sha256', $bytes),
+        ]);
+    }
     $this->travelTo('2024-01-02 00:00:00 UTC');
     $later = $snapshot(1000, $policy);
     $service = app(TournamentComparison::class);
@@ -206,4 +216,4 @@ it('compares the actual earlier automatic Action learner with explicit label mat
         ->toBe('incumbent_action_label_fee_not_comparable');
     $this->assertDatabaseCount('intelligence_heads', 1);
     $this->assertDatabaseEmpty('market_signals');
-});
+})->with(['supported Outcome' => [true], 'unavailable Outcome' => [false]]);

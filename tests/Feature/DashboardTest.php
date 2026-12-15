@@ -1,8 +1,9 @@
 <?php
 
+use App\Domain\Features\FeatureEngine;
 use App\Domain\Intelligence\IntelligenceTrainer;
-use App\Domain\Research\FeatureSchema;
 use App\Domain\Intelligence\ModelStore;
+use App\Domain\Research\FeatureSchema;
 use App\Models\MarketFeed;
 use App\Models\MarketSignal;
 use App\Models\MarketSubscription;
@@ -44,6 +45,7 @@ it('requires verification and scopes dashboard charts to active subscriptions of
         'model_id' => $modelId, 'dataset_id' => $datasetId, 'market_key' => $marketKey, 'status' => 'ready',
         'generation_key' => null, 'sha256' => str_repeat('0', 64), 'report' => json_encode([
             'model_id' => $modelId, 'dataset_id' => $datasetId, 'status' => 'ready',
+            'feature_version' => FeatureEngine::VERSION,
             'keys' => FeatureSchema::keys('core'), 'training_data' => ['schema' => 'core'],
             'validation_version' => IntelligenceTrainer::VERSION, 'trained_as_of_ms' => now()->getTimestampMs(),
             'rubix_ml_major' => \Rubix\ML\VERSION,
@@ -59,7 +61,7 @@ it('requires verification and scopes dashboard charts to active subscriptions of
     $this->get(route('dashboard', ['subscription' => $sub->getKey()]))->assertOk()->assertDontSee('BTC/USD');
     $this->get('/dashboard')->assertOk()->assertDontSee('BTC/USD')->assertDontSee('privateExchange');
     $this->actingAs($owner)->get('/dashboard')->assertOk()->assertSee('BTC/USD')->assertSee('Waiting for evidence')
-        ->assertSee('aria-label="Outcome KNN: Ready"', false)->assertSee('Action KNN: Not ready')
+        ->assertSee('aria-label="Outcome KNN: Ready · Informational"', false)->assertSee('Action KNN: Not ready')
         ->assertSee('does not enable trading')->assertSee('Unknown')->assertSee('&lt;script&gt;', false)
         ->assertDontSee('<script>privateExchange()</script>', false)->assertHeader('Cache-Control', 'no-store, private');
     $this->getJson($url)->assertOk()->assertJsonPath('subscription_id', $sub->getKey());
@@ -85,7 +87,7 @@ it('renders only closed valid candles in the selected feed period and never trad
         ->assertJsonCount(3, 'chart.series')->assertJsonPath('chart.series.2.close', 101)
         ->assertJsonPath('chart.stale', false)->assertJsonPath('chart.series.2.volume', 0)
         ->assertJsonPath('chart.invalid_candles', 1)->assertJsonPath('chart.gaps', 1);
-    $this->get('/dashboard')->assertOk()->assertSee('Potential training rows');
+    $this->get('/dashboard')->assertOk()->assertSee('Potential Action input rows');
     $this->assertDatabaseCount('market_subscriptions', 1);
     $this->assertDatabaseCount('market_signals', 1);
     Queue::assertNothingPushed();

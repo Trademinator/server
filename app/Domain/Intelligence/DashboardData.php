@@ -188,13 +188,12 @@ final class DashboardData
             $trainingReport = $trainingReports->get($this->key($market));
             $trainingStates = ModelStore::intelligenceReadiness($trainingReport);
             $trainingReason = $market->feed?->selected_period === null ? 'period_pending'
-                : (! $trainingStates['outcome']['ready'] ? $trainingStates['outcome']['reason']
-                    : (! $trainingStates['action']['ready'] ? $trainingStates['action']['reason'] : 'awaiting_recording'));
+                : (! $trainingStates['action']['ready'] ? $trainingStates['action']['reason'] : 'awaiting_recording');
             $signal = $market->latestSignal;
             $fresh = $this->fresh($market, $signal, $report);
             $current = $fresh ? $signal->payload : SignalAbstention::action($market->feed?->selected_period === null ? 'period_pending'
                 : ($report === null ? 'no_model' : ($this->ready($report) ? 'awaiting_recording' : ($report['reason'] ?? 'model_unavailable'))));
-            $cacheKey = 'trademinator:dashboard-readiness:v3:'.hash('sha256', json_encode([
+            $cacheKey = 'trademinator:dashboard-readiness:v4:'.hash('sha256', json_encode([
                 $this->key($market), $report['model_id'] ?? null, $trainingReport['model_id'] ?? null,
                 $trainingReason, $current['reason'], $market->feed?->updated_at?->getTimestamp(),
             ], JSON_THROW_ON_ERROR));

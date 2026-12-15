@@ -128,7 +128,7 @@
                 <div class="grid gap-3 lg:grid-cols-3 mt-4">
                     <div class="dashboard-stat">
                         <h3>1. Usable history</h3>
-                        @if ($progress['history'] && $progress['requirements_available'])<x-intelligence-progress :label="$progress['history']['sampled'] ? 'Potential training rows (checked sample)' : 'Potential training rows'" :value="$progress['history']['potential']" :target="$progress['minimum']" native />
+                        @if ($progress['history'] && $progress['requirements_available'])<x-intelligence-progress :label="$progress['history']['sampled'] ? 'Potential Action input rows (checked sample)' : 'Potential Action input rows (estimate)'" :value="$progress['history']['action_candidates']" :target="$progress['minimum']" native />
                             @if ($progress['history']['sampled'])<p class="guide-help">Checked the latest {{ \App\Helpers\Decimal::format($progress['history']['checked']) }} of {{ \App\Helpers\Decimal::format($progress['history']['closed']) }} rows in the available history. Older eligible rows are also available to training.</p>@endif
                         @elseif (!$progress['requirements_available'])<p>Training requirements are unavailable for this algorithm.</p>@else<p>Waiting for a selected candle period and complete features.</p>@endif
                         <p class="guide-help">Estimate before source checks and model-specific exclusions.</p>
@@ -141,7 +141,7 @@
                     <div class="dashboard-stat">
                         <h3>3. Validation</h3>
                         <x-intelligence-readiness :report="$details['training_report']" :coingecko="$details['coingecko']" />
-                        <p class="guide-help">Outcome and Action checks describe the current validated components in the latest training build. CoinGecko indicates fresh optional context. Production availability is shown below. Readiness does not guarantee a signal for every candle.</p>
+                        <p class="guide-help">Action validation determines trading readiness. Outcome forecasts and CoinGecko context are informational; their availability does not block a qualified Action model. Production availability is shown below. Readiness does not guarantee a signal for every candle.</p>
                     </div>
                 </div>
                 <x-training-model-status :training-report="$details['training_report']" :production-report="$details['report']" class="mt-3" />

@@ -24,25 +24,36 @@ final class IntelligenceReadiness
     public function describe(string $exchange, string $symbol, ?string $period, ?MarketFeed $feed, ?array $report, array $signal,
         ?string $trainingReason = null): array
     {
-        $supported = $report === null || ModelStore::supportsProductionAlgorithms($report);
+        $supported = $report === null || ModelStore::supportsProductionTarget($report, 'action');
         $settings = $supported ? ($report['settings'] ?? $this->algorithm->settings()) : $this->algorithm->settings();
         $outcomeSettings = $settings['outcome'] ?? config('intelligence.outcome');
         if (! $supported || ! isset($report['settings'])) {
             unset($settings['outcome']);
         }
         $horizon = (int) ($report['label_definition']['horizon'] ?? config('intelligence.horizon'));
+        $actionLearner = $outcomeLearner = null;
         try {
-            $selectedTargets = $report !== null && $supported
-                ? $this->targets->forModel($report, $settings)
-                : ($supported ? $this->targets->forTraining() : null);
+            if ($report !== null && $supported) {
+                $actionLearner = $this->targets->forTarget($report, 'action', $settings);
+            } elseif ($supported) {
+                $selectedTargets = $this->targets->forTraining();
+                $actionLearner = $selectedTargets->action;
+                $outcomeLearner = $selectedTargets->outcome;
+            }
         } catch (InvalidArgumentException) {
-            $selectedTargets = null;
             $supported = false;
         }
-        $minimum = $selectedTargets?->minimumRows($horizon) ?? $this->algorithm->minimumRows($settings, $horizon);
+        if ($report !== null && ModelStore::supportsProductionTarget($report, 'outcome')) {
+            try {
+                $outcomeLearner = $this->targets->forTarget($report, 'outcome', $settings);
+            } catch (InvalidArgumentException) {
+                // Optional forecast diagnostics never hide the Action requirements.
+            }
+        }
+        $minimum = $actionLearner?->minimumRows($horizon) ?? $this->algorithm->minimumRows($settings, 0);
         $data = [
             'requirements_available' => $supported, 'target_requirements' => [],
-            'minimum' => $minimum, 'full_fold_minimum' => $selectedTargets?->minimumRows($horizon, true) ?? $this->algorithm->minimumRows($settings, $horizon, true),
+            'minimum' => $minimum, 'full_fold_minimum' => $actionLearner?->minimumRows($horizon, true) ?? $this->algorithm->minimumRows($settings, 0, true),
             'settings' => $settings, 'horizon' => $horizon, 'history' => null,
             'eta' => null, 'eta_note' => 'ETA unavailable until a candle period and recent complete features are available.',
             'issues' => [], 'tuning' => null, 'holdout' => null, 'next_training' => $this->nextTraining(),
@@ -52,19 +63,20 @@ final class IntelligenceReadiness
             'action' => $this->action($trainingReason ?? $signal['reason']),
             'pattern_minimum' => $report['pattern_settings']['min_samples'] ?? config('intelligence.patterns.min_samples'),
         ];
-        if ($selectedTargets !== null) {
-            foreach (['outcome', 'action'] as $target) {
-                $learner = $selectedTargets->forTarget($target);
-                $data['target_requirements'][$target] = [
-                    'algorithm' => $learner->id(),
-                    'minimum' => $learner->minimumRows($horizon),
-                    'full_fold_minimum' => $learner->minimumRows($horizon, true),
-                ];
+        foreach (['action' => $actionLearner, 'outcome' => $outcomeLearner] as $target => $learner) {
+            if ($learner === null) {
+                continue;
             }
+            $data['target_requirements'][$target] = [
+                'algorithm' => $learner->id(),
+                'required_for_trading' => $target === 'action',
+                'minimum' => $learner->minimumRows($horizon),
+                'full_fold_minimum' => $learner->minimumRows($horizon, true),
+            ];
         }
         $data['schema'] = $data['source']['schema'] ?? (string) config('intelligence.schema');
         if (! $supported) {
-            $data['issues'][] = 'The model uses an unsupported production algorithm.';
+            $data['issues'][] = 'The Action learner is unavailable or unsupported for production.';
         }
         if (! config('intelligence.enabled')) {
             $data['issues'][] = 'Automatic intelligence training is disabled (INTELLIGENCE_ENABLED).';
@@ -78,8 +90,8 @@ final class IntelligenceReadiness
         if ($feed?->last_error) {
             $data['issues'][] = 'The collector reported an error. Check collection logs and exchange connectivity.';
         }
-        if ($report !== null && $supported) {
-            $data = array_replace($data, $selectedTargets->outcome->readinessDiagnostics($report, $outcomeSettings));
+        if ($report !== null && $outcomeLearner !== null) {
+            $data = array_replace($data, $outcomeLearner->readinessDiagnostics($report, $outcomeSettings));
         }
         if ($period === null) {
             return $data;
@@ -109,22 +121,17 @@ final class IntelligenceReadiness
         if (($skipped['gaps'] ?? 0) + ($skipped['missing_source'] ?? 0) > 0) {
             $data['issues'][] = 'The last training dataset excluded rows with missing or nonconsecutive source candles. Repair or backfill the source history.';
         }
-        $remaining = max(0, $minimum - $history['potential']);
+        $remaining = max(0, $minimum - $history['action_candidates']);
         if ($data['issues'] !== [] || $history['closed'] < 2 || $history['complete'] === 0) {
             $data['eta_note'] = 'ETA unavailable while collection, feature completeness or configuration needs attention.';
         } elseif (($report['pattern_keys'] ?? []) !== [] || ($report['lead_lag_keys'] ?? []) !== []) {
             $data['eta_note'] = 'ETA unavailable: retraining the pattern or lead/lag models changes how much earlier history must be excluded from training.';
         } elseif ($remaining === 0) {
-            $data['eta_note'] = 'Enough potential history is present to attempt training now. Source checks, pattern exclusions and validation still have to pass.';
+            $data['eta_note'] = 'Enough potential Action input history is present to attempt training now. Finalized Action labels, source checks, pattern exclusions and validation still have to pass.';
         } elseif ($history['sampled']) {
             $data['eta_note'] = 'ETA unavailable: only recent feature rows were checked. Older stored rows may already satisfy the history requirement; training checks all available eligible history.';
         } else {
-            $eta = $history['latest_ms'];
-            for ($i = 0; $i < $remaining; $i++) {
-                $eta = $this->timeframe->next($eta, $period);
-            }
-            $data['eta'] = CarbonImmutable::createFromTimestampMs(max($eta, now()->getTimestampMs()))->utc();
-            $data['eta_note'] = 'Live-collection estimate only, at one usable row per '.$period.' candle. Existing historical candles can be backfilled and used immediately; there is no requirement to wait for this date. Source checks, feature completeness and validation still apply.';
+            $data['eta_note'] = 'Action readiness depends on finalized BUY/HOLD/SELL labels, source checks and validation. A date cannot be inferred from the Outcome horizon. Existing historical candles can be backfilled and used immediately.';
         }
 
         return $data;
@@ -135,7 +142,7 @@ final class IntelligenceReadiness
     {
         $now = now()->getTimestampMs();
         $asOfMs = $latest?->microtimestamp ?? $now;
-        $result = ['closed' => 0, 'complete' => 0, 'potential' => 0, 'immature' => 0, 'as_of_ms' => $asOfMs,
+        $result = ['closed' => 0, 'complete' => 0, 'action_candidates' => 0, 'potential' => 0, 'immature' => 0, 'as_of_ms' => $asOfMs,
             'checked' => 0, 'sampled' => false,
             'missing_keys' => [], 'invalid' => false, 'gaps' => 0, 'latest_ms' => $latest?->available_at_ms, 'stale' => true];
         if ($latest === null) {
@@ -184,6 +191,10 @@ final class IntelligenceReadiness
             $result['complete']++;
             // Match the default build's cutoff: reserve the latest candle for inference.
             $available = $feature->available_at_ms;
+            if ($available <= $latest->microtimestamp) {
+                $result['action_candidates']++;
+            }
+            // Outcome maturity is informational; Action labels have their own finalization time.
             for ($i = 0; $i < $horizon; $i++) {
                 $available = $this->timeframe->next($available, $period);
             }
@@ -272,17 +283,17 @@ final class IntelligenceReadiness
         return match ($reason) {
             'period_pending' => 'Let the collector select a reliable period; check collection if it remains pending.',
             'no_model' => 'Run the M4 knowledge build after M2 features exist, or dispatch training and drain the intelligence queue. M2/M3 jobs alone do not train an M4 model.',
-            'no_eligible_k', 'holdout_failed' => 'Review the failed validation checks below. Once history improves, rebuild the model; existing models do not absorb new rows automatically.',
+            'no_eligible_k', 'holdout_failed' => 'Review the Action validation diagnostics below. Once history improves, rebuild the model; existing models do not absorb new rows automatically.',
             'insufficient_directional_evidence' => 'There are too few finalized BUY/SELL opportunities or supported directional predictions for a reliable Action validation. Collect more history before rebuilding.',
             'stale_model', 'model_version_mismatch' => 'Rebuild the model from current features.',
             'missing_features', 'stale_features', 'missing_selected_features', 'source_feature_mismatch' => 'Check collection and rebuild the selected M2 features. Then rebuild the model if needed.',
             'no_post_training_candle' => 'Wait for the next genuinely closed candle and its feature build.',
-            'awaiting_recording' => 'A validated model is available. Wait for the next signal recording and intelligence queue run; an older observation is not a current signal.',
+            'awaiting_recording' => 'Action validation is ready. Wait for the next signal recording and intelligence queue run if no current observation is shown. Outcome and CoinGecko availability do not block Action.',
             'degraded_action_only' => 'Only Action has sufficient inference evidence. Its supported BUY/HOLD/SELL suggestion is retained without Outcome confirmation; review Outcome validation separately.',
-            'degraded_outcome_only', 'knn_abstention' => 'No supported Action decision is available. Inspect the individual Outcome and Action evidence below.',
+            'degraded_outcome_only', 'knn_abstention' => 'No supported Action decision is available. Inspect the Action evidence below; informational forecasts cannot supply a recommendation.',
             'no_similar_history', 'insufficient_effective_neighbors', 'tied_votes', 'weak_consensus',
             'tied_model_scores', 'weak_model_consensus' => 'The model is available but this market state lacks sufficient evidence. More time does not guarantee a directional signal.',
-            'supported' => 'The model passed validation and evaluated the current candle. HOLD can also be a supported model decision.',
+            'supported' => 'Action passed validation and evaluated the current candle. HOLD can also be a supported Action decision. Outcome and CoinGecko are informational.',
             default => 'Check the intelligence worker logs, failed jobs and shared model storage, then rebuild the model.',
         };
     }

@@ -4,6 +4,7 @@
             role="img" aria-label="{{ $indicator['description'] }}" title="{{ $indicator['description'] }}">
             <span class="knn-readiness-icon" aria-hidden="true">{{ $indicator['ready'] ? '✓' : '○' }}</span>
             <span aria-hidden="true">{{ $indicator['label'] }}@if ($counts !== null)<span class="knn-readiness-count">{{ \App\Helpers\Decimal::format($indicator['count']) }} / {{ \App\Helpers\Decimal::format($total) }}</span>@endif</span>
+            @if ($name !== 'action')<small aria-hidden="true">Informational</small>@endif
         </span>
     @endforeach
 </span>
