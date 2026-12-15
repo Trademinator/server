@@ -70,7 +70,7 @@ final class DistributedTournament
         return $this->startFrozen($hash);
     }
 
-    /** @return array{market: string, reason?: string, run_id?: string} */
+    /** @return array{market: string, reason?: string, run_id?: string, assumptions?: list<string>} */
     public function requestEligible(string $datasetId, int $maxRows, bool $preview): array
     {
         $request = $this->comparisons->forEligibleDispatch($datasetId, $maxRows, $preview);
@@ -81,6 +81,7 @@ final class DistributedTournament
         return [
             'market' => $request['market'],
             'run_id' => $this->startFrozen($request['hash'], $request['balance']),
+            'assumptions' => $request['balance']['rules']['assumptions'] ?? [],
         ];
     }
 
@@ -369,7 +370,8 @@ final class DistributedTournament
             if ($relative !== ($manifest['distributed_policy']['version'] !== 'durable-steps-v1')
                 || ($relative && ($manifest['selection_policy'] ?? null) !== $selection)
                 || (($target === 'action' && $balance) !== isset($manifest['thresholds'][$target]['balance']))
-                || ($target === 'action' && $balance && ($manifest['thresholds'][$target]['balance']['version'] ?? null) !== TournamentBalanceComparison::VERSION)) {
+                || ($target === 'action' && $balance && ! in_array($manifest['thresholds'][$target]['balance']['version'] ?? null,
+                    [TournamentBalanceComparison::LEGACY_VERSION, TournamentBalanceComparison::VERSION], true))) {
                 throw new RuntimeException('Distributed run ranking policy is incompatible.');
             }
         }

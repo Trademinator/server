@@ -16,7 +16,10 @@
 @if ($policy['status'] !== 'ready')
     <p class="owner-notice owner-warning">Profit comparison unavailable. The market fee, minimums or precision could not be verified. A new run needs complete market rules.</p>
 @else
-    <p class="owner-muted">Client rules for one market · BUY risk {{ $fmt::percentage((float) $policy['rules']['risk_factor']) }} · fee {{ $fmt::percentage((float) $policy['rules']['fee']) }} · {{ $policy['slippage_bps'] }} bps modeled slippage. The replay uses market candles to approximate Main and Backup limit fills.</p>
+    <p class="owner-muted">Replay settings · BUY risk {{ $fmt::percentage((float) $policy['rules']['risk_factor']) }} · fee {{ $fmt::percentage((float) $policy['rules']['fee']) }} · {{ $policy['slippage_bps'] }} bps modeled slippage. The replay uses market candles to approximate Main and Backup limit fills.</p>
+    @foreach ($policy['rules']['assumptions'] ?? [] as $note)
+        <p class="owner-notice owner-warning"><strong>Research assumption</strong> · {{ $note }}</p>
+    @endforeach
     @foreach (['validation' => 'Walk-forward validation', 'holdout' => 'Independent holdout'] as $stage => $heading)
         <h4>{{ $heading }}</h4>
         <p class="owner-muted">{{ $stage === 'validation' ? 'Each learner carries one balance through the validation periods.' : 'New starting balances. The holdout cannot change the validation order.' }}</p>

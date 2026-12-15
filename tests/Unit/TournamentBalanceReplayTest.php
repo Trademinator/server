@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Intelligence\FairTournamentRanking;
+use App\Domain\Intelligence\TournamentBalanceComparison;
 use App\Domain\Intelligence\TournamentBalanceReplay;
 
 function simulateActionBalances(string $actions, array $prices, array $rules = [], array $overrides = []): array
@@ -64,6 +65,44 @@ it('shares risk and candle liquidity across main and backup and respects minimum
         ->and(simulateActionBalances('BS', [10])['status'])->toBe('unavailable');
 });
 
+it('enforces the Crypto.com USD effective notional on the rounded order while charging the actual price', function () {
+    $limits = ['tick_size' => '0.0001', 'amount_step' => '0.0001', 'min_amount' => '0.0001', 'min_cost' => '1'];
+    $crypto = ['minimum_policy' => TournamentBalanceComparison::CRYPTOCOM_USD] + $limits;
+    $one = [['buy_limit' => '1']];
+    // Slippage puts the limit above USD 1, but one unit at the opening trade falls short.
+    expect(simulateActionBalances('B', ['0.9998'], $limits, $one)['buys'])->toBe(1)
+        ->and(simulateActionBalances('B', ['0.9998'], $crypto, $one)['buys'])->toBe(0);
+    $accepted = simulateActionBalances('B', ['1'], $crypto, $one);
+    expect($accepted['buys'])->toBe(1)->and(bccomp($accepted['quote'], '998.9995', 24))->toBe(0);
+    // The lower Backup price is below the minimum even though the opening price qualifies.
+    $backup = simulateActionBalances('B', ['1'], $crypto, [['buy_limit' => '1', 'delta' => '-0.1', 'low' => '0.8']]);
+    expect($backup['buys'])->toBe(1)->and($backup['backup_fills'])->toBe(0);
+    expect(simulateActionBalances('B', ['2000'], $crypto, [['buy_limit' => '0.0004999']])['buys'])->toBe(0)
+        ->and(simulateActionBalances('B', ['2000'], $crypto, [['buy_limit' => '0.0005']])['buys'])->toBe(1);
+});
+
+it('derives the NDAX CAD minimum from the SOL minimum and rounds upward to the quote currency step at each limit', function () {
+    $r = ['minimum_policy' => TournamentBalanceComparison::NDAX_DERIVED_CAD, 'tick_size' => '0.01', 'amount_step' => '0.000001', 'quote_step' => '0.00000001',
+        'min_amount' => '0.01', 'min_cost' => null, 'fee_side' => 'quote', 'fee' => '0.002'];
+    $one = [['buy_limit' => '0.01']];
+    expect(simulateActionBalances('B', [10], $r, [['buy_limit' => '0.009999']])['buys'])->toBe(0)
+        ->and(simulateActionBalances('B', [10], $r, $one)['buys'])->toBe(1)
+        ->and(simulateActionBalances('B', [10], ['min_amount' => '0'] + $r, $one)['buys'])->toBe(0)
+        ->and(simulateActionBalances('B', [10], ['quote_step' => null] + $r, $one)['buys'])->toBe(0)
+        ->and(simulateActionBalances('B', [10], ['min_cost' => '1'] + $r, $one)['buys'])->toBe(0)
+        ->and(simulateActionBalances('B', [10], ['minimum_policy' => 'unknown'] + $r, $one)['buys'])->toBe(0);
+    expect(simulateActionBalances('BS', [10, 11], $r, $one)['sells'])->toBe(1);
+    // After slippage and tick rounding, 123.45 * 0.01 = 1.23450000 CAD.
+    $accepted = simulateActionBalances('B', ['123.39'], $r, $one);
+    expect(bccomp($accepted['base'], '0.01', 24))->toBe(0)
+        ->and(bccomp($accepted['fees_quote'], '0.002469', 24))->toBe(0);
+    $cent = ['quote_step' => '0.01'] + $r;
+    // A hypothetical cent currency step would require at least 1.24 CAD.
+    expect(simulateActionBalances('B', ['123.39'], $cent, [['buy_limit' => '0.010044']])['buys'])->toBe(0)
+        ->and(simulateActionBalances('B', ['123.39'], $cent, [['buy_limit' => '0.010045']])['buys'])->toBe(1)
+        ->and(simulateActionBalances('B', ['99.96'], $cent, $one)['buys'])->toBe(1);
+});
+
 it('uses profit before base even below display precision and never ranks by free cash or marked value', function () {
     $entry = fn (string $gain, string $coins, bool $eligible, float $quality) => ['validation' => [
         'validation_eligible' => $eligible, 'walk_forward_mean' => $quality,
@@ -73,5 +112,5 @@ it('uses profit before base even below display precision and never ranks by free
         'exact_tie_more_xrp' => $entry('1.200', '3', true, 0.71), 'best' => $entry('1.200000000000000000000001', '0', true, 0.65)];
     expect(array_keys(FairTournamentRanking::order($entries)))->toBe(['best', 'exact_tie_more_xrp', 'high_precision', 'poor']);
     $left = $entries['best']['validation']['balance'];
-    expect(TournamentBalanceReplay::compare($left,array_replace($left,['quote' => '1', 'equity' => '1'])))->toBe(0);
+    expect(TournamentBalanceReplay::compare($left, array_replace($left, ['quote' => '1', 'equity' => '1'])))->toBe(0);
 });

@@ -5,6 +5,7 @@ use App\Domain\Intelligence\DistributedTournament;
 use App\Domain\Intelligence\FairResearchTournament;
 use App\Domain\Intelligence\IntelligenceTrainer;
 use App\Domain\Intelligence\ModelStore;
+use App\Domain\Intelligence\OwnerTournamentReport;
 use App\Domain\Intelligence\RelativePrimaryQuality;
 use App\Domain\Intelligence\ResearchAlgorithmParameters;
 use App\Domain\Intelligence\ResearchTournament;
@@ -344,6 +345,90 @@ it('explains incomplete trading rules even when a preview also lacks history', f
     'missing maker rate' => [['maker' => null], 'percentage fee rates'],
 ]);
 
+it('labels the research fee assumption in the preview, dispatch and frozen results without expanding Client permissions', function () {
+    configureDistributedTraining();
+    $rows = [];
+    IntelligenceFixtures::balanceMarket($rows, ['feeSide' => null], 'bitso', 'BAR/USD');
+    $source = IntelligenceFixtures::snapshot(symbol: 'BAR/USD', exchange: 'bitso');
+    $model = app(IntelligenceTrainer::class)->train($source['dataset_id']);
+    expect($model['status'])->toBe('ready');
+    $exchange = Exchange::query()->where('class', 'bitso')->sole();
+    $market = Market::query()->create(['exchange_id' => $exchange->getKey(), 'symbol' => 'BAR/USD', 'tick_size' => '0.01']);
+    MarketFeed::query()->create(['market_id' => $market->getKey(), 'selected_period' => '1m', 'status' => 'active']);
+    MarketSubscription::query()->create(['user_id' => User::factory()->create()->getKey(), 'market_id' => $market->getKey(), 'active' => true]);
+    $this->artisan('trademinator:tournament-dispatch', ['--eligible' => true, '--dry-run' => true])
+        ->expectsOutputToContain('Ready: bitso BAR/USD')->expectsOutputToContain('Research assumption for bitso BAR/USD')->assertSuccessful();
+    $this->assertDatabaseEmpty('intelligence_tournament_runs');
+    Queue::assertNothingPushed();
+    $this->artisan('trademinator:tournament-dispatch', ['--eligible' => true])
+        ->expectsOutputToContain('Research assumption for bitso BAR/USD')->assertSuccessful();
+    $run = DB::table('intelligence_tournament_runs')->sole();
+    $policy = json_decode($run->manifest, true, flags: JSON_THROW_ON_ERROR)['thresholds']['action']['balance'];
+    expect($policy['rules']['fee_side'])->toBe('get')
+        ->and($policy['rules']['fee_side_basis'])->toBe('bitso_received_asset_assumption')
+        ->and(config('exchange_fees.spot_fee_conventions.bitso.symbols'))->not->toContain('BAR/USD');
+    $this->artisan('trademinator:tournament-dispatch', ['cohort' => $run->cohort_sha256])
+        ->expectsOutputToContain('asset received')->assertSuccessful();
+    $this->assertDatabaseCount('intelligence_tournament_runs', 1);
+    $this->view('owner.tournaments.balances', [
+        'task' => ['balance_policy' => $policy, 'validation_rank' => []], 'fmt' => OwnerTournamentReport::class,
+    ])->assertSee('Research assumption')->assertSee('asset received');
+});
+
+it('resolves only scoped research fallbacks and preserves published market limits', function (string $venue, string $symbol, array $book,
+    string $side, string $amount, ?string $cost, int $assumptions) {
+    $snapshot = IntelligenceFixtures::snapshot(symbol: $symbol, exchange: $venue);
+    $cohort = app(TournamentComparison::class)->prepare($snapshot['dataset_id'], 240);
+    IntelligenceFixtures::balanceMarket($cohort['rows'], $book + ['feeSide' => null], $venue, $symbol);
+    $check = app(TournamentBalanceComparison::class)->preflight($cohort);
+    expect($check)->toHaveKey('balance');
+    $rules = $check['balance']['rules'];
+    expect($rules['fee_side'])->toBe($side)
+        ->and(bccomp($rules['min_amount'], $amount, 24))->toBe(0)
+        ->and($rules['assumptions'])->toHaveCount($assumptions);
+    if ($cost === null) {
+        expect($rules['min_cost'])->toBeNull()->and($rules['minimum_policy'])->toBe(TournamentBalanceComparison::NDAX_DERIVED_CAD)
+            ->and($rules['quote_step'])->toBe('0.00000001')
+            ->and($rules['assumptions'][0])->toContain('0.01 SOL', '0.00000001 CAD');
+    } else {
+        expect(bccomp($rules['min_cost'], $cost, 24))->toBe(0);
+    }
+    if ($venue === 'cryptocom') {
+        expect($rules['minimum_policy'])->toBe(TournamentBalanceComparison::CRYPTOCOM_USD)
+            ->and(bccomp($rules['fee'], '0.005', 24))->toBe(0);
+    }
+})->with([
+    'documented BTC/MXN examples' => ['bitso', 'BTC/MXN', [], 'get', '0.0001', '1', 0],
+    'Bitso published fee side wins' => ['bitso', 'BAR/USD', ['feeSide' => 'quote'], 'quote', '0.0001', '1', 0],
+    'derived CAD minimum' => ['ndax', 'SOL/CAD', ['precision' => ['quote' => 1.0e-8],
+        'limits' => ['amount' => ['min' => 0.01], 'cost' => ['min' => null]]], 'quote', '0.01', null, 1],
+    'published CAD minimum wins' => ['ndax', 'SOL/CAD', ['limits' => ['cost' => ['min' => 7]]], 'quote', '0.0001', '7', 0],
+    'explicit zero is known' => ['ndax', 'SOL/CAD', ['limits' => ['cost' => ['min' => 0]]], 'quote', '0.0001', '0', 0],
+    'Crypto.com USD rule' => ['cryptocom', 'ETH/USD', ['precision' => ['amount' => 0.0001],
+        'limits' => ['amount' => ['min' => null], 'cost' => ['min' => null]]], 'get', '0.0001', '1', 1],
+    'Crypto.com quantity tick and USD floor' => ['cryptocom', 'XRP/USD', ['precision' => ['amount' => 0.1],
+        'limits' => ['amount' => ['min' => 0], 'cost' => ['min' => 0.5]]], 'get', '0.1', '1', 1],
+    'Crypto.com stricter CCXT limits win' => ['cryptocom', 'ETH/USD', ['limits' => ['amount' => ['min' => 0.2], 'cost' => ['min' => 8]]], 'get', '0.2', '8', 1],
+]);
+
+it('never turns invalid or unsupported market data into an assumed rule', function (string $venue, string $symbol, array $book, string $missing) {
+    $snapshot = IntelligenceFixtures::snapshot(symbol: $symbol, exchange: $venue);
+    $cohort = app(TournamentComparison::class)->prepare($snapshot['dataset_id'], 240);
+    IntelligenceFixtures::balanceMarket($cohort['rows'], $book, $venue, $symbol);
+    $check = app(TournamentBalanceComparison::class)->preflight($cohort);
+    expect($check['reason'])->toContain($missing);
+})->with([
+    ['ndax', 'BTC/CAD', ['limits' => ['cost' => ['min' => null]]], 'min_cost'],
+    ['ndax', 'SOL/CAD', ['limits' => ['cost' => ['min' => null]]], 'quote_step'],
+    ['ndax', 'SOL/CAD', ['limits' => ['cost' => ['min' => -1]]], 'min_cost'],
+    ['ndax', 'SOL/CAD', ['limits' => ['cost' => ['min' => null], 'amount' => ['min' => 0]]], 'min_cost'],
+    ['cryptocom', 'ETH/BTC', ['limits' => ['cost' => ['min' => null]]], 'min_cost'],
+    ['cryptocom', 'ETH/USD', ['limits' => ['amount' => ['min' => 'broken']]], 'min_amount'],
+    ['cryptocom', 'ETH/USD', ['precision' => ['amount' => null]], 'amount_step'],
+    ['bitso', 'BAR/USD', ['feeSide' => 'unknown'], 'fee_side'],
+    ['bitso', 'BAR/USD', ['feeSide' => null, 'percentage' => false], 'percentage'],
+]);
+
 it('previews eligible markets without persisting work and fills the limit past a higher priority daily market', function () {
     configureDistributedTraining();
     $rows = [];
@@ -493,8 +578,12 @@ it('continues a frozen distributed run under its original selection policy', fun
     $manifest = json_decode($row->manifest, true, flags: JSON_THROW_ON_ERROR);
     // Simulate the manifest produced by the previous deployed release.
     $manifest['distributed_policy']['version'] = $version;
-    unset($manifest['thresholds']['action']['balance']);
-    $manifest['selection_policy'] = RelativePrimaryQuality::SELECTION_POLICY;
+    if ($version === TournamentBalanceComparison::DISTRIBUTED) {
+        $manifest['thresholds']['action']['balance']['version'] = TournamentBalanceComparison::LEGACY_VERSION;
+    } else {
+        unset($manifest['thresholds']['action']['balance']);
+        $manifest['selection_policy'] = RelativePrimaryQuality::SELECTION_POLICY;
+    }
     if ($version === 'durable-steps-v1') {
         $manifest['selection_policy'] = 'folds_only_variant_and_algorithm_selection_single_selected_variant_holdout_no_fallback';
         foreach (TournamentComparison::TARGETS as $target => $_) {
@@ -509,4 +598,4 @@ it('continues a frozen distributed run under its original selection policy', fun
     expect(savedStep($job->stepId)->status)->toBe('completed')
         ->and(savedStep($job->stepId)->attempts)->toBe(1);
     expect(DB::table('intelligence_tournament_runs')->where('run_id', $id)->value('manifest'))->toBe($bytes);
-})->with(['durable-steps-v1', 'durable-steps-relative-v2']);
+})->with(['durable-steps-v1', 'durable-steps-relative-v2', TournamentBalanceComparison::DISTRIBUTED]);

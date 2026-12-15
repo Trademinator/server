@@ -235,7 +235,7 @@ final class TournamentComparison
         return $this->persist($this->prepare($datasetId, $maxRows));
     }
 
-    /** @return array{market: string, reason?: string, hash?: string, balance?: array} */
+    /** @return array{market: string, reason?: string, hash?: string, balance?: array, assumptions?: list<string>} */
     public function forEligibleDispatch(string $datasetId, int $maxRows, bool $preview): array
     {
         try {
@@ -251,7 +251,7 @@ final class TournamentComparison
             return ['market' => $market, 'reason' => $check['reason']];
         }
         if ($preview) {
-            return ['market' => $market];
+            return ['market' => $market, 'assumptions' => $check['balance']['rules']['assumptions'] ?? []];
         }
 
         return ['market' => $market, 'hash' => $this->persist($cohort), 'balance' => $check['balance']];

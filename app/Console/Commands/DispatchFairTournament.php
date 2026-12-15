@@ -48,7 +48,13 @@ final class DispatchFairTournament extends Command
             }
             $started = $errors = $skipped = 0;
             if ($cohort !== null) {
-                $this->line('Run UUID: '.$tournaments->start((string) $cohort));
+                $run = $tournaments->start((string) $cohort);
+                $this->line('Run UUID: '.$run);
+                $evidence = DB::table('intelligence_tournament_runs')->where('run_id', $run)
+                    ->selectRaw("JSON_EXTRACT(manifest, '$.thresholds.action.balance.rules.assumptions') AS notes")->first();
+                foreach (json_decode($evidence->notes ?? '[]', true, flags: JSON_THROW_ON_ERROR) as $note) {
+                    $this->warn('Research assumption — '.$note);
+                }
                 $started++;
             } else {
                 foreach ($candidates->eligibleHeads() as $head) {
@@ -71,6 +77,9 @@ final class DispatchFairTournament extends Command
                             continue;
                         }
                         $this->line($preview ? 'Ready: '.$request['market'] : 'Run UUID: '.$request['run_id']);
+                        foreach ($request['assumptions'] ?? [] as $note) {
+                            $this->warn("  Research assumption for {$request['market']} — {$note}");
+                        }
                         $started++;
                     } catch (Throwable $error) {
                         $errors++;

@@ -14,7 +14,13 @@ use Throwable;
 
 final class TournamentBalanceComparison
 {
-    public const VERSION = 'action-client-balances-v1';
+    public const VERSION = 'action-client-balances-v2';
+
+    public const LEGACY_VERSION = 'action-client-balances-v1';
+
+    public const NDAX_DERIVED_CAD = 'ndax_sol_cad_quantity_at_limit_rounded_up';
+
+    public const CRYPTOCOM_USD = 'cryptocom_spot_usd_limit';
 
     public const SELECTION = 'qualified_validation_realized_profit_then_base_independent_holdout_v1';
 
@@ -128,14 +134,38 @@ final class TournamentBalanceComparison
     private function rules(array $cohort, array $market, string $quote): array
     {
         $exchange = $cohort['exchange'];
+        $symbol = $cohort['symbol'];
+        $cryptoUsd = $exchange === 'cryptocom' && $quote === 'USD';
+        $assumptions = [];
+        if (isset($market['invalid_minimums'][0])) {
+            return ['reason' => 'missing or invalid '.$market['invalid_minimums'][0]];
+        }
         $fallback = config("exchange_fees.spot_fee_conventions.$exchange");
         $override = config("exchange_fees.taker_overrides.$exchange");
         $side = $market['fee_side'] ?? null;
-        if (in_array($cohort['symbol'], $fallback['symbols'] ?? [], true)) {
-            $side ??= $fallback['fee_side'];
+        $feeBasis = 'ccxt';
+        if ($side === null && in_array($symbol, $fallback['symbols'] ?? [], true)) {
+            $side = $fallback['fee_side'] ?? null;
+            $feeBasis = 'reviewed_symbol_convention';
         }
-        if (in_array($quote, $override['spot_fee_side_quote_currencies'] ?? [], true)) {
-            $side ??= $override['spot_fee_side'];
+        if ($side === null && in_array($quote, $override['spot_fee_side_quote_currencies'] ?? [], true)) {
+            $side = $override['spot_fee_side'] ?? null;
+            $feeBasis = 'reviewed_quote_convention';
+        }
+        // Keep tournament assumptions local. The Client exchange API has its own approved scope.
+        if ($side === null && $exchange === 'bitso') {
+            // BTC/MXN BUY and SELL examples: https://docs.bitso.com/bitso-api/docs/user-trades
+            // and https://docs.bitso.com/bitso-api/docs/list-user-trades
+            $side = 'get';
+            $feeBasis = $symbol === 'BTC/MXN' ? 'bitso_documented_trade_examples' : 'bitso_received_asset_assumption';
+            if ($symbol !== 'BTC/MXN') {
+                $assumptions[] = 'The Bitso market data omits the fee currency. This replay charges the asset received on each trade.';
+            }
+        }
+        if ($side === null && $cryptoUsd) {
+            // Crypto.com Exchange v1, private/create-order, fee_instrument_name.
+            $side = 'get';
+            $feeBasis = 'cryptocom_spot_default';
         }
         if (! in_array($side, ['get', 'give', 'base', 'quote'], true)) {
             return ['reason' => 'unknown fee currency (fee_side)'];
@@ -147,9 +177,33 @@ final class TournamentBalanceComparison
         if ($fee < 0 || $fee >= 1) {
             return ['reason' => 'invalid trading fee'];
         }
-        $rules = ['fee_side' => $side, 'fee' => Decimal::normalize($fee), 'risk_factor' => $this->risk->calculate(null)['risk_factor']];
+        $rules = ['fee_side' => $side, 'fee_side_basis' => $feeBasis, 'fee' => Decimal::normalize($fee),
+            'risk_factor' => $this->risk->calculate(null)['risk_factor']];
+        if ($cryptoUsd) {
+            $rules['minimum_policy'] = self::CRYPTOCOM_USD;
+            $rules['minimum_source'] = 'https://help.crypto.com/en/articles/10511090-crypto-com-exchange-minimum-order-size-faq';
+            $assumptions[] = 'Historical best asks are unavailable. The Crypto.com BUY minimum uses the lower of the limit price and the opening trade price. SELL uses the limit price.';
+        }
         foreach (['tick_size', 'amount_step', 'min_amount', 'min_cost', 'min_price', 'max_amount', 'max_cost', 'max_price'] as $field) {
             $value = $market[$field] ?? null;
+            if ($cryptoUsd && in_array($field, ['min_amount', 'min_cost'], true)) {
+                $floor = $field === 'min_amount' ? $rules['amount_step'] : '1';
+                if ($value === null || (is_numeric($value) && $value >= 0 && bccomp(Decimal::normalize($value), $floor, 24) < 0)) {
+                    $value = $floor;
+                }
+            }
+            if ($field === 'min_cost' && $value === null && $exchange === 'ndax' && $symbol === 'SOL/CAD'
+                && bccomp($rules['min_amount'], '0', 24) > 0) {
+                if (! is_numeric($market['quote_step'] ?? null) || $market['quote_step'] <= 0) {
+                    return ['reason' => 'missing CAD currency increment (quote_step)'];
+                }
+                $rules['minimum_policy'] = self::NDAX_DERIVED_CAD;
+                $rules['quote_step'] = Decimal::normalize($market['quote_step']);
+                $rules['min_cost'] = null;
+                $assumptions[] = 'NDAX supplies no separate CAD minimum. This replay converts '.$rules['min_amount'].' SOL at each limit price and rounds up to the '.$rules['quote_step'].' CAD currency increment.';
+
+                continue;
+            }
             if ($value === null && str_starts_with($field, 'max_')) {
                 continue;
             }
@@ -161,6 +215,7 @@ final class TournamentBalanceComparison
             }
             $rules[$field] = Decimal::normalize($value);
         }
+        $rules['assumptions'] = $assumptions;
 
         return ['rules' => $rules];
     }

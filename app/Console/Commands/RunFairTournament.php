@@ -24,6 +24,9 @@ final class RunFairTournament extends Command
             }
             $report = $tournament->run((string) $this->argument('cohort'), $budget);
             $this->line('Run UUID: '.$report['run_id']);
+            foreach ($report['tasks']['action']['balance_policy']['rules']['assumptions'] ?? [] as $note) {
+                $this->warn('Research assumption — '.$note);
+            }
             $rows = [];
             foreach ($report['tasks'] as $target => $task) {
                 $rows[] = [ucfirst($target), $task['complete_evaluation'] ? 'Complete' : 'Incomplete',

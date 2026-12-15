@@ -16,10 +16,10 @@ final class FairCandidateEvaluator
     public static function historyProblem(array $train, array $test, string $target): ?string
     {
         if (count($train) < self::MIN_TRAIN_ROWS) {
-            return count($train).' training rows, need '.self::MIN_TRAIN_ROWS;
+            return count($train).' training '.(count($train) === 1 ? 'row' : 'rows').', need '.self::MIN_TRAIN_ROWS;
         }
         if (count($test) < self::MIN_TEST_ROWS) {
-            return count($test).' test rows, need '.self::MIN_TEST_ROWS;
+            return count($test).' test '.(count($test) === 1 ? 'row' : 'rows').', need '.self::MIN_TEST_ROWS;
         }
         if (count(array_unique(array_column($train, $target))) < 2) {
             return 'fewer than two distinct training labels';

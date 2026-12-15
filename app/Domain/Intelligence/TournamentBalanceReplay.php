@@ -106,6 +106,31 @@ final class TournamentBalanceReplay
         return bccomp($x, $y, self::SCALE) <= 0 ? $x : $y;
     }
 
+    /** An inferred CAD equivalent is specific to this limit, never a fixed market minimum. */
+    private function meetsMinimumCost(bool $buy, string $price, string $quantity, string $open): bool
+    {
+        $rules = $this->rules;
+        $policy = $rules['minimum_policy'] ?? null;
+        $minimum = $rules['min_cost'] ?? null;
+        if ($policy === TournamentBalanceComparison::NDAX_DERIVED_CAD && $minimum === null) {
+            $step = $rules['quote_step'] ?? null;
+            if ($step === null || bccomp($step, '0', self::SCALE) <= 0 || bccomp($rules['min_amount'], '0', self::SCALE) <= 0) {
+                return false;
+            }
+            $value = bcmul($rules['min_amount'], $price, 48);
+            $minimum = bcmul(bcdiv($value, $step, 0), $step, 48);
+            if (bccomp($minimum, $value, 48) < 0) {
+                $minimum = bcadd($minimum, $step, 48);
+            }
+        }
+        if ($minimum === null) {
+            return false;
+        }
+        $effectivePrice = $buy && $policy === TournamentBalanceComparison::CRYPTOCOM_USD ? self::min($price, $open) : $price;
+
+        return bccomp(bcmul($effectivePrice, $quantity, 48), $minimum, 48) >= 0;
+    }
+
     private function trade(string $side, array $bar): void
     {
         $buy = $side === 'buy';
@@ -177,7 +202,7 @@ final class TournamentBalanceReplay
         $quantity = self::down($quantity, $r['amount_step']);
         $cost = bcmul($price, $quantity, self::SCALE);
         if (bccomp($quantity, '0', self::SCALE) <= 0 || bccomp($quantity, $r['min_amount'], self::SCALE) < 0
-            || bccomp($cost, $r['min_cost'], self::SCALE) < 0 || bccomp($quantity, $available, self::SCALE) > 0) {
+            || ! $this->meetsMinimumCost($buy, $price, $quantity, $bar['open']) || bccomp($quantity, $available, self::SCALE) > 0) {
             return null;
         }
 
@@ -222,11 +247,11 @@ final class TournamentBalanceReplay
         while (bccomp($remaining, '0', self::SCALE) > 0) {
             $index = array_key_last($this->lots);
             $lot = $this->lots[$index] ?? throw new RuntimeException('Missing acquisition lot.');
-            $part = self::min($lot['left'],$remaining);
-            $basis = bcadd($basis,bcdiv(bcmul($part,$lot['cost'],48),$lot['acquired'],self::SCALE),self::SCALE);
-            $remaining = bcsub($remaining,$part,self::SCALE);
-            $this->lots[$index]['left'] = bcsub($lot['left'],$part,self::SCALE);
-            if (bccomp($this->lots[$index]['left'],'0',self::SCALE) === 0) {
+            $part = self::min($lot['left'], $remaining);
+            $basis = bcadd($basis, bcdiv(bcmul($part, $lot['cost'], 48), $lot['acquired'], self::SCALE), self::SCALE);
+            $remaining = bcsub($remaining, $part, self::SCALE);
+            $this->lots[$index]['left'] = bcsub($lot['left'], $part, self::SCALE);
+            if (bccomp($this->lots[$index]['left'], '0', self::SCALE) === 0) {
                 array_pop($this->lots);
             }
         }

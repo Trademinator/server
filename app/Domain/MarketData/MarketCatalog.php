@@ -16,7 +16,7 @@ final class MarketCatalog
 {
     public const EXCHANGES_CACHE = 'trademinator:market-catalog:exchanges:v5';
 
-    public const PAIRS_CACHE_PREFIX = 'trademinator:market-catalog:spot:v8:';
+    public const PAIRS_CACHE_PREFIX = 'trademinator:market-catalog:spot:v9:';
 
     public function __construct(private readonly ExchangeRepository $repository, private readonly ExchangeMetadata $metadata) {}
 
@@ -88,13 +88,22 @@ final class MarketCatalog
                             || ($market['active'] ?? null) === false) {
                             continue;
                         }
+                        $invalidMinimums = [];
+                        foreach (['cost', 'amount'] as $kind) {
+                            $value = $market['limits'][$kind]['min'] ?? null;
+                            if ($value !== null && self::nonNegativeNumber($value) === null) {
+                                $invalidMinimums[] = 'min_'.$kind;
+                            }
+                        }
                         $symbols[] = [
                             'value' => $symbol,
+                            ...($invalidMinimums === [] ? [] : ['invalid_minimums' => $invalidMinimums]),
                             'tick_size' => self::tickSize($market['precision']['price'] ?? null, $mode),
                             'active' => is_bool($market['active'] ?? null) ? $market['active'] : null,
                             'min_cost' => self::nonNegativeNumber($market['limits']['cost']['min'] ?? null),
                             'min_amount' => self::nonNegativeNumber($market['limits']['amount']['min'] ?? null),
                             'amount_step' => self::tickSize($market['precision']['amount'] ?? null, $mode),
+                            ...($exchange->class === 'ndax' ? ['quote_step' => self::tickSize($market['precision']['quote'] ?? null, $mode)] : []),
                             'min_price' => self::nonNegativeNumber($market['limits']['price']['min'] ?? null),
                             'max_price' => self::nonNegativeNumber($market['limits']['price']['max'] ?? null),
                             'max_amount' => self::nonNegativeNumber($market['limits']['amount']['max'] ?? null),

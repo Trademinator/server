@@ -381,10 +381,11 @@ class ExchangeRepository extends BaseRepository
                 'This exchange adapter does not offer the candle data required by this page.', 422);
         }
         $result = [];
-        // Bitso publishes the XRP amount increment in the currency catalogue.
+        // Bitso supplies missing base increments here. NDAX publishes the CAD
+        // product tick separately from the SOL/CAD instrument's price tick.
         // Keep the compact pair listing usable if that optional request fails.
         $currencies = [];
-        if ($client instanceof ccxt\bitso) {
+        if ($client instanceof ccxt\bitso || $client instanceof ccxt\ndax) {
             try {
                 $currencies = $client->fetch_currencies();
             } catch (\Throwable) {
@@ -396,8 +397,11 @@ class ExchangeRepository extends BaseRepository
             $symbol = $market['symbol'] ?? null;
             if (is_string($symbol) && ($market['spot'] ?? ($market['type'] ?? null) === 'spot') === true) {
                 $precision = $market['precision'] ?? [];
-                if (isset($currencies[$market['base'] ?? '']['precision'])) {
+                if ($client instanceof ccxt\bitso && isset($currencies[$market['base'] ?? '']['precision'])) {
                     $precision['amount'] ??= $currencies[$market['base']]['precision'];
+                }
+                if ($client instanceof ccxt\ndax && ($description['precisionMode'] ?? null) === ccxt\TICK_SIZE) {
+                    $precision['quote'] = $currencies[$market['quote'] ?? '']['precision'] ?? null;
                 }
                 $result[$symbol] = ['spot' => true, 'precision' => $precision,
                     'active' => $market['active'] ?? null, 'limits' => $market['limits'] ?? [],

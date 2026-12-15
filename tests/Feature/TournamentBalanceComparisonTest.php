@@ -12,6 +12,7 @@ use App\Domain\MarketData\MarketCatalog;
 use App\Repositories\ExchangeRepository;
 use App\Repositories\TickerRepository;
 use ccxt\bitso;
+use ccxt\ndax;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Tests\Support\IntelligenceFixtures;
@@ -103,6 +104,19 @@ it('chooses higher eligible earnings over precision, carries inventory across fo
     expect($tie['validation_leader'])->toBeNull()->and($tie['balance_tie'])->toHaveCount(2);
     unset($thresholds['balance']['windows']['f1']);
     expect($simulate(false, $thresholds)['validation_leader'])->toBeNull();
+});
+
+it('reads the NDAX CAD product increment separately from the instrument price and quantity increments', function () {
+    $client = Mockery::mock(ndax::class)->makePartial();
+    $client->shouldReceive('describe')->andReturn(['has' => ['spot' => true, 'fetchOHLCV' => true], 'precisionMode' => \ccxt\TICK_SIZE]);
+    $client->shouldReceive('fetch_currencies')->once()->andReturn(['CAD' => ['precision' => 1.0e-8], 'SOL' => ['precision' => 0.1]]);
+    $client->shouldReceive('fetch_markets')->once()->andReturn([['symbol' => 'SOL/CAD', 'base' => 'SOL', 'quote' => 'CAD', 'spot' => true,
+        'precision' => ['price' => 0.01, 'amount' => 0.000001], 'limits' => ['amount' => ['min' => 0.01], 'cost' => ['min' => null]]]]);
+    $repo = app(ExchangeRepository::class);
+    (new ReflectionProperty($repo, 'ccxtExchange'))->setValue($repo, $client);
+    $book = $repo->spotMarkets()['SOL/CAD'];
+    expect($book['precision'])->toBe(['price' => 0.01, 'amount' => 0.000001, 'quote' => 1.0e-8])
+        ->and($book['limits']['cost']['min'])->toBeNull();
 });
 
 it('keeps the Bitso currency step and both fee rates for balance comparisons', function () {

@@ -75,6 +75,9 @@
                                         <small>Incomplete evaluation</small>
                                     @endif
                                     @if(isset($leader['balance_policy']))
+                                        @if(!empty($leader['balance_policy']['rules']['assumptions']))
+                                            <small class="owner-warning">Uses research assumptions · see run details</small>
+                                        @endif
                                         @if(isset($leader['validation_balance']['realized_profit']))
                                             <small>Realized profit {{ \App\Helpers\Decimal::format($leader['validation_balance']['realized_profit'], 4) }} {{ $leader['balance_policy']['quote_asset'] }} · {{ \App\Helpers\Decimal::format($leader['validation_balance']['base'], 8) }} {{ $leader['balance_policy']['base_asset'] }} held</small>
                                         @elseif($leader['balance_tie'])
