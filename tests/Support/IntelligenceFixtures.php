@@ -2,14 +2,23 @@
 
 namespace Tests\Support;
 
+use App\Domain\Client\RiskFactorCalculator;
 use App\Domain\Features\FeatureBuilder;
 use App\Domain\Features\FeatureEngine;
+use App\Domain\Intelligence\TournamentBalanceComparison;
 use App\Domain\MarketData\CandleTimeframe;
+use App\Domain\MarketData\ExchangeMetadata;
+use App\Domain\MarketData\MarketCatalog;
 use App\Domain\Research\DatasetStore;
 use App\Domain\Research\SemanticLabels;
+use App\Models\Exchange;
 use App\Models\Ticker;
+use App\Repositories\ExchangeRepository;
+use App\Repositories\TickerRepository;
+use Generator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Mockery;
 
 final class IntelligenceFixtures
 {
@@ -51,6 +60,37 @@ final class IntelligenceFixtures
         DB::table('research_datasets')->insert(['dataset_id' => $id, 'manifest' => json_encode($manifest), 'created_at' => now()]);
 
         return $manifest;
+    }
+
+    /** Provide varied decision boundaries and a local market for tests requiring a unique Action leader. */
+    public static function balanceMarket(array &$rows): void
+    {
+        foreach ($rows as $i => &$row) {
+            if ($i >= 80 && $i < 180 && $i % 7 === 0) {
+                $row['vector'][0] = [0.24, 0.28, 0.76][$i % 3];
+            }
+        }
+        unset($row);
+        Exchange::query()->firstOrCreate(['class' => 'kraken'], ['name' => 'Kraken']);
+        $metadata = Mockery::mock(ExchangeMetadata::class);
+        $metadata->shouldReceive('assertUsable')->andReturn(['name' => 'Kraken']);
+        $exchange = Mockery::mock(ExchangeRepository::class);
+        $exchange->shouldReceive('setExchange')->andReturnNull();
+        $exchange->shouldReceive('describe')->andReturn(['timeframes' => ['1m' => 1], 'precisionMode' => \ccxt\TICK_SIZE]);
+        $exchange->shouldReceive('spotMarkets')->andReturn(['BTC/USD' => [
+            'spot' => true, 'maker' => 0.001, 'taker' => 0.002, 'feeSide' => 'quote', 'percentage' => true,
+            'precision' => ['price' => 0.01, 'amount' => 0.00001], 'limits' => ['amount' => ['min' => 0.0001], 'cost' => ['min' => 1]],
+        ]]);
+        $history = Mockery::mock(TickerRepository::class);
+        $history->shouldReceive('streamHistory')->andReturnUsing(static function ($exchange, $symbol, $period, $from, $to): Generator {
+            for ($at = $from; $at <= $to; $at += 60000) {
+                $minute = intdiv($at - self::START, 60000);
+                $price = (string) (100 + $minute % 4 + ($minute < 120 ? [1, 15, 0] : [1, 4, 0])[$minute % 3]);
+                yield $at => ['open' => $price, 'close' => $price, 'high' => '120', 'low' => '90', 'volume' => (string) (100 + $minute)];
+            }
+        });
+        app()->instance(TournamentBalanceComparison::class, new TournamentBalanceComparison(new MarketCatalog($exchange, $metadata),
+            $history, new CandleTimeframe, new RiskFactorCalculator));
     }
 
     public static function candles(int $count = 110): void

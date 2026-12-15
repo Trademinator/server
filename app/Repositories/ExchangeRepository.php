@@ -381,11 +381,29 @@ class ExchangeRepository extends BaseRepository
                 'This exchange adapter does not offer the candle data required by this page.', 422);
         }
         $result = [];
+        // Bitso publishes the XRP amount increment in the currency catalogue.
+        // Keep the compact pair listing usable if that optional request fails.
+        $currencies = [];
+        if ($client instanceof ccxt\bitso) {
+            try {
+                $currencies = $client->fetch_currencies();
+            } catch (\Throwable) {
+                $currencies = [];
+            }
+        }
+        $fees = $description['fees']['trading'] ?? [];
         foreach ($this->spotMarketRows($this->spotParameters()) as $market) {
             $symbol = $market['symbol'] ?? null;
             if (is_string($symbol) && ($market['spot'] ?? ($market['type'] ?? null) === 'spot') === true) {
-                $result[$symbol] = ['spot' => true, 'precision' => $market['precision'] ?? [],
+                $precision = $market['precision'] ?? [];
+                if (isset($currencies[$market['base'] ?? '']['precision'])) {
+                    $precision['amount'] ??= $currencies[$market['base']]['precision'];
+                }
+                $result[$symbol] = ['spot' => true, 'precision' => $precision,
                     'active' => $market['active'] ?? null, 'limits' => $market['limits'] ?? [],
+                    'maker' => $market['maker'] ?? $fees['maker'] ?? null,
+                    'feeSide' => $market['feeSide'] ?? $fees['feeSide'] ?? null,
+                    'percentage' => $market['percentage'] ?? $fees['percentage'] ?? null,
                     'taker' => $market['taker'] ?? null];
             }
         }

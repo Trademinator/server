@@ -170,6 +170,9 @@ final class OwnerTournamentReport
                             'complete' => $task['complete_evaluation'],
                             'shadow_requirement' => $summary['requirements'][$target],
                             'relative_holdout' => $task['relative_holdout'] ?? null,
+                            'balance_policy' => $task['balance_policy'] ?? null,
+                            'balance_tie' => $task['balance_tie'] ?? [],
+                            'validation_balance' => $task['candidates'][$validation]['validation']['balance'] ?? null,
                         ];
                     }
                 }

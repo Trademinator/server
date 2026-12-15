@@ -59,7 +59,21 @@ final class FairTournamentRanking
             $reasons[] = 'insufficient_directional_evidence';
         }
 
-        return ['complete' => $complete, 'validation_eligible' => $reasons === [], 'failed_gates' => $reasons,
+        $balance = null;
+        if ($target === 'action' && isset($thresholds['balance'])) {
+            $balance = TournamentBalanceReplay::run($thresholds['balance'], $folds);
+            if ($balance['status'] !== 'evaluated') {
+                $reasons[] = $balance['reason'];
+            }
+            foreach ($evaluated as $fold) {
+                if (! is_numeric($fold['macro_f1'] ?? null) || ! RelativePrimaryQuality::measurable($fold, 'action')) {
+                    $reasons[] = 'missing_action_quality';
+                    break;
+                }
+            }
+        }
+
+        return [...($balance === null ? [] : ['balance' => $balance]), 'complete' => $complete, 'validation_eligible' => $reasons === [], 'failed_gates' => $reasons,
             'walk_forward_mean' => $mean, 'walk_forward_min' => $minimum, 'walk_forward_coverage' => $coverage,
             'walk_forward_baseline' => $reference, 'baseline_margin' => $reference !== null && $mean !== null ? $mean - $reference : null,
             'evaluated_folds' => count($evaluated), 'directional_predictions' => $directions, 'directional_wilson_lower_95' => $wilson,
@@ -71,6 +85,20 @@ final class FairTournamentRanking
         uksort($variants, static function (string $left, string $right) use ($variants): int {
             $a = $variants[$left]['validation'];
             $b = $variants[$right]['validation'];
+            if (isset($a['balance'], $b['balance'])) {
+                $qualified = $b['validation_eligible'] <=> $a['validation_eligible'];
+                if ($qualified !== 0) {
+                    return $qualified;
+                }
+                $available = ($b['balance']['status'] === 'evaluated') <=> ($a['balance']['status'] === 'evaluated');
+                if ($available !== 0) {
+                    return $available;
+                }
+                if ($a['balance']['status'] === 'evaluated') {
+                    // The identifier stabilizes display and equivalent parameter variants only.
+                    return TournamentBalanceReplay::compare($b['balance'], $a['balance']) ?: strcmp($left, $right);
+                }
+            }
             foreach (['validation_eligible', 'complete', 'walk_forward_mean', 'walk_forward_min', 'walk_forward_coverage'] as $key) {
                 $cmp = ($b[$key] ?? -1) <=> ($a[$key] ?? -1);
                 if ($cmp) {
@@ -102,6 +130,15 @@ final class FairTournamentRanking
                 || ! is_numeric($holdout['directional_wilson_lower_95'] ?? null)
                 || $holdout['directional_wilson_lower_95'] < $thresholds['minimum_directional_wilson_lower_95'])) {
             $reasons[] = 'holdout_directional_evidence_not_established';
+        }
+
+        if ($target === 'action' && isset($thresholds['balance'])) {
+            if (! is_numeric($holdout['macro_f1'] ?? null)) {
+                $reasons[] = 'missing_action_quality';
+            }
+            if (($holdout['balance']['status'] ?? null) !== 'evaluated') {
+                $reasons[] = 'holdout_balance_unavailable';
+            }
         }
 
         return ['holdout_confirmed' => $reasons === [], 'holdout_failed_gates' => $reasons];

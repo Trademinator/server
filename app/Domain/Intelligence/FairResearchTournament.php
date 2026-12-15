@@ -28,6 +28,7 @@ final class FairResearchTournament
         private TournamentRunStore $runs,
         private FairCandidateEvaluator $evaluator,
         private FairIncumbentComparison $incumbent,
+        private TournamentBalanceComparison $balances,
     ) {}
 
     public function run(string $cohortHash, int $budgetSeconds = 600, bool $isolate = true): array
@@ -54,7 +55,7 @@ final class FairResearchTournament
     }
 
     /** Freeze all candidate parameters before either foreground or distributed evaluation. */
-    public function manifest(string $hash, array $cohort, ?int $budget, string $mode): array
+    public function manifest(string $hash, array $cohort, ?int $budget, string $mode, ?array $balance = null): array
     {
         $registry = AlgorithmRegistry::current();
         $runtime = FairCandidateEvaluator::runtime();
@@ -94,6 +95,7 @@ final class FairResearchTournament
                 }
             }
         }
+        $thresholds['action']['balance'] = $balance ?? $this->balances->freeze($cohort);
         $pin = $this->incumbent->pin($cohort);
 
         return [
@@ -105,7 +107,7 @@ final class FairResearchTournament
             'execution_mode' => $mode, 'maximum_variants_per_algorithm' => self::MAX_VARIANTS,
             'candidate_seconds' => self::CANDIDATE_SECONDS, 'evaluation_budget_seconds' => $budget,
             'seed_policy' => 'mt19937_fixed_by_version_target_split_role_independent_of_holdout_labels_php_tensor_only',
-            'selection_policy' => RelativePrimaryQuality::SELECTION_POLICY,
+            'selection_policy' => TournamentBalanceComparison::SELECTION,
             'incumbent' => $pin, 'qualification' => 'research_only_not_production_evidence',
         ];
     }
@@ -205,7 +207,25 @@ final class FairResearchTournament
             $validationLeader = null;
         }
 
+        $balancePolicy = $thresholds['balance'] ?? null;
+        $tied = [];
+        if ($balancePolicy !== null && $validationLeader !== null) {
+            $best = $ranked[$validationLeader]['validation']['balance'];
+            foreach ($ranked as $name => $entry) {
+                if ($entry['validation']['validation_eligible'] && TournamentBalanceReplay::compare($entry['validation']['balance'], $best) === 0) {
+                    $tied[] = $name;
+                }
+            }
+            if (count($tied) > 1) {
+                $validationLeader = null;
+            }
+        }
+
         return [
+            ...($balancePolicy === null ? [] : [
+                'balance_policy' => array_diff_key($balancePolicy, ['windows' => true]),
+                'balance_tie' => count($tied) > 1 ? $tied : [],
+            ]),
             'target_sha256' => $task['target_sha256'], 'holdout_split_sha256' => $holdout['split_sha256'],
             'excluded' => $task['excluded'], 'legacy_action_times' => $task['legacy_action_times'],
             'complete_search' => $allComplete, 'fold_baselines' => $baselines,
@@ -228,6 +248,9 @@ final class FairResearchTournament
             $result = $candidate['validation']['complete']
                 ? $evaluate($algorithm, $variant)
                 : ['status' => 'unavailable', 'reason' => 'validation_incomplete', 'score' => null, 'split_sha256' => $holdout['split_sha256']];
+            if (isset($thresholds['balance'])) {
+                $result['balance'] = TournamentBalanceReplay::run($thresholds['balance'], [$result]);
+            }
             $candidate['holdout'] = $result;
             $allHoldoutsComplete = $allHoldoutsComplete && ($result['status'] ?? null) === 'evaluated';
             $candidate += FairTournamentRanking::confirm($result, $target, $thresholds);
@@ -238,7 +261,9 @@ final class FairResearchTournament
             $candidate['eligible'] = $candidate['eligible'] && $allHoldoutsComplete;
         }
         unset($candidate);
-        $relative = FairTournamentRanking::usesRelativeQuality($thresholds);
+        // Directional precision remains an evidence gate. Another learner's higher
+        // precision cannot override the balance ranking of qualified candidates.
+        $relative = FairTournamentRanking::usesRelativeQuality($thresholds) && ! isset($thresholds['balance']);
         $relativeHoldout = $relative ? RelativePrimaryQuality::research($target, $validationLeader, $candidates, $allComplete && $allHoldoutsComplete) : null;
         if ($relative && $validationLeader !== null && ($relativeHoldout['quality_gate_passed'] ?? null) !== true) {
             $candidates[$validationLeader]['holdout_confirmed'] = false;
@@ -307,6 +332,22 @@ final class FairResearchTournament
             'retain_observations' => $retain,
             ...($retainFit ? ['retain_fitted_state' => true] : []),
         ];
+        if ($target === 'action' && isset($thresholds['balance']['windows'][$splitHash])) {
+            $input['balance_queries'] = [];
+            $input['balance_times'] = [];
+            $scored = array_flip($split['test']);
+            foreach ($thresholds['balance']['windows'][$splitHash] as $offset => $frame) {
+                $index = $split['test'][0] + $offset;
+                $row = $rows[$index];
+                if ($row['decision_at_ms'] !== $frame['decision_at_ms']) {
+                    throw new RuntimeException('Balance evidence does not match the frozen sample.');
+                }
+                $input['balance_times'][] = $row['decision_at_ms'];
+                if (! isset($scored[$index])) {
+                    $input['balance_queries'][] = array_intersect_key($row, array_flip(['vector', 'feature_weights', 'decision_at_ms']));
+                }
+            }
+        }
         $failure = static fn (string $reason): array => [
             'status' => 'unavailable', 'reason' => $reason, 'score' => null,
             'algorithm' => $algorithm, 'target' => $target, 'variant_id' => $variant, 'split_sha256' => $splitHash,

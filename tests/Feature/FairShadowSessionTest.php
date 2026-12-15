@@ -51,6 +51,7 @@ function fairShadowSource(bool $conflictingOutcomes = false): array
     $source = IntelligenceFixtures::snapshot(240);
     $dir = app(DatasetStore::class)->directory($source['dataset_id']);
     $rows = array_map(fn ($line) => json_decode($line, true, flags: JSON_THROW_ON_ERROR), file($dir.'/rows.jsonl'));
+    IntelligenceFixtures::balanceMarket($rows);
     foreach ($rows as &$row) {
         $row['action_label_available_at_ms'] = $row['label_available_at_ms'];
         if ($conflictingOutcomes) {

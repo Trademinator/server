@@ -8,6 +8,7 @@ use App\Domain\Intelligence\IntelligenceTrainer;
 use App\Domain\Intelligence\ModelStore;
 use App\Domain\Intelligence\RelativePrimaryQuality;
 use App\Domain\Intelligence\ResearchAlgorithmParameters;
+use App\Domain\Intelligence\TournamentBalanceComparison;
 use App\Domain\Intelligence\TournamentComparison;
 use App\Domain\Research\DatasetStore;
 use Illuminate\Support\Facades\DB;
@@ -45,7 +46,7 @@ it('freezes equal search spaces, selects only on folds and repeats seeded observ
     $report = $service->run($hash, 90, isolate: false);
     $saved = DB::table('intelligence_tournament_runs')->where('run_id', $report['run_id'])->first();
     $manifest = json_decode($saved->manifest, true, flags: JSON_THROW_ON_ERROR);
-    expect($manifest['selection_policy'])->toBe(RelativePrimaryQuality::SELECTION_POLICY)
+    expect($manifest['selection_policy'])->toBe(TournamentBalanceComparison::SELECTION)
         ->and($manifest['thresholds']['outcome']['quality_policy'])->toBe(RelativePrimaryQuality::VERSION)
         ->and(array_key_exists('minimum_mean_score', $manifest['thresholds']['outcome']))->toBeFalse();
     expect($saved->status)->toBe('completed')

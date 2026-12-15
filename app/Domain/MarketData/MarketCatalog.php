@@ -16,7 +16,7 @@ final class MarketCatalog
 {
     public const EXCHANGES_CACHE = 'trademinator:market-catalog:exchanges:v5';
 
-    public const PAIRS_CACHE_PREFIX = 'trademinator:market-catalog:spot:v7:';
+    public const PAIRS_CACHE_PREFIX = 'trademinator:market-catalog:spot:v8:';
 
     public function __construct(private readonly ExchangeRepository $repository, private readonly ExchangeMetadata $metadata) {}
 
@@ -94,6 +94,14 @@ final class MarketCatalog
                             'active' => is_bool($market['active'] ?? null) ? $market['active'] : null,
                             'min_cost' => self::nonNegativeNumber($market['limits']['cost']['min'] ?? null),
                             'min_amount' => self::nonNegativeNumber($market['limits']['amount']['min'] ?? null),
+                            'amount_step' => self::tickSize($market['precision']['amount'] ?? null, $mode),
+                            'min_price' => self::nonNegativeNumber($market['limits']['price']['min'] ?? null),
+                            'max_price' => self::nonNegativeNumber($market['limits']['price']['max'] ?? null),
+                            'max_amount' => self::nonNegativeNumber($market['limits']['amount']['max'] ?? null),
+                            'max_cost' => self::nonNegativeNumber($market['limits']['cost']['max'] ?? null),
+                            'maker_fee' => self::nonNegativeNumber($market['maker'] ?? null),
+                            'fee_side' => $market['feeSide'] ?? null,
+                            'percentage' => $market['percentage'] ?? null,
                             'taker_fee' => self::takerFee($market['taker'] ?? null, $exchange->class),
                         ];
                     }

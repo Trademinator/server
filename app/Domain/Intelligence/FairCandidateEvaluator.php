@@ -85,6 +85,28 @@ final class FairCandidateEvaluator
                     $observations[] = FairTournamentMetrics::observation($row, $target, $classes, $probs[$i], $input['minimum_probability']);
                 }
             }
+            $actions = null;
+            if (isset($input['balance_times'])) {
+                $signals = array_column($observations, 'predicted', 'decision_at_ms');
+                foreach (array_chunk($input['balance_queries'], 50) as $queries) {
+                    $probabilities = $definition->probabilities($state, $queries, $target, $settings);
+                    if (! array_is_list($probabilities) || count($probabilities) !== count($queries)) {
+                        throw new RuntimeException('Incomplete balance predictions.');
+                    }
+                    foreach ($queries as $i => $row) {
+                        $signals[$row['decision_at_ms']] = FairTournamentMetrics::prediction($classes, $probabilities[$i], $input['minimum_probability'])['predicted'];
+                    }
+                }
+                $actions = '';
+                foreach ($input['balance_times'] as $time) {
+                    if (! array_key_exists($time, $signals) || $time < $cutoff) {
+                        throw new RuntimeException('Missing or premature balance prediction.');
+                    }
+                    $actions .= match ($signals[$time]) {
+                        'buy' => 'B', 'sell' => 'S', 'hodl' => 'H', null => '-',
+                    };
+                }
+            }
             $predictionMs = (hrtime(true) - $predictAt) / 1e6;
             $metrics = FairTournamentMetrics::summarize($observations, $target, $classes);
             $stats = ResearchAlgorithmParameters::measuredStatistics($definition, $state);
@@ -93,6 +115,7 @@ final class FairCandidateEvaluator
                 'fit_ms' => round($fitMs, 1), 'prediction_ms' => round($predictionMs, 1),
                 'peak_memory_mb' => round(memory_get_peak_usage(true) / 1048576, 1),
                 'statistics' => $stats,
+                ...($actions !== null ? ['balance_actions' => $actions] : []),
                 ...($input['retain_observations'] ? ['observations' => $observations] : []),
                 ...($fit !== null ? ['fitted_artifact' => $fit] : []),
             ];

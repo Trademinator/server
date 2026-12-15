@@ -74,7 +74,17 @@
                                     @elseif (!$leader['complete'])
                                         <small>Incomplete evaluation</small>
                                     @endif
+                                    @if(isset($leader['balance_policy']))
+                                        @if(isset($leader['validation_balance']['realized_profit']))
+                                            <small>Realized profit {{ \App\Helpers\Decimal::format($leader['validation_balance']['realized_profit'], 4) }} {{ $leader['balance_policy']['quote_asset'] }} · {{ \App\Helpers\Decimal::format($leader['validation_balance']['base'], 8) }} {{ $leader['balance_policy']['base_asset'] }} held</small>
+                                        @elseif($leader['balance_tie'])
+                                            <small>Tied profit and holdings</small>
+                                        @else
+                                            <small>No qualified profit winner</small>
+                                        @endif
+                                    @else
                                     @include('owner.tournaments.relative-quality',['quality'=>$leader['relative_holdout'] ?? null,'note'=>'Research holdout comparison only.'])
+                                    @endif
                                     @include('owner.tournaments.shadow-requirement',['requirement'=>$leader['shadow_requirement']])
                                 @else
                                     <small>{{ $run['kind'] === 'legacy' ? 'Legacy — not a fair ranking' : 'No verified terminal ranking' }}</small>

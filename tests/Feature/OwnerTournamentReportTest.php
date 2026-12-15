@@ -49,6 +49,7 @@ function ownerTournamentSource(): array
     $source = IntelligenceFixtures::snapshot(240);
     $dir = app(DatasetStore::class)->directory($source['dataset_id']);
     $rows = array_map(fn ($line) => json_decode($line, true, flags: JSON_THROW_ON_ERROR), file($dir.'/rows.jsonl'));
+    IntelligenceFixtures::balanceMarket($rows);
     foreach ($rows as &$row) {
         $row['action_label_available_at_ms'] = $row['label_available_at_ms'];
     }
@@ -127,6 +128,7 @@ it('renders live durable progress, then exact stored rankings, worker history, a
     $this->get('/owner/tournaments?scope=history&q='.$run)->assertOk()->assertSee($expected);
     $this->get('/owner/tournaments/'.$run)->assertOk()->assertSee($expected)->assertSee('Relative holdout confirmation')
         ->assertSee('No minimum primary score or mandatory improvement margin')->assertSee('Outcome leaderboard')->assertSee('Action leaderboard')
+        ->assertSee('Realized profit from completed sales')->assertSee('BTC held')->assertSee('Independent holdout')
         ->assertSee('Fit pointer matches stored digest')->assertSee('Worker participation')->assertSee('Frozen research thresholds')
         ->assertSee('Candidate parameters and fold evidence')->assertSee('Production promotion: not authorized')->assertSee($stored->report_sha256)
         ->assertDontSee('data-tournament-progress=', false)->assertDontSee('artifact_base64')->assertDontSee('lease_token');

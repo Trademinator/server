@@ -8,6 +8,7 @@ use App\Domain\Intelligence\ModelStore;
 use App\Domain\Intelligence\RelativePrimaryQuality;
 use App\Domain\Intelligence\ResearchAlgorithmParameters;
 use App\Domain\Intelligence\ResearchTournament;
+use App\Domain\Intelligence\TournamentBalanceComparison;
 use App\Domain\Intelligence\TournamentComparison;
 use App\Domain\Intelligence\TournamentShadow;
 use App\Domain\MarketData\MarketPurge;
@@ -103,15 +104,16 @@ it('runs the same frozen evaluation through independent durable jobs and retains
     expect(hash('sha256', $stored->report))->toBe($stored->report_sha256);
     $report = json_decode($stored->report, true, flags: JSON_THROW_ON_ERROR);
     $manifest = json_decode($stored->manifest, true, flags: JSON_THROW_ON_ERROR);
-    expect($manifest['distributed_policy']['version'])->toBe('durable-steps-relative-v2')
-        ->and($manifest['selection_policy'])->toBe(RelativePrimaryQuality::SELECTION_POLICY);
+    expect($manifest['distributed_policy']['version'])->toBe(TournamentBalanceComparison::DISTRIBUTED)
+        ->and($manifest['selection_policy'])->toBe(TournamentBalanceComparison::SELECTION);
     foreach (['outcome', 'action'] as $target) {
         $a = $foreground['tasks'][$target];
         $b = $report['tasks'][$target];
         expect($b['complete_evaluation'])->toBeTrue()
             ->and($b['validation_rank'])->toBe($a['validation_rank'])
             ->and($b['research_leader'])->toBe($a['research_leader'])
-            ->and($b['relative_holdout'])->toEqual($a['relative_holdout'])
+            ->and($b['relative_holdout'] ?? null)->toEqual($a['relative_holdout'] ?? null)
+            ->and($b['balance_policy'] ?? null)->toEqual($a['balance_policy'] ?? null)
             ->and($b['production_eligible'])->toBeFalse();
         foreach ($a['candidates'] as $algorithm => $candidate) {
             expect($b['candidates'][$algorithm]['selected_variant'])->toBe($candidate['selected_variant'])
@@ -329,16 +331,20 @@ it('preserves incomplete evaluation and refuses a champion when a required fold 
     $this->assertDatabaseEmpty('intelligence_heads');
 })->skip(fn () => extension_loaded('tensor'), 'Native tensor deterministic fitting is not qualified.');
 
-it('continues a previously frozen distributed v1 manifest without imposing the new quality policy', function () {
+it('continues a frozen distributed run under its original selection policy', function (string $version) {
     $service = app(DistributedTournament::class);
     $id = $service->start(distributedCohort());
     $row = DB::table('intelligence_tournament_runs')->where('run_id', $id)->first();
     $manifest = json_decode($row->manifest, true, flags: JSON_THROW_ON_ERROR);
     // Simulate the manifest produced by the previous deployed release.
-    $manifest['distributed_policy']['version'] = 'durable-steps-v1';
-    $manifest['selection_policy'] = 'folds_only_variant_and_algorithm_selection_single_selected_variant_holdout_no_fallback';
-    foreach (TournamentComparison::TARGETS as $target => $_) {
-        $manifest['thresholds'][$target] = ResearchAlgorithmParameters::validationThresholds($target);
+    $manifest['distributed_policy']['version'] = $version;
+    unset($manifest['thresholds']['action']['balance']);
+    $manifest['selection_policy'] = RelativePrimaryQuality::SELECTION_POLICY;
+    if ($version === 'durable-steps-v1') {
+        $manifest['selection_policy'] = 'folds_only_variant_and_algorithm_selection_single_selected_variant_holdout_no_fallback';
+        foreach (TournamentComparison::TARGETS as $target => $_) {
+            $manifest['thresholds'][$target] = ResearchAlgorithmParameters::validationThresholds($target);
+        }
     }
     $bytes = ComparisonDigest::encode($manifest);
     DB::table('intelligence_tournament_runs')->where('run_id', $id)->update(['manifest' => $bytes, 'manifest_sha256' => hash('sha256', $bytes)]);
@@ -348,4 +354,4 @@ it('continues a previously frozen distributed v1 manifest without imposing the n
     expect(savedStep($job->stepId)->status)->toBe('completed')
         ->and(savedStep($job->stepId)->attempts)->toBe(1);
     expect(DB::table('intelligence_tournament_runs')->where('run_id', $id)->value('manifest'))->toBe($bytes);
-});
+})->with(['durable-steps-v1', 'durable-steps-relative-v2']);

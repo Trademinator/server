@@ -1,6 +1,6 @@
 <?php $fmt = \App\Domain\Intelligence\OwnerTournamentReport::class; ?>
 <section class="owner-panel" id="{{ $target }}">
-    <h2>{{ ucfirst($target) }} leaderboard · {{ $target === 'outcome' ? 'Macro F1' : 'Directional BUY/SELL precision' }}</h2>
+    <h2>{{ ucfirst($target) }} leaderboard · {{ $target === 'outcome' ? 'Macro F1' : (isset($task['balance_policy']) ? 'Realized profit' : 'Directional BUY/SELL precision') }}</h2>
     <div class="owner-grid">
         <div class="owner-stat"><span>Validation-selected leader</span><strong>{{ $task['validation_leader'] === null ? 'None' : $fmt::label($task['validation_leader']) }}</strong></div>
         <div class="owner-stat"><span>Holdout-confirmed research leader</span><strong>{{ $fmt::label($task['research_leader']) }}</strong></div>
@@ -8,7 +8,10 @@
     </div>
     @include('owner.tournaments.shadow-requirement',['requirement'=>$requirements[$target] ?? null])
     <p class="owner-muted">Current shadow requirement is advisory only. It does not qualify a newly fitted artifact or change the historical tournament ranking.</p>
-    @if($task['research_leader'] === null)
+    @if(isset($task['balance_policy']))
+        @include('owner.tournaments.balances')
+    @endif
+    @if($task['research_leader'] === null && empty($task['balance_tie']) && ($task['balance_policy']['status'] ?? 'ready') === 'ready')
         <p class="owner-notice owner-warning">{{ !$task['complete_evaluation'] ? 'Incomplete validation or holdouts: no champion.' : ($task['validation_leader'] === null ? 'No candidate satisfied the validation selection requirements.' : 'The preselected validation leader failed final holdout confirmation. No holdout-based fallback is permitted.') }}</p>
     @endif
     <p class="owner-muted">Rank order is the persisted validation ranking, never sorted by holdout results. A candidate can pass its own gates without becoming the research leader. Abstentions remain in recall denominators; unavailable metrics are not zero.</p>
@@ -24,7 +27,7 @@
             <small>Variant <code>{{ $c['selected_variant'] }}</code></small></td>
             <td>{{ $fmt::percentage($v['walk_forward_mean'] ?? null) }} / {{ $fmt::percentage($v['walk_forward_coverage'] ?? null) }}<small>Worst fold {{ $fmt::percentage($v['walk_forward_min'] ?? null) }} · baseline {{ $fmt::percentage($v['walk_forward_baseline'] ?? null) }}</small></td>
             <td>{{ $fmt::percentage($h['score'] ?? null) }} / {{ $fmt::percentage($h['coverage'] ?? null) }}<small>{{ $h['supported'] ?? '—' }} supported / {{ $h['evaluated'] ?? '—' }} evaluated · {{ $h['abstained'] ?? '—' }} abstained</small><small>{{ $h['status'] ?? 'Unavailable' }} · {{ $fmt::reason($h['reason'] ?? null) }}</small></td>
-            <td>@if($target==='action'){{ $h['directional_correct'] ?? '—' }}/{{ $h['directional_predictions'] ?? '—' }} correct calls<small>Wilson lower {{ $fmt::percentage($h['directional_wilson_lower_95'] ?? null) }} · recall {{ $fmt::percentage($h['directional_recall'] ?? null) }}</small>@endif
+            <td>@if($target==='action')<small>Holdout F1 {{ $fmt::percentage($h['macro_f1'] ?? null) }}</small>{{ $h['directional_correct'] ?? '—' }}/{{ $h['directional_predictions'] ?? '—' }} correct calls<small>Wilson lower {{ $fmt::percentage($h['directional_wilson_lower_95'] ?? null) }} · recall {{ $fmt::percentage($h['directional_recall'] ?? null) }}</small>@endif
                 <small>Validation ECE {{ $fmt::percentage($v['calibration_error'] ?? null) }} · Holdout ECE {{ $fmt::percentage($h['calibration_error'] ?? null) }}</small></td>
             <td>{{ ($c['eligible'] ?? false) ? 'Individual gates passed' : 'Not qualified' }}
                 <small>Validation: {{ implode(', ', array_map($fmt::reason(...), $v['failed_gates'] ?? [])) ?: 'No failed gates' }}</small>
@@ -37,6 +40,8 @@
     @if(isset($task['relative_holdout']))
         <h3>Relative holdout confirmation</h3>
         @include('owner.tournaments.relative-quality',['quality'=>$task['relative_holdout'],'note'=>'The validation-selected leader must equal or exceed the strongest measurable other learner on the same holdout. No minimum primary score or mandatory improvement margin applies. The holdout cannot select a replacement.'])
+    @elseif(isset($task['balance_policy']))
+        <p class="owner-muted">Macro F1 and directional precision provide qualification evidence. Holdout coverage, calibration and directional evidence must pass before confirmation.</p>
     @else
         <p class="owner-muted">Historical fixed-score research policy. This saved attempt is not recalculated under the new relative policy.</p>
     @endif
@@ -62,6 +67,9 @@
                     @foreach($params as $key=>$param)<dt>{{ $param['label'] ?? $key }}</dt><dd>{{ $fmt::value($param['value'] ?? null) }} · {{ $param['mode'] ?? 'recorded' }}</dd>@endforeach
                 </dl>
                 <p class="owner-muted">Parameters above are the frozen holdout configuration for this variant. Unselected variants were not evaluated on holdout.</p>
+                @if(isset($v['validation']['balance']['realized_profit']))
+                    <p>Realized profit {{ \App\Helpers\Decimal::format($v['validation']['balance']['realized_profit'], 6) }} {{ $task['balance_policy']['quote_asset'] }} · {{ \App\Helpers\Decimal::format($v['validation']['balance']['base'], 8) }} {{ $task['balance_policy']['base_asset'] }} held</p>
+                @endif
                 <p>Validation: {{ $fmt::percentage($v['validation']['walk_forward_mean'] ?? null) }} · {{ ($v['validation']['validation_eligible'] ?? false) ? 'Eligible' : 'Not eligible' }} · {{ implode(', ', array_map($fmt::reason(...),$v['validation']['failed_gates'] ?? [])) ?: 'No failed gates' }}</p>
                 <div class="owner-scroll"><table class="owner-table"><thead><tr><th>Fold</th><th>Result</th><th>Score / coverage</th><th>Evaluated / abstained</th><th>Fit / prediction ms</th><th>Peak MiB / seed</th><th>Parameters</th></tr></thead><tbody>
                     @foreach($v['folds'] ?? [] as $fold)
