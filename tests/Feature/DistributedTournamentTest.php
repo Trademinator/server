@@ -294,6 +294,27 @@ it('starts only subscribed ready selected-period heads with present source artif
     $this->assertDatabaseCount('tournament_distributed_runs', 1);
     $this->assertDatabaseHas('intelligence_tournament_runs', ['dataset_id' => $source['dataset_id'], 'status' => 'running']);
     $this->assertDatabaseCount('intelligence_heads', 1);
+
+    // Completed profit research is idempotent for this head. A historical
+    // precision-only result for the same dataset still needs a profit run.
+    $run = DB::table('intelligence_tournament_runs')->where('dataset_id', $source['dataset_id'])->sole();
+    DB::table('tournament_evaluation_steps')->where('run_id', $run->run_id)->update(['status' => 'completed']);
+    DB::table('tournament_distributed_runs')->where('run_id', $run->run_id)->update(['phase' => 'completed', 'active_market_key' => null]);
+    DB::table('intelligence_tournament_runs')->where('run_id', $run->run_id)->update(['status' => 'completed']);
+    $this->artisan('trademinator:tournament-dispatch', ['--eligible' => true])->assertSuccessful();
+    $this->assertDatabaseCount('tournament_distributed_runs', 1);
+
+    $manifest = json_decode($run->manifest, true, flags: JSON_THROW_ON_ERROR);
+    $manifest['selection_policy'] = RelativePrimaryQuality::SELECTION_POLICY;
+    $manifest['distributed_policy']['version'] = 'durable-steps-relative-v2';
+    unset($manifest['thresholds']['action']['balance']);
+    $bytes = ComparisonDigest::encode($manifest);
+    DB::table('intelligence_tournament_runs')->where('run_id', $run->run_id)->update([
+        'manifest' => $bytes, 'manifest_sha256' => hash('sha256', $bytes),
+    ]);
+    $this->artisan('trademinator:tournament-dispatch', ['--eligible' => true])->assertSuccessful();
+    $this->assertDatabaseCount('tournament_distributed_runs', 2);
+    $this->assertDatabaseHas('intelligence_tournament_runs', ['dataset_id' => $source['dataset_id'], 'status' => 'running']);
 });
 
 it('preserves incomplete evaluation and refuses a champion when a required fold exhausts retries', function () {

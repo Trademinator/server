@@ -3,7 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Domain\Intelligence\DistributedTournament;
-use App\Domain\Intelligence\RelativePrimaryQuality;
+use App\Domain\Intelligence\TournamentBalanceComparison;
 use App\Domain\Intelligence\TournamentComparison;
 use App\Domain\Intelligence\TournamentDispatchCandidates;
 use Illuminate\Console\Command;
@@ -46,7 +46,7 @@ final class DispatchFairTournament extends Command
                     if (DB::table('tournament_distributed_runs')->where('active_market_key', $head->market_key)->exists()
                         || DB::table('intelligence_tournament_runs as r')->join('tournament_distributed_runs as d', 'd.run_id', '=', 'r.run_id')
                             ->where('r.dataset_id', $head->dataset_id)->where('d.phase', 'completed')
-                            ->where('r.manifest->selection_policy', RelativePrimaryQuality::SELECTION_POLICY)->exists()) {
+                            ->where('r.manifest->selection_policy', TournamentBalanceComparison::SELECTION)->exists()) {
                         continue;
                     }
                     try {
