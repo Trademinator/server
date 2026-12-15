@@ -12,9 +12,9 @@
         @if(!$detail['history_integrity_current'])<p class="owner-notice owner-warning" role="alert">History revision invalidated collected evidence. Recorded metrics are historical and not qualification evidence.</p>@endif
         <dl class="owner-details">
             <dt>Session</dt><dd><code>{{ $detail['session_id'] }}</code></dd>
-            <dt>Challenger</dt><dd>{{ $fmt::label($m['algorithm']) }} · variant <code>{{ $m['variant_id'] }}</code></dd>
-            <dt>Exact evaluated fit</dt><dd><code>{{ $m['fit']['sha256'] }}</code></dd>
-            <dt>Pinned incumbent</dt><dd><code>{{ $m['incumbent']['model_id'] }}</code> · {{ isset($m['incumbent']['algorithms'][$m['target']]) ? $fmt::label($m['incumbent']['algorithms'][$m['target']]) : 'Unrecorded' }}<br>Artifact <code>{{ $m['incumbent']['artifact_sha256'] }}</code></dd>
+            <dt>Challenger</dt><dd>{{ isset($m['algorithm']) ? $fmt::label($m['algorithm']) : 'Unrecorded' }} · variant <code>{{ $m['variant_id'] ?? 'Unrecorded' }}</code></dd>
+            <dt>Exact evaluated fit</dt><dd><code>{{ $m['fit']['sha256'] ?? 'Unrecorded' }}</code></dd>
+            <dt>Pinned incumbent</dt><dd><code>{{ $m['incumbent']['model_id'] ?? 'Unrecorded' }}</code> · {{ isset($m['incumbent']['algorithms'][$m['target']]) ? $fmt::label($m['incumbent']['algorithms'][$m['target']]) : 'Unrecorded' }}<br>Artifact <code>{{ $m['incumbent']['artifact_sha256'] ?? 'Unrecorded' }}</code></dd>
             <dt>Incumbent identity now</dt><dd>{{ $detail['incumbent_still_current'] ? 'Pinned head still current' : 'Pinned head has changed or is unavailable — historical paired evidence only' }}</dd>
             <dt>Publication / observation grid</dt><dd><x-display-time :value="$m['published_at_ms']" unit="milliseconds" /> · <x-display-time :value="$m['first_decision_ms']" unit="milliseconds" /> → <x-display-time :value="$m['last_decision_ms']" unit="milliseconds" /></dd>
             <dt>Scoring deadline</dt><dd><x-display-time :value="$m['score_until_ms']" unit="milliseconds" /></dd>
@@ -48,6 +48,7 @@
             @endforeach
         </tbody></table></div>
         <p>Challenger minus incumbent score: {{ $fmt::percentage($detail['score_delta']) }} (percentage-point difference).</p>
+        @include('owner.tournaments.relative-quality',['quality'=>$detail['relative_quality'] ?? null,'note'=>'Equal or better than the actual incumbent satisfies the primary quality gate only. Keep the incumbent on a tie. Evidence, readiness, risk and promotion requirements remain separate.'])
         <dl class="owner-details">@foreach($detail['paired_counts'] as $key=>$value)<dt>{{ str_replace('_',' ',$key) }}</dt><dd>{{ $value }}</dd>@endforeach</dl>
         @foreach(['incumbent','challenger'] as $arm)
             <details class="owner-tournament-details"><summary>{{ ucfirst($arm) }} class metrics and calibration</summary>

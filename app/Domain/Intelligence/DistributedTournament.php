@@ -96,7 +96,7 @@ final class DistributedTournament
                     }
                     $manifest = $this->fair->manifest($hash, $cohort, null, 'distributed');
                     $manifest['distributed_policy'] = [
-                        'version' => 'durable-steps-v1', 'job_timeout_seconds' => self::JOB_TIMEOUT,
+                        'version' => 'durable-steps-relative-v2', 'job_timeout_seconds' => self::JOB_TIMEOUT,
                         'running_lease_seconds' => self::RUNNING_LEASE, 'queued_lease_seconds' => self::QUEUED_LEASE,
                         'maximum_attempts_per_step' => self::MAX_ATTEMPTS, 'maximum_dispatches_per_step' => self::MAX_DISPATCHES,
                         'retained_fit_version' => EvaluatedResearchFit::VERSION,
@@ -336,10 +336,18 @@ final class DistributedTournament
         if (($manifest['execution_mode'] ?? null) !== 'distributed' || ($manifest['evaluator_version'] ?? null) !== FairResearchTournament::VERSION
             || ($manifest['metrics_version'] ?? null) !== FairTournamentMetrics::VERSION || ($manifest['cohort_sha256'] ?? null) !== $record->cohort_sha256
             || ($manifest['candidate_seconds'] ?? null) !== FairResearchTournament::CANDIDATE_SECONDS
-            || ($manifest['distributed_policy']['version'] ?? null) !== 'durable-steps-v1'
+            || ! in_array($manifest['distributed_policy']['version'] ?? null, ['durable-steps-v1', 'durable-steps-relative-v2'], true)
             || ($manifest['distributed_policy']['job_timeout_seconds'] ?? null) !== self::JOB_TIMEOUT
             || ($manifest['distributed_policy']['running_lease_seconds'] ?? null) !== self::RUNNING_LEASE) {
             throw new RuntimeException('Distributed run evaluator is incompatible.');
+        }
+
+        foreach (TournamentComparison::TARGETS as $target => $_) {
+            $relative = FairTournamentRanking::usesRelativeQuality($manifest['thresholds'][$target] ?? []);
+            if ($relative !== ($manifest['distributed_policy']['version'] === 'durable-steps-relative-v2')
+                || ($relative && ($manifest['selection_policy'] ?? null) !== RelativePrimaryQuality::SELECTION_POLICY)) {
+                throw new RuntimeException('Distributed run ranking policy is incompatible.');
+            }
         }
 
         return [$this->comparisons->load($record->cohort_sha256), $manifest];

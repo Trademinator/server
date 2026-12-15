@@ -2,9 +2,12 @@
 
 use App\Domain\Intelligence\FairIncumbentComparison;
 use App\Domain\Intelligence\FairResearchTournament;
+use App\Domain\Intelligence\FairTournamentMetrics;
 use App\Domain\Intelligence\FairTournamentRanking;
 use App\Domain\Intelligence\IntelligenceTrainer;
 use App\Domain\Intelligence\ModelStore;
+use App\Domain\Intelligence\RelativePrimaryQuality;
+use App\Domain\Intelligence\ResearchAlgorithmParameters;
 use App\Domain\Intelligence\TournamentComparison;
 use App\Domain\Research\DatasetStore;
 use Illuminate\Support\Facades\DB;
@@ -42,6 +45,9 @@ it('freezes equal search spaces, selects only on folds and repeats seeded observ
     $report = $service->run($hash, 90, isolate: false);
     $saved = DB::table('intelligence_tournament_runs')->where('run_id', $report['run_id'])->first();
     $manifest = json_decode($saved->manifest, true, flags: JSON_THROW_ON_ERROR);
+    expect($manifest['selection_policy'])->toBe(RelativePrimaryQuality::SELECTION_POLICY)
+        ->and($manifest['thresholds']['outcome']['quality_policy'])->toBe(RelativePrimaryQuality::VERSION)
+        ->and(array_key_exists('minimum_mean_score', $manifest['thresholds']['outcome']))->toBeFalse();
     expect($saved->status)->toBe('completed')
         ->and(hash('sha256', $saved->manifest))->toBe($report['run_manifest_sha256'])
         ->and($report['incumbent']['reason'])->toBe('no_published_incumbent')
@@ -217,3 +223,46 @@ it('compares the earlier Action learner with explicit maturity and matching fee 
     $this->assertDatabaseCount('intelligence_heads', 1);
     $this->assertDatabaseEmpty('market_signals');
 })->with(['supported Outcome' => [true], 'unavailable Outcome' => [false]]);
+
+it('uses relative confirmation to veto the frozen validation leader without choosing a holdout winner', function () {
+    $classes = TournamentComparison::TARGETS['outcome'];
+    $split = str_repeat('a', 64);
+    $points = [];
+    for ($i = 0; $i < 20; $i++) {
+        $label = $i < 12 ? 'bear' : 'bull';
+        $points[] = FairTournamentMetrics::observation(['outcome' => $label, 'decision_at_ms' => $i + 1],
+            'outcome', $classes, ['bear' => 0.6, 'bull' => 0.4], 0.6);
+    }
+    $holdout = fn ($items) => [...FairTournamentMetrics::summarize($items, 'outcome', $classes),
+        'observations' => $items, 'split_sha256' => $split];
+    $low = $holdout($points);
+    $high = $holdout(array_map(fn ($p) => [...$p, 'predicted' => $p['actual'], 'confidence' => 0.9], $points));
+    $cohort = ['targets' => ['outcome' => ['holdout' => ['split_sha256' => $split]]]];
+    $selection = ['complete_search' => true, 'validation_leader' => 'a', 'validation_rank' => ['a', 'b'],
+        'candidates' => [
+            'a' => ['selected_variant' => 'v1', 'validation' => ['complete' => true, 'validation_eligible' => true]],
+            'b' => ['selected_variant' => 'v2', 'validation' => ['complete' => true, 'validation_eligible' => true]],
+        ]];
+    $fair = app(FairResearchTournament::class);
+    $thresholds = ResearchAlgorithmParameters::relativeThresholds('outcome');
+    $noIncumbent = fn () => ['status' => 'unavailable', 'reason' => 'no_published_incumbent'];
+    $worse = $fair->finishTarget($cohort, 'outcome', $selection, $thresholds, fn ($name) => $name === 'a' ? $low : $high, $noIncumbent);
+    expect($worse['complete_evaluation'])->toBeTrue()
+        ->and($worse['validation_leader'])->toBe('a')
+        ->and($worse['research_leader'])->toBeNull()
+        ->and($worse['relative_holdout']['status'])->toBe('worse')
+        ->and($worse['candidates']['a']['holdout_failed_gates'])->toContain('relative_holdout_quality_not_established')
+        ->and($worse['candidates']['b']['eligible'])->toBeTrue();
+    $equal = $fair->finishTarget($cohort, 'outcome', $selection, $thresholds, fn () => $low, $noIncumbent);
+    expect($low['score'])->toBeLessThan(0.20)
+        ->and($equal['research_leader'])->toBe('a')
+        ->and($equal['relative_holdout']['status'])->toBe('equal')
+        ->and($equal['production_eligible'])->toBeFalse();
+    $againstIncumbent = $fair->finishTarget($cohort, 'outcome', $selection, $thresholds, fn () => $low, fn () => $high);
+    expect($againstIncumbent['research_leader'])->toBe('a')
+        ->and($againstIncumbent['incumbent_comparison']['relative_quality']['status'])->toBe('worse')
+        ->and($againstIncumbent['production_eligible'])->toBeFalse();
+    $legacy = $fair->finishTarget($cohort, 'outcome', $selection, ResearchAlgorithmParameters::validationThresholds('outcome'),
+        fn () => $low, $noIncumbent);
+    expect(array_key_exists('relative_holdout', $legacy))->toBeFalse();
+});

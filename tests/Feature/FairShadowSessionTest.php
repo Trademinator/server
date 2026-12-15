@@ -20,6 +20,7 @@ use App\Domain\Research\DatasetStore;
 use App\Domain\Research\SemanticLabels;
 use App\Jobs\EvaluateTournamentStep;
 use App\Jobs\RunFairShadow;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
@@ -186,6 +187,8 @@ it('preserves evaluated fit bytes and prospectively captures and scores actual p
         ->and($o['paper']['basis'])->toBe('automatic_action_only_next_future_open_close_mark')
         ->and($a['paper']['marked_candles'])->toBe(3)
         ->and($o['complete_paired_evidence'])->toBeFalse()
+        ->and($o['relative_quality']['reason'])->toBe('paired_evidence_incomplete')
+        ->and($a['relative_quality']['quality_gate_passed'])->toBeNull()
         ->and($a['production_eligible'])->toBeFalse();
     foreach (DB::table('fair_shadow_observations')->where('status', 'paired')->get() as $row) {
         $point = json_decode($row->evidence, true);
@@ -201,6 +204,8 @@ it('preserves evaluated fit bytes and prospectively captures and scores actual p
     expect($service->score($complete))->toBe(2);
     $confirmed = $service->inspect($complete);
     expect($confirmed['status'])->toBe('closed')->and($confirmed['complete_paired_evidence'])->toBeTrue()
+        ->and($confirmed['relative_quality']['basis'])->toBe('actual_pinned_current_incumbent_prospective_pairs')
+        ->and($confirmed['relative_quality']['production_eligible'])->toBeFalse()
         ->and($confirmed['production_eligible'])->toBeFalse();
     $stop = $service->publish($id, 'action', 1, '5');
     expect($service->stop($stop))->toBeTrue()->and($service->capture($stop))->toBe(0);
@@ -280,8 +285,19 @@ it('cancels a legacy shadow session on policy change while preserving its record
     $inspection = $service->inspect($id);
     expect($inspection['counts'])->toMatchArray(['paired' => 1, 'unavailable' => 1, 'unrecorded_candles' => 1]);
     expect($inspection['paper']['basis'])->toBe('automatic_target_substitution_same_other_target_matrix_next_future_open_close_mark');
-    expect($inspection['complete_paired_evidence'])->toBeFalse();
+    expect($inspection['complete_paired_evidence'])->toBeFalse()
+        ->and($inspection['incumbent_still_current'])->toBeFalse()
+        ->and($inspection['relative_quality']['reason'])->toBe('decision_policy_changed')
+        ->and($inspection['relative_quality']['quality_gate_passed'])->toBeNull();
     expect($service->capture($id))->toBe(0);
+
+    $owner = User::factory()->create();
+    config(['operations.owner_uuid' => $owner->user_id]);
+    $this->actingAs($owner)->get('/owner/tournaments/shadow/'.$id)->assertOk()
+        ->assertSee('Historical decision matrix policy')
+        ->assertSee('Relative quality pending / unavailable')
+        ->assertSee('Pinned head has changed or is unavailable')
+        ->assertDontSee('Relative quality passed');
 });
 
 it('refuses to publish a historical fair report without exact retained fitted evidence', function () {

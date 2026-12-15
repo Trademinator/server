@@ -61,7 +61,7 @@ final class FairResearchTournament
         $plans = [];
         $thresholds = [];
         foreach (TournamentComparison::TARGETS as $target => $classes) {
-            $thresholds[$target] = ResearchAlgorithmParameters::validationThresholds($target);
+            $thresholds[$target] = ResearchAlgorithmParameters::relativeThresholds($target);
             $plans[$target] = [];
             foreach ($registry->researchIds($target) as $algorithm) {
                 $definition = $registry->research($algorithm, $target);
@@ -105,7 +105,7 @@ final class FairResearchTournament
             'execution_mode' => $mode, 'maximum_variants_per_algorithm' => self::MAX_VARIANTS,
             'candidate_seconds' => self::CANDIDATE_SECONDS, 'evaluation_budget_seconds' => $budget,
             'seed_policy' => 'mt19937_fixed_by_version_target_split_role_independent_of_holdout_labels_php_tensor_only',
-            'selection_policy' => 'folds_only_variant_and_algorithm_selection_single_selected_variant_holdout_no_fallback',
+            'selection_policy' => RelativePrimaryQuality::SELECTION_POLICY,
             'incumbent' => $pin, 'qualification' => 'research_only_not_production_evidence',
         ];
     }
@@ -238,6 +238,13 @@ final class FairResearchTournament
             $candidate['eligible'] = $candidate['eligible'] && $allHoldoutsComplete;
         }
         unset($candidate);
+        $relative = FairTournamentRanking::usesRelativeQuality($thresholds);
+        $relativeHoldout = $relative ? RelativePrimaryQuality::research($target, $validationLeader, $candidates, $allComplete && $allHoldoutsComplete) : null;
+        if ($relative && $validationLeader !== null && ($relativeHoldout['quality_gate_passed'] ?? null) !== true) {
+            $candidates[$validationLeader]['holdout_confirmed'] = false;
+            $candidates[$validationLeader]['eligible'] = false;
+            $candidates[$validationLeader]['holdout_failed_gates'][] = 'relative_holdout_quality_not_established';
+        }
         $leader = $allHoldoutsComplete && $validationLeader !== null && $candidates[$validationLeader]['holdout_confirmed'] ? $validationLeader : null;
         $incumbent = $evaluateIncumbent();
         $comparison = ['status' => 'unavailable', 'reason' => $incumbent['reason'] ?? 'no_confirmed_research_leader'];
@@ -269,6 +276,8 @@ final class FairResearchTournament
                     'score_delta' => $challenger['score'] - $incumbent['score'],
                     'coverage_delta' => $challenger['coverage'] - $incumbent['coverage'], 'paired_counts' => $paired,
                     'basis' => 'automatic_targets_only_not_paper_or_production_fusion',
+                    ...($relative ? ['relative_quality' => RelativePrimaryQuality::compare($target, $challenger, $incumbent,
+                        RelativePrimaryQuality::sameHoldout($challenger, $incumbent))] : []),
                 ];
             }
         }
@@ -278,6 +287,7 @@ final class FairResearchTournament
             'complete_holdouts' => $allHoldoutsComplete,
             'complete_evaluation' => $allComplete && $allHoldoutsComplete, 'research_leader' => $leader,
             'candidates' => $candidates, 'incumbent_holdout' => $incumbent, 'incumbent_comparison' => $comparison,
+            ...($relative ? ['relative_holdout' => $relativeHoldout] : []),
             'production_eligible' => false,
         ];
     }

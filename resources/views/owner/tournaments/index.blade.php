@@ -74,6 +74,7 @@
                                     @elseif (!$leader['complete'])
                                         <small>Incomplete evaluation</small>
                                     @endif
+                                    @include('owner.tournaments.relative-quality',['quality'=>$leader['relative_holdout'] ?? null,'note'=>'Research holdout comparison only.'])
                                     @include('owner.tournaments.shadow-requirement',['requirement'=>$leader['shadow_requirement']])
                                 @else
                                     <small>{{ $run['kind'] === 'legacy' ? 'Legacy — not a fair ranking' : 'No verified terminal ranking' }}</small>

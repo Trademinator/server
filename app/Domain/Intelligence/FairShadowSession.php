@@ -233,17 +233,27 @@ final class FairShadowSession
 
     private function assertCurrent(array $m, bool $lock = false): void
     {
-        $pin = $m['incumbent'];
+        if (! $this->incumbentIsCurrent($m, $lock)) {
+            throw new RuntimeException('Pinned incumbent changed or disappeared.');
+        }
+    }
+
+    private function incumbentIsCurrent(array $m, bool $lock = false): bool
+    {
+        $pin = $m['incumbent'] ?? null;
+        if (($pin['status'] ?? null) !== 'pinned' || ! is_string($pin['model_id'] ?? null)
+            || ! is_string($pin['artifact_sha256'] ?? null) || ! is_int($pin['publication_or_activation_ms'] ?? null)) {
+            return false;
+        }
         $query = DB::table('intelligence_heads as h')->join('intelligence_models as m', 'm.model_id', '=', 'h.model_id')
             ->where('h.market_key', ModelStore::marketKey($m['exchange'], $m['symbol'], $m['period']));
         if ($lock) {
             $query->lockForUpdate();
         }
         $row = $query->first(['m.model_id', 'm.sha256', 'm.created_at', 'h.updated_at']);
-        if ($row === null || $row->model_id !== $pin['model_id'] || ! hash_equals($row->sha256, $pin['artifact_sha256'])
-            || max((int) strtotime($row->created_at), (int) strtotime($row->updated_at)) * 1000 !== $pin['publication_or_activation_ms']) {
-            throw new RuntimeException('Pinned incumbent changed or disappeared.');
-        }
+
+        return $row !== null && $row->model_id === $pin['model_id'] && hash_equals($row->sha256, $pin['artifact_sha256'])
+            && max((int) strtotime($row->created_at), (int) strtotime($row->updated_at)) * 1000 === $pin['publication_or_activation_ms'];
     }
 
     private function manifest(object $session): array
@@ -750,6 +760,16 @@ final class FairShadowSession
         $complete = $integrity && $session->status !== 'cancelled' && $all && $counts['paired'] === $m['expected_candles']
             && $counts['scored'] === $m['expected_candles'] && $paper['marked_candles'] === $m['expected_candles'];
 
+        $current = $this->incumbentIsCurrent($m);
+        $policyCurrent = ($m['decision_policy'] ?? null) === SignalDecisionMatrix::VERSION
+            && ($m['paper']['decision_policy'] ?? null) === SignalDecisionMatrix::VERSION;
+        // A concurrent history revision requires a fresh inspection before qualification.
+        $currentRevision = $this->sets->revision($m['exchange'], $m['symbol'], $m['period']);
+        $relativeQuality = RelativePrimaryQuality::prospective(
+            $m['target'], $metrics, complete: $complete, current: $current,
+            integrity: $integrity && $currentRevision === $revision, policyCurrent: $policyCurrent,
+        );
+
         return ['session_id' => $id, 'status' => $session->status, 'manifest' => $m,
             'counts' => [...$counts, 'pending_labels' => $pending, 'unrecorded_candles' => $m['expected_candles'] - count($points)],
             'label_refresh' => ['in_progress_as_of_ms' => $session->label_build_as_of_ms, 'next_due_ms' => $session->next_label_build_ms],
@@ -762,6 +782,7 @@ final class FairShadowSession
             'history_integrity_current' => $integrity,
             'pending_label_basis' => $pending > 0 ? ($m['target'] === 'action' ? 'await_independent_compatible_finalized_action_label_set' : 'await_independent_closed_outcome_horizon') : null,
             'paper' => $paper, 'complete_paired_evidence' => $complete,
+            'incumbent_still_current' => $current, 'relative_quality' => $relativeQuality,
             'qualification' => 'research_only_pending_m5_4_7_thresholds', 'production_eligible' => false];
     }
 
