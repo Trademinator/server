@@ -322,3 +322,28 @@ it('allows only protective close reporting after a subscription becomes inactive
         ...$base, 'idempotency_key' => 'inactive-protect', 'protective' => true,
     ])->assertCreated();
 });
+
+it('keeps completed paper results and protective reporting available when new paper decisions are unavailable', function (): void {
+    $this->freezeTime();
+    DB::table('commercial_settings')->update(['mode' => 'production']);
+    $user = User::factory()->create();
+    [$secret, $subscription, $signal] = m5PaperMarket($user);
+    $url = '/api/v1/client/markets/'.$subscription->getKey();
+    $input = [
+        'reported_at_ms' => now()->getTimestampMs(), 'best_bid' => 100, 'best_ask' => 100,
+        'taker_fee_bps' => 10, 'idempotency_key' => 'free-paper-0001',
+    ];
+    $this->withToken($secret)->postJson($url.'/paper', $input)->assertOk()->assertJsonPath('event', 'executed');
+    DB::table('commercial_plan_versions')->update(['paper_trading' => false]);
+    $this->postJson($url.'/paper', $input)->assertOk()->assertJsonPath('event', 'executed');
+    $this->postJson($url.'/paper', [...$input, 'idempotency_key' => 'denied-paper-0002'])->assertForbidden();
+    DB::table('commercial_settings')->delete();
+    $this->postJson($url.'/paper', [...$input, 'idempotency_key' => 'outage-paper-0003'])->assertStatus(503);
+    $this->getJson($url.'/paper')->assertOk();
+    $this->postJson($url.'/reports', [
+        'signal_id' => $signal->getKey(), 'event' => 'fill', 'side' => 'sell', 'quantity' => 0.1, 'price' => 100,
+        'occurred_at_ms' => now()->getTimestampMs(), 'idempotency_key' => 'protective-fill', 'protective' => true,
+    ])->assertCreated();
+    $this->getJson($url.'/reports')->assertOk()->assertJsonPath('reports.0.protective', true);
+    expect(ClientPaperEvent::query()->count())->toBe(1);
+});

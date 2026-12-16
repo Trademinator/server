@@ -36,7 +36,8 @@ it('shows development access without lifting the trading authorization requireme
     $user = User::factory()->create();
 
     $this->actingAs($user)->get(route('subscription.index'))->assertOk()
-        ->assertSee('Development mode')->assertSee('Unlimited')->assertDontSee('Cancel automatic renewal');
+        ->assertSee('Development mode')->assertSee('Unlimited')->assertDontSee('Cancel automatic renewal')
+        ->assertSee('Eligible for live trading. The Client still requires separate authorization.');
     $this->assertDatabaseHas('commercial_accounts', ['user_id' => $user->getKey(), 'type' => 'free']);
     $this->post(route('subscription.schedule'), ['plan' => 'solo', 'interval' => 'monthly'])
         ->assertSessionHasErrors('subscription');
@@ -136,4 +137,14 @@ it('records which market to keep after a temporary extension', function (): void
     $this->post(route('subscription.retain'), ['keep' => [$keep]])->assertRedirectToRoute('subscription.index');
     $stored = DB::table('commercial_accounts')->where('user_id', $user->getKey())->value('retention');
     expect(json_decode($stored, true, flags: JSON_THROW_ON_ERROR))->toBe([$keep]);
+});
+
+it('shows the same Free permissions on the subscription page while respecting separate trainer access', function (): void {
+    $user = User::factory()->create();
+    DB::table('commercial_settings')->update(['mode' => 'production']);
+    config(['human_training.enabled' => true, 'human_training.trainer_uuids' => [$user->getKey()]]);
+
+    $this->actingAs($user)->get(route('subscription.index'))->assertOk()
+        ->assertSee('Paper trading is available.')->assertSee('Live trading is unavailable under your current access.')
+        ->assertSee('Human training is enabled for your account.')->assertDontSee('Eligible for live trading.');
 });

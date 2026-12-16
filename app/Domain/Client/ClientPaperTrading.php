@@ -2,6 +2,7 @@
 
 namespace App\Domain\Client;
 
+use App\Domain\Commercial\CommercialEntitlements;
 use App\Domain\MarketData\CandleTimeframe;
 use App\Helpers\Decimal;
 use App\Models\ClientPaperAccount;
@@ -49,6 +50,9 @@ final class ClientPaperTrading
                     return $existing->result;
                 }
             }
+
+            abort_unless($subscription->active, 409, 'This market subscription is inactive.');
+            app(CommercialEntitlements::class)->assertPaper($subscription->user, $subscription);
 
             $bid = $this->d($input['best_bid']);
             $ask = $this->d($input['best_ask']);

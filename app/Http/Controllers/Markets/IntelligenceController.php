@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Markets;
 
 use App\Domain\Intelligence\CoinGeckoReadiness;
+use App\Domain\Intelligence\DashboardData;
 use App\Domain\Intelligence\IntelligenceReadiness;
 use App\Domain\Intelligence\ModelStore;
 use App\Domain\Intelligence\SignalAbstention;
@@ -11,7 +12,6 @@ use App\Domain\Intelligence\SignalJournal;
 use App\Domain\MarketData\MarketCatalog;
 use App\Http\Controllers\Controller;
 use App\Models\Market;
-use App\Models\MarketSubscription;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Throwable;
@@ -20,9 +20,7 @@ final class IntelligenceController extends Controller
 {
     public function show(Request $request, string $subscription, ModelStore $models, IntelligenceReadiness $readiness, MarketCatalog $catalog, CoinGeckoReadiness $contextReadiness, SignalFreshness $freshness): View
     {
-        $item = MarketSubscription::query()->with('market.exchange', 'market.feed', 'market.latestSignal')
-            ->where('active', true)->when(! $request->user()->isOwner(),
-                fn ($query) => $query->where('user_id', $request->user()->user_id))->findOrFail($subscription);
+        $item = app(DashboardData::class)->accessibleSubscriptions($request->user())->findOrFail($subscription);
         $period = $item->market->feed?->selected_period;
         $coingecko = $contextReadiness->forMarkets([$item->market])->get(ModelStore::marketKey(
             $item->market->exchange->class, $item->market->symbol, $period ?? ''));

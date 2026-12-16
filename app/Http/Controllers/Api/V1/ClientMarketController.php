@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Domain\Client\ClientMarketAccess;
 use App\Domain\Client\ClientSignalPayload;
+use App\Domain\Commercial\CommercialEntitlements;
 use App\Http\Controllers\Controller;
 use App\Models\ClientMarketSetting;
+use App\Models\MarketSubscription;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -14,14 +16,15 @@ final class ClientMarketController extends Controller
 {
     public function index(Request $request, ClientMarketAccess $access): JsonResponse
     {
+        $ids = app(CommercialEntitlements::class)->marketIds($request->user());
         $items = $access->subscriptions($request->user())
             ->orderByDesc('active')->orderBy('created_at')->get()->map(fn ($subscription): array => [
                 'subscription_id' => $subscription->getKey(),
-                'active' => (bool) $subscription->active,
+                'active' => $subscription->active && $this->visible($subscription, $ids),
                 'exchange' => ['class' => $subscription->market->exchange->class, 'name' => $subscription->market->exchange->name],
                 'symbol' => $subscription->market->symbol,
                 'period' => $subscription->market->feed?->selected_period,
-                'latest_signal_id' => $subscription->pending_target ? null : $subscription->market->latestSignal?->getKey(),
+                'latest_signal_id' => $this->visible($subscription, $ids) ? $subscription->market->latestSignal?->getKey() : null,
             ]);
 
         return response()->json(['api_version' => 1, 'markets' => $items]);
@@ -31,14 +34,22 @@ final class ClientMarketController extends Controller
     {
         $item = $access->owned($request->user(), $subscription);
 
+        $visible = $this->visible($item, app(CommercialEntitlements::class)->marketIds($request->user()));
+
         return response()->json(['api_version' => 1, 'market' => [
-            'subscription_id' => $item->getKey(), 'active' => (bool) $item->active,
+            'subscription_id' => $item->getKey(), 'active' => $item->active && $visible,
             'exchange' => ['class' => $item->market->exchange->class, 'name' => $item->market->exchange->name],
             'symbol' => $item->market->symbol, 'tick_size' => $item->market->tick_size,
             'period' => $item->market->feed?->selected_period,
             'settings' => $this->settingsPayload($item->clientSetting),
-            'signal' => $item->pending_target ? null : $signals->for($item),
+            'signal' => $visible ? $signals->for($item) : null,
         ]]);
+    }
+
+    /** @param list<string>|null $ids */
+    private function visible(MarketSubscription $item, ?array $ids): bool
+    {
+        return ! $item->pending_target && ($ids === null || ($item->active && in_array($item->market_id, $ids, true)));
     }
 
     public function updateSettings(Request $request, string $subscription, ClientMarketAccess $access): JsonResponse

@@ -54,6 +54,15 @@
                 </div>
             </div>
 
+            <section class="guide-panel">
+                <h2>{{ __('Account permissions') }}</h2>
+                <ul>
+                    <li>{{ $permissions['paper_trading'] ? __('Paper trading is available.') : __('Paper trading is unavailable.') }}</li>
+                    <li>{{ $permissions['live_trading'] ? __('Eligible for live trading. The Client still requires separate authorization.') : __('Live trading is unavailable under your current access.') }}</li>
+                    <li>{{ $permissions['human_training'] ? __('Human training is enabled for your account.') : __('Human training requires separate approval.') }}</li>
+                </ul>
+            </section>
+
             @if ($pending->isNotEmpty())
                 <section class="guide-panel">
                     <h2>{{ __('Pending markets') }}</h2>

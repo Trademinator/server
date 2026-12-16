@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\ClientCoinGeckoMappingController;
+use App\Http\Controllers\Api\V1\ClientEntitlementController;
 use App\Http\Controllers\Api\V1\ClientExchangeController;
 use App\Http\Controllers\Api\V1\ClientExecutionReportController;
 use App\Http\Controllers\Api\V1\ClientMarketController;
@@ -20,6 +21,7 @@ Route::prefix('v1/client')->middleware(['client-auth', 'throttle:120,1,client-ap
     Route::get('markets/{subscription}/replay/history', [ReplayController::class, 'history'])->whereUuid('subscription');
     Route::get('markets/{subscription}/replay/models', [ReplayController::class, 'models'])->whereUuid('subscription');
     Route::post('markets/{subscription}/replay/infer', [ReplayController::class, 'infer'])->whereUuid('subscription')->middleware('throttle:30,1,client-replay-infer');
+    Route::get('entitlements', ClientEntitlementController::class);
     Route::get('coingecko-mappings', ClientCoinGeckoMappingController::class);
     Route::get('risk-factor', ClientRiskFactorController::class);
     Route::get('exchanges', ClientExchangeController::class);

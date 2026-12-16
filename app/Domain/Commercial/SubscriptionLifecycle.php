@@ -114,7 +114,7 @@ final class SubscriptionLifecycle
 
             // A late callback can race the expiry sweep. The original deadline
             // determines the window regardless of when the worker runs.
-            if ($account->type === 'paid' && $occurredAt->gt($this->deadline($account))) {
+            if ($account->type === 'paid' && $occurredAt->gt($this->accounts->deadline($account))) {
                 $this->endPeriod($user, $account, 'expired');
                 $account = DB::table('commercial_accounts')->where('user_id', $user->user_id)->firstOrFail();
             }
@@ -199,7 +199,7 @@ final class SubscriptionLifecycle
     public function expire(User $user): void
     {
         $this->accounts->locked($user, function (object $account) use ($user): void {
-            if ($account->type === 'paid' && $this->deadline($account)->lte(now())) {
+            if ($account->type === 'paid' && $this->accounts->deadline($account)->lte(now())) {
                 $this->endPeriod($user, $account, 'expired');
             }
         });
@@ -225,7 +225,7 @@ final class SubscriptionLifecycle
     private function endPeriod(User $user, object $account, string $reason): void
     {
         $expired = $reason === 'expired';
-        $end = $expired ? $this->deadline($account) : CarbonImmutable::now('UTC');
+        $end = $expired ? $this->accounts->deadline($account) : CarbonImmutable::now('UTC');
         $free = $this->accounts->plan('free');
         $values = ['type' => 'free', 'status' => 'active', 'plan_version_id' => $free->id,
             'starts_at' => $end->toDateTimeString(), 'ends_at' => null, 'interval' => null, 'scheduled_change' => null, 'recovery' => null];
@@ -281,13 +281,6 @@ final class SubscriptionLifecycle
         if (! in_array($interval, ['monthly', 'annual'], true)) {
             throw new InvalidArgumentException('Only monthly and annual recurring subscriptions are supported.');
         }
-    }
-
-    private function deadline(object $account): CarbonImmutable
-    {
-        $days = $account->status === 'cancelling' ? 0 : (int) $this->settings->current()->grace_days;
-
-        return CarbonImmutable::parse($account->ends_at, 'UTC')->addDays($days);
     }
 
     /** @param array<string,mixed> $details */

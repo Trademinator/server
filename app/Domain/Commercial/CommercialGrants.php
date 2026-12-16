@@ -172,15 +172,8 @@ final class CommercialGrants
     {
         $access = app(CommercialAccounts::class)->access($user, $account);
         $slots = app(MarketSlots::class);
-        $chosen = json_decode($account->retention ?? '[]', true, flags: JSON_THROW_ON_ERROR);
-        $original = json_decode($grant->original_markets ?? '[]', true, flags: JSON_THROW_ON_ERROR);
         if (! $access['unrestricted'] && $access['slots'] !== null) {
-            $active = $slots->active($user);
-            $keep = array_values(array_unique([...array_intersect($chosen, $active), ...array_intersect($original, $active), ...$active]));
-            if ($access['slug'] === 'free') {
-                $keep = array_filter([$slots->fallback($user, $chosen[0] ?? $account->fallback_market_id)]);
-            }
-            $slots->retain($user, array_slice($keep, 0, $access['slots']));
+            $slots->retain($user, $slots->retainedMarkets($user, $account, $access, $grant->original_markets));
         }
         DB::table('commercial_accounts')->where('user_id', $user->getKey())->update(['retention' => null, 'updated_at' => now()]);
         $account->retention = null;

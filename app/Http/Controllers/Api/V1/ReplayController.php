@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Domain\Client\ClientMarketAccess;
 use App\Domain\Client\ReplayIntelligence;
+use App\Domain\Commercial\CommercialEntitlements;
 use App\Domain\Intelligence\ModelStore;
 use App\Domain\Intelligence\ModelUnavailable;
 use App\Domain\MarketData\CandleTimeframe;
@@ -134,6 +135,8 @@ final class ReplayController extends Controller
             'candles' => ['required', 'array', 'list', 'min:1', 'max:50000'],
         ]);
         $access->assertReplayAvailable($item, $data['source_exchange'], $data['model_exchange']);
+        app(CommercialEntitlements::class)->assertPaper($request->user(), $item,
+            $data['intelligence'] === 'current' ? $data['model_exchange'] : null);
         foreach ($data['candles'] as $row) {
             if (! is_array($row) || ! array_is_list($row) || count($row) !== 6 || ! is_int($row[0]) || $row[0] < 0) {
                 throw ValidationException::withMessages(['candles' => 'Each candle needs an integer timestamp and five numeric fields.']);

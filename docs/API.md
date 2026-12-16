@@ -32,6 +32,7 @@ Use HTTPS outside local development.
 | --- | --- | --- |
 | `GET` | `/coingecko-mappings` | Read shared CoinGecko identities by exchange and market. |
 | `GET` | `/exchanges` | Return public exchange identities and reviewed spot fee ceilings. |
+| `GET` | `/entitlements` | Read the key holder’s current commercial permissions, capacity and allowance. |
 | `GET` | `/risk-factor` | Return the authenticated user's questionnaire-derived Risk Factor `R`. |
 | `GET` | `/markets` | List the authenticated user's market subscriptions. |
 | `GET` | `/markets/{subscription}` | Return one subscription, Client configuration, and the latest Server intelligence signal. |
@@ -50,6 +51,39 @@ POST /api/v1/client/markets/{subscription}/decision
 It returns HTTP `404`.
 
 Do not send live wallet balances, positions, managed quantities, live order-book snapshots, account fee tiers, or exchange constraints to a `/decision` route. Live execution checks are Client-local.
+
+## Commercial entitlements
+
+```http
+GET /api/v1/client/entitlements
+Authorization: Bearer tmk_...
+Accept: application/json
+```
+
+The Client key determines the account. The response is private and cannot be cached. This example shows an annual Basic subscription.
+
+```json
+{
+  "api_version": 1,
+  "checked_at": "2026-12-16T12:00:00Z",
+  "mode": "production",
+  "unrestricted": false,
+  "plan": "basic",
+  "status": "active",
+  "expires_at": "2027-12-01T12:00:00Z",
+  "market_slots": {"maximum": 3, "used": 2, "available": 1},
+  "onboarding": {"maximum": 3, "used": 1, "remaining": 2, "adjustment": 0, "resets_at": "2027-01-01T12:00:00Z"},
+  "permissions": {"paper_trading": true, "live_trading": true, "human_training": false}
+}
+```
+
+- `plan` is the effective plan slug, including `custom` for individual grants. A cancelling term stays eligible until its end. At the cutoff, `expired` may accompany the Free plan until reconciliation. A current grant can provide continuing access. A null expiry means no fixed end.
+- A null maximum, available count or remaining allowance means unlimited. A pending replacement shares its current slot. A reservation without an active alternative uses one slot. Counts reflect stored usage, which can exceed a reduced limit before reconciliation. The available count never drops below zero.
+- All timestamps are UTC. Onboarding resets monthly even on annual plans. The remaining count includes any owner adjustment.
+- Commercial permissions apply alongside verified account access, active market membership, the separate training gate and Client controls. Owner and Development access bypass commercial limits. Human training still requires explicit permission.
+- If eligibility cannot be determined, the endpoint returns `503` with `error.code=entitlements_unavailable` and `Retry-After`. Missing, stale, malformed or unsuccessful responses must block new live submissions. Retry later without expiring the account, deleting state or interrupting open-order observation, cancellation, protective reporting or reconciliation.
+
+The existing signal endpoint is shared with paper trading. An active Free subscription can receive intelligence. Under commercial limits, pending and excess subscriptions return no new signal. New Server paper evaluations and replay inference require paper access. Current-model inference also requires a subscription to the model market. Previously recorded paper results, historical reads and execution reporting retain their own access rules.
 
 ## Exchange information
 
@@ -189,6 +223,7 @@ The Client API group has a general authenticated limit of `120` requests per min
 | --- | ---: |
 | `GET /risk-factor` | 120/minute |
 | `GET /markets` | 120/minute |
+| `GET /entitlements` | 120/minute, shared across Client API routes |
 | `GET /markets/{subscription}` | 120/minute |
 | `PUT /markets/{subscription}/settings` | 30/minute |
 | `GET /markets/{subscription}/reports` | 120/minute |
@@ -258,10 +293,11 @@ A live Client can use the Server approximately as follows:
 5. Inspect the subscription `active` flag and current `signal`.
 6. Reject absent, stale, superseded, or otherwise unacceptable signals locally.
 7. Apply all Client-side risk, Comptability, exchange, balance, fee, order, and reconciliation rules.
-8. Interact with the exchange locally.
-9. Optionally report execution/audit events through `/reports`.
+8. Fetch a fresh `GET /entitlements` before each new live submission, including backup orders. Require `permissions.live_trading === true` in addition to local qualification and explicit authorization.
+9. Interact with the exchange locally.
+10. Optionally report execution/audit events through `/reports`.
 
-There is no live Server eligibility verdict. A Server signal is advice/recorded intelligence, not an order authorization.
+A signal or a commercial permission alone never authorizes an order. Existing Clients need a separate release to enforce the new check.
 
 ---
 
@@ -1054,7 +1090,7 @@ The current live Client API does **not**:
 - replace exchange minimum/precision checks;
 - replace Client-side risk controls.
 
-The Server's live responsibility is to publish authenticated, subscription-scoped intelligence and configuration.
+The Server publishes authenticated, subscription-scoped intelligence, commercial permissions and configuration.
 
 The Client remains authoritative for local execution logic.
 
