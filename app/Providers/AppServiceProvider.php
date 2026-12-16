@@ -2,11 +2,11 @@
 
 namespace App\Providers;
 
+use App\Domain\Commercial\CommercialEntitlements;
 use App\Domain\Intelligence\KnnModelStorage;
 use App\Domain\Intelligence\ProductionAlgorithm;
 use App\Domain\Intelligence\ProductionModelStorage;
 use App\Domain\Intelligence\WeightedKnnAlgorithm;
-use App\Domain\MarketData\AllowMarketSubscriptions;
 use App\Domain\MarketData\MarketSubscriptionEntitlement;
 use App\Domain\Operations\ProductionSecurityConfiguration;
 use App\Events\MarketSubscriptionCreated;
@@ -24,7 +24,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->bind(MarketSubscriptionEntitlement::class, AllowMarketSubscriptions::class);
+        $this->app->bind(MarketSubscriptionEntitlement::class, CommercialEntitlements::class);
         $this->app->bind(ProductionAlgorithm::class, WeightedKnnAlgorithm::class);
         $this->app->bind(ProductionModelStorage::class, KnnModelStorage::class);
     }

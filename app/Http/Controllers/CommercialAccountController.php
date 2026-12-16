@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Commercial\CommercialAccounts;
+use App\Domain\Commercial\CommercialEntitlements;
 use App\Domain\Commercial\CommercialSettings;
 use App\Domain\Commercial\MarketReadiness;
 use App\Domain\Commercial\MarketSlots;
@@ -31,7 +32,7 @@ final class CommercialAccountController extends Controller
         private readonly MarketSlots $slots,
     ) {}
 
-    public function index(Request $request, CommercialSettings $settings, PublicCatalog $catalog, OnboardingAllowance $allowance, MarketReadiness $readiness): View
+    public function index(Request $request, CommercialEntitlements $entitlements, CommercialSettings $settings, PublicCatalog $catalog, OnboardingAllowance $allowance, MarketReadiness $readiness): View
     {
         $user = $request->user();
         $configuration = $settings->current();
@@ -71,6 +72,7 @@ final class CommercialAccountController extends Controller
             'planName' => $plans[$access['slug']]['name'] ?? ucfirst($access['slug']),
             'plans' => array_filter($plans, fn (array $plan): bool => $plan['purchasable'] && $plan['market_slots'] <= $base->market_slots),
             'access' => $access,
+            'permissions' => $entitlements->permissions($user, $access),
             'allowance' => $allowance->summary($user, $account, $access),
             'mode' => $configuration->mode,
             'change' => json_decode($account->scheduled_change ?? 'null', true, flags: JSON_THROW_ON_ERROR),

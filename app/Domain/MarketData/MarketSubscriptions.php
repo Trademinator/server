@@ -25,8 +25,8 @@ final class MarketSubscriptions
             || (float) $tickSize <= 0) {
             throw new InvalidArgumentException('Provide a valid exchange symbol and positive decimal tick size (up to 18 fractional digits).');
         }
-        if (! $this->entitlement->canSubscribe($user, $exchange, $symbol)) {
-            throw new InvalidArgumentException('The account cannot subscribe to this market.');
+        if ($replaceMarketId === null && ! $this->entitlement->canSubscribe($user, $exchange, $symbol)) {
+            throw new InvalidArgumentException('Check available slots and market readiness under Subscription, or choose a market to replace.');
         }
         if ($spotOnly) {
             // Reuse the bounded, server-side catalogue used by the form. Do not

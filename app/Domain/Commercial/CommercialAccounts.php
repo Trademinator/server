@@ -58,14 +58,31 @@ final class CommercialAccounts
         }, 3);
     }
 
+    public function deadline(object $account, ?int $graceDays = null): CarbonImmutable
+    {
+        $days = $account->status === 'cancelling' ? 0 : ($graceDays ?? (int) $this->settings->current()->grace_days);
+
+        return CarbonImmutable::parse($account->ends_at, 'UTC')->addDays($days);
+    }
+
     /** @return array<string,mixed> */
     public function access(User $user, object $account): array
     {
         $settings = $this->settings->current();
         $unrestricted = $user->isOwner() || $settings->mode === 'development';
-        $expired = $account->type === 'paid' && (! $account->ends_at ||
-            CarbonImmutable::parse($account->ends_at, 'UTC')->addDays((int) $settings->grace_days)->lte(now()));
+        $paid = $account->type === 'paid';
+        if (! isset(CommercialSettings::MODES[$settings->mode])
+            || ! in_array($account->type, ['free', 'paid'], true)
+            || ! in_array($account->status, $paid ? ['active', 'cancelling'] : ['active'], true)
+            || ($paid && (! $account->ends_at || ! in_array($account->interval, ['monthly', 'annual'], true)))) {
+            throw new InvalidArgumentException('Commercial account terms are invalid.');
+        }
+        $deadline = $paid ? $this->deadline($account, (int) $settings->grace_days) : null;
+        $expired = $deadline && $deadline->lte(now());
         $version = $expired ? $this->plan('free') : $this->version($account->plan_version_id);
+        if (($version->slug === 'free') !== (! $paid || $expired) || ($version->slug === 'free' && $version->live_trading)) {
+            throw new InvalidArgumentException('Commercial account plan is inconsistent.');
+        }
 
         return $this->grants->apply($user, $account, [
             'slots' => $unrestricted ? null : (int) $version->market_slots,
@@ -73,6 +90,7 @@ final class CommercialAccounts
             'paper' => $unrestricted || (bool) $version->paper_trading,
             'live' => $unrestricted || (bool) $version->live_trading,
             'slug' => $version->slug, 'unrestricted' => $unrestricted,
+            'mode' => $settings->mode, 'expired' => $expired, 'deadline' => $deadline,
         ]);
     }
 

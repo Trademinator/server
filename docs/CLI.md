@@ -107,6 +107,8 @@ Each link contains the exact signature, parameter meanings, execution/side-effec
 | Archives and portable data | [`trademinator:portable-export`](#trademinatorportable-export) |
 | Archives and portable data | [`trademinator:portable-import`](#trademinatorportable-import) |
 | Archives and portable data | [`trademinator:prune-portable-archives`](#trademinatorprune-portable-archives) |
+| Administration | [`trademinator:commercial-doctor`](#trademinatorcommercial-doctor) |
+| Administration | [`trademinator:commercial-status`](#trademinatorcommercial-status) |
 | Administration | [`trademinator:commercial-reconcile`](#trademinatorcommercial-reconcile) |
 | Administration | [`trademinator:queue-work`](#trademinatorqueue-work) |
 | Administration | [`trademinator:queue-child`](#trademinatorqueue-child) (internal) |
@@ -986,6 +988,34 @@ php -d memory_limit=512M artisan trademinator:queue-work redis-signals --queue=s
 ```
 
 Implementation: [`DispatchMarketSignals.php`](../app/Console/Commands/DispatchMarketSignals.php).
+
+## trademinator:commercial-doctor
+
+Signature: `trademinator:commercial-doctor {--json : Print the result as JSON}`
+
+Description: Check commercial schema, catalogue, accounts and reservations without changing data
+
+Run after migrations and before enabling enforcement. The command checks required tables and columns, settings, default prices and Free access, account coverage, recurring terms, overlapping grants and pending market replacements. A missing schema dependency skips data checks. Exit code 1 means a check failed. Use `--json` for the overall `ok` flag and named boolean `checks`. The command prints no customer records and makes no repairs.
+
+```bash
+php artisan trademinator:commercial-doctor --json
+```
+
+Implementation: [`CommercialDoctor.php`](../app/Console/Commands/CommercialDoctor.php).
+
+## trademinator:commercial-status
+
+Signature: `trademinator:commercial-status {--user= : Account email or UUID} {--json : Print the result as JSON}`
+
+Description: Inspect effective commercial access for one user without changing the account
+
+Supply an exact email address or user UUID. Prefer a UUID to keep email addresses out of shell history. The report includes the effective plan and status, expiry, mode, slot usage, onboarding allowance and reset, and permissions. In JSON, a null limit or remaining allowance means unlimited. If `account_initialized` is false the lookup leaves the missing commercial account untouched. Missing or unknown users return exit code 1. Neither diagnostic command contacts a payment provider.
+
+```bash
+php artisan trademinator:commercial-status --user=USER_UUID --json
+```
+
+Implementation: [`CommercialStatus.php`](../app/Console/Commands/CommercialStatus.php).
 
 ## trademinator:commercial-reconcile
 

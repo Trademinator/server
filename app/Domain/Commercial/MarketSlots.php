@@ -56,6 +56,28 @@ final class MarketSlots
         }
     }
 
+    public function used(User $user): int
+    {
+        return $user->subscriptions()->where('active', true)->count()
+            + $this->reservations($user)->whereNull('current_market_id')->count();
+    }
+
+    /** Use the same priority on reads and when reconciling expired grants.
+     * @return list<string>
+     */
+    public function retainedMarkets(User $user, object $account, array $access, ?string $originalMarkets): array
+    {
+        $chosen = json_decode($account->retention ?? '[]', true, flags: JSON_THROW_ON_ERROR);
+        if ($access['slug'] === 'free') {
+            return array_values(array_filter([$this->fallback($user, $chosen[0] ?? $account->fallback_market_id)]));
+        }
+        $active = $this->active($user);
+        $original = json_decode($originalMarkets ?? '[]', true, flags: JSON_THROW_ON_ERROR);
+        $keep = array_values(array_unique([...array_intersect($chosen, $active), ...array_intersect($original, $active), ...$active]));
+
+        return array_slice($keep, 0, $access['slots']);
+    }
+
     private function ensureRoom(User $user, object $account, bool $adding): array
     {
         if ($user->suspended_at !== null) {
@@ -63,7 +85,7 @@ final class MarketSlots
         }
         $access = $this->accounts->access($user, $account);
         if ($access['slots'] !== null) {
-            $used = $user->subscriptions()->where('active', true)->count() + $this->reservations($user)->whereNull('current_market_id')->count();
+            $used = $this->used($user);
             if ($used + (int) $adding > $access['slots']) {
                 throw new InvalidArgumentException('All market slots are in use. Choose a market to replace under Subscription.');
             }
@@ -350,12 +372,12 @@ final class MarketSlots
             $this->reservations($user)->where('id', $slot->id)->update(['ready_at' => $now, 'deadline_at' => $until, 'updated_at' => $now]);
             $this->allowance->completed($id);
             $this->accounts->event($user, 'replacement.ready', ['id' => $slot->id, 'until' => $until->toDateTimeString()]);
-            $user->notify(new CommercialNotice('Market ready',$this->label($id).' is ready. Confirm the switch by '.$until->toDateTimeString().' UTC.'));
+            $user->notify(new CommercialNotice('Market ready', $this->label($id).' is ready. Confirm the switch by '.$until->toDateTimeString().' UTC.'));
         } elseif ($now->gte($slot->deadline_at)) {
-            $this->close($user,$slot,'expired');
+            $this->close($user, $slot, 'expired');
         } elseif (! $slot->reminded_at && $now->addDay()->gte($slot->deadline_at)) {
-            $this->reservations($user)->where('id',$slot->id)->update(['reminded_at' => $now, 'updated_at' => $now]);
-            $user->notify(new CommercialNotice('Market confirmation due','Confirm '.$this->label($id).' by '.$slot->deadline_at.' UTC to complete the switch.'));
+            $this->reservations($user)->where('id', $slot->id)->update(['reminded_at' => $now, 'updated_at' => $now]);
+            $user->notify(new CommercialNotice('Market confirmation due', 'Confirm '.$this->label($id).' by '.$slot->deadline_at.' UTC to complete the switch.'));
         }
     }
 }
