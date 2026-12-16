@@ -21,6 +21,9 @@ $scheduleArtisan = static fn (string $command) => Schedule::exec(sprintf(
     $command,
 ));
 
+$scheduleArtisan('trademinator:commercial-renew-hours')
+    ->everyMinute()->onOneServer()->withoutOverlapping(10)->runInBackground();
+
 $scheduleArtisan('trademinator:commercial-reconcile')
     ->everyMinute()->onOneServer()->withoutOverlapping(10)->runInBackground();
 
