@@ -1,0 +1,27 @@
+@php
+    [$month, $year, $included, $excluded, $notice, $back] = match ($language) {
+        'fr' => ['Par mois', 'Par an', 'Taxes comprises', 'Taxes en sus', 'Aperçu du forfait. Les achats ne sont pas encore disponibles.', 'Accueil'],
+        'es' => ['Por mes', 'Por año', 'Impuestos incluidos', 'Impuestos no incluidos', 'Vista previa del plan. Las compras aún no están disponibles.', 'Inicio'],
+        default => ['Monthly', 'Annual', 'Tax included', 'Tax excluded', 'Plan preview. Checkout is not available yet.', 'Home'],
+    };
+@endphp
+<x-layouts.auth :title="$plan['name']">
+    <main lang="{{ $language }}" class="space-y-6 text-gray-900 dark:text-gray-100">
+        <x-auth-header :title="$plan['name']" :description="$plan['description']" />
+        <ul class="space-y-2">
+            @foreach($plan['feature_descriptions'] as $feature)
+                <li>{{ $feature }}</li>
+            @endforeach
+        </ul>
+        <dl>
+            @foreach (['monthly' => $month, 'annual' => $year] as $key => $label)
+                <div class="flex items-center justify-between gap-4">
+                    <dt>{{ $label }}</dt><dd class="font-semibold">{{ $currency }} {{ $plan['pricing'][$key] }}</dd>
+                </div>
+            @endforeach
+        </dl>
+        <p class="text-sm">{{ $plan['pricing']['tax_inclusive'] ? $included : $excluded }}</p>
+        <p>{{ $notice }}</p>
+        <a class="underline" href="{{ route('home') }}">{{ $back }}</a>
+    </main>
+</x-layouts.auth>

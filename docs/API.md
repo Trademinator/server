@@ -1118,3 +1118,21 @@ after a complete refresh, never merge it with local ticker overrides. Responses
 have `Cache-Control: private, no-store`. The Client refreshes its short-lived
 in-memory catalogue every five minutes and discards it on failure or expiry.
 No new database migration or configuration key is needed for this endpoint.
+
+## Public plan catalogue
+
+The Server also exposes three read-only endpoints outside the authenticated Client API. No API key or customer identity is needed. These routes share a limit of 60 requests per minute per IP. Responses include `api_version` 1. Use the plan slug as the stable reference and treat localized text as plain text when rendering it.
+
+| GET path | Response |
+| --- | --- |
+| `/api/v1/plans` | `plans` array in display order |
+| `/api/v1/plans/basic` | `plan` object for the requested slug |
+| `/api/v1/currencies` | `default_currency` and enabled `currencies` codes |
+
+Plan requests accept `language=en|fr|es` (English fallback per field), `currency=USD` (defaults to the configured currency) and `billing_period=monthly|annual|both` (default `both`). For example, `GET /api/v1/plans/basic?language=fr&billing_period=annual` returns the annual price without a monthly field.
+
+Each plan includes `slug`, `version`, `name`, `description`, `feature_descriptions`, `market_slots`, `monthly_onboardings`, `features.paper_trading`, `features.live_trading`, `pricing`, `purchasable` and `subscribe_url`. The pricing object contains a currency code, `tax_inclusive` and decimal strings for the requested periods. The Server never derives a missing price using exchange rates. Trading flags describe plan eligibility only. They cannot authorize Client orders.
+
+Only active public plans with a price in the requested currency appear. The purchase flag controls whether the plan offers a Server link. In M6.2-A that link displays a read-only preview. Plans without a link return `null` for `subscribe_url`. No payments or entitlements are created. The catalogue uses a shared five-minute cache keyed by commercial revision. Owner edits advance this revision on commit.
+
+An unavailable plan or disabled catalogue returns HTTP 404. Invalid plan filters return HTTP 422. On HTTP 429, respect `Retry-After`.

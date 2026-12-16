@@ -35,6 +35,11 @@
                         <x-navlist.item before="phosphor-house-line" :href="route('owner.overview')" :current="request()->routeIs('owner.overview')">
                             {{ __('Overview') }}
                         </x-navlist.item>
+                        @if (Route::has('owner.commercial.index'))
+                            <x-navlist.item before="phosphor-storefront" :href="route('owner.commercial.index')" :current="request()->routeIs('owner.commercial.*')">
+                                {{ __('Commercial') }}
+                            </x-navlist.item>
+                        @endif
                         <x-navlist.item before="phosphor-chart-line" :href="route('owner.access')" :current="request()->routeIs('owner.access')">
                             {{ __('Access statistics') }}
                         </x-navlist.item>

@@ -5,9 +5,16 @@ use App\Http\Controllers\Api\V1\ClientExchangeController;
 use App\Http\Controllers\Api\V1\ClientExecutionReportController;
 use App\Http\Controllers\Api\V1\ClientMarketController;
 use App\Http\Controllers\Api\V1\ClientRiskFactorController;
+use App\Http\Controllers\Api\V1\CommercialCatalogController;
 use App\Http\Controllers\Api\V1\PaperTradingController;
 use App\Http\Controllers\Api\V1\ReplayController;
 use Illuminate\Support\Facades\Route;
+
+Route::prefix('v1')->middleware('throttle:60,1,commercial-catalog')->group(function (): void {
+    Route::get('plans', [CommercialCatalogController::class, 'plans']);
+    Route::get('plans/{slug}', [CommercialCatalogController::class, 'plans']);
+    Route::get('currencies', [CommercialCatalogController::class, 'currencies']);
+});
 
 Route::prefix('v1/client')->middleware(['client-auth', 'throttle:120,1,client-api'])->group(function (): void {
     Route::get('markets/{subscription}/replay/history', [ReplayController::class, 'history'])->whereUuid('subscription');

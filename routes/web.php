@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CommercialPreviewController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Markets\CandleTrainingController;
 use App\Http\Controllers\Markets\DashboardSuggestionController;
@@ -12,6 +13,8 @@ use App\Http\Controllers\Markets\SuggestionController;
 use App\Http\Controllers\Markets\SuggestionReviewController;
 use App\Http\Controllers\Owner\ArchiveController;
 use App\Http\Controllers\Owner\CoinGeckoMappingController;
+use App\Http\Controllers\Owner\CommercialController;
+use App\Http\Controllers\Owner\CommercialPlanController;
 use App\Http\Controllers\Owner\FailedJobController;
 use App\Http\Controllers\Owner\HistoryRecoveryController;
 use App\Http\Controllers\Owner\KnowledgeActionController;
@@ -26,6 +29,9 @@ use App\Http\Middleware\ConfirmFailedJobPassword;
 use App\Http\Middleware\ConfirmHistoryRecoveryPassword;
 use App\Http\Middleware\ConfirmQueueJobPassword;
 use Illuminate\Support\Facades\Route;
+
+Route::get('subscribe/{slug}', CommercialPreviewController::class)
+    ->middleware('throttle:60,1,commercial-preview')->name('commercial.subscribe');
 
 Route::get('/', function () {
     return view('welcome');
@@ -110,6 +116,15 @@ Route::prefix('human-training')->name('human-training.')->middleware(['auth', 'v
 });
 
 Route::prefix('owner')->name('owner.')->middleware(['auth', 'verified', 'server-owner', 'throttle:60,1'])->group(function () {
+    Route::prefix('commercial')->name('commercial.')->middleware('password.confirm')->group(function (): void {
+        Route::get('/', [CommercialController::class, 'index'])->name('index');
+        Route::put('/', [CommercialController::class, 'update'])->name('update');
+        Route::get('plans/create', [CommercialPlanController::class, 'create'])->name('plans.create');
+        Route::post('plans', [CommercialPlanController::class, 'store'])->name('plans.store');
+        Route::get('plans/{plan}/edit', [CommercialPlanController::class, 'edit'])->whereUuid('plan')->name('plans.edit');
+        Route::put('plans/{plan}', [CommercialPlanController::class, 'update'])->whereUuid('plan')->name('plans.update');
+    });
+
     Route::get('/', [ReportController::class, 'index'])->name('overview');
     Route::get('queue-backlog', [ReportController::class, 'queueBacklog'])->name('queue-backlog');
     $queueJobId = '[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}|[0-9a-f]{64}';
