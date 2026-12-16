@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Domain\Commercial\MarketDemand;
 use App\Domain\MarketData\CandleFeedSchedule;
 use App\Domain\MarketData\CandlePeriodReevaluation;
 use App\Domain\MarketData\CandleTimeframe;
@@ -48,11 +49,11 @@ final class CollectMarketFeed implements ShouldQueue
         }
         try {
             $feed = MarketFeed::query()->with('market.exchange')->find($this->marketId);
-            if ($feed === null || $feed->lease_token !== $this->leaseToken) {
+            if ($feed === null || $feed->lease_token !== $this->leaseToken || $feed->status === 'delisted') {
                 return; // Stale job from an expired or replaced claim.
             }
-            if (! $feed->market->subscriptions()->where('active', true)
-                ->whereHas('user', fn ($query) => $query->whereNull('suspended_at'))->exists()) {
+            $demand = MarketDemand::source($feed->market);
+            if ($demand === null) {
                 $this->finish('idle', null);
 
                 return;
@@ -75,6 +76,8 @@ final class CollectMarketFeed implements ShouldQueue
 
                     return;
                 }
+            } else {
+                MarketDemand::started($demand);
             }
             $period = $feed->selected_period;
             if (! in_array($period, CandleTimeframe::SUPPORTED, true)) {
@@ -124,7 +127,7 @@ final class CollectMarketFeed implements ShouldQueue
     private function finish(string $status, mixed $next, ?string $error = null, bool $pulled = false): void
     {
         $updated = DB::table('market_feeds')->where('market_id', $this->marketId)->where('lease_token', $this->leaseToken)
-            ->update(['status' => $status, 'next_pull_at' => $next,
+            ->where('status', '<>', 'delisted')->update(['status' => $status, 'next_pull_at' => $next,
                 'last_pulled_at' => $pulled ? now() : DB::raw('last_pulled_at'),
                 'last_error' => $error === null ? null : mb_substr($error, 0, 1000),
                 'lease_until' => null, 'lease_token' => null, 'updated_at' => now()]);

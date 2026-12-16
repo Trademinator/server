@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Domain\Archive\FeatureCheckpointStore;
+use App\Domain\Commercial\MarketDemand;
 use App\Domain\Features\FeatureBuilder;
 use App\Domain\Features\FeatureHistoryRevisions;
 use App\Domain\Features\FeatureReplayTimeout;
@@ -55,7 +56,7 @@ final class RebuildBackfilledIntelligence implements ShouldQueue
         }
         $feed = MarketFeed::query()->with('market.exchange')->find($state->market_id);
         if (! config('history_backfill.enabled') || ! config('intelligence.enabled') || $feed === null
-            || $feed->selected_period !== $state->period || ! $feed->market->subscriptions()->where('active', true)->exists()) {
+            || $feed->selected_period !== $state->period || ! $feed->market->subscriptions()->where(MarketDemand::forPreparation(...))->exists()) {
             $builds->release($this->historyId, $this->leaseToken, ['build_error' => 'Waiting for an active feed and enabled intelligence.'], 60);
 
             return;

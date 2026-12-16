@@ -2,6 +2,7 @@
 
 namespace App\Domain\MarketData;
 
+use App\Domain\Commercial\MarketDemand;
 use App\Domain\Operations\ActionLog;
 use App\Jobs\RepairMissingCandles;
 use App\Models\MarketFeed;
@@ -30,7 +31,7 @@ final class CandleGapRepairs
     public function feeds(?string $exchange = null, ?string $symbol = null, ?string $period = null): Builder
     {
         return MarketFeed::query()->with('market.exchange')->whereNotNull('selected_period')
-            ->whereHas('market.subscriptions', fn ($query) => $query->where('active', true))
+            ->whereHas('market.subscriptions', fn ($query) => $query->where(MarketDemand::forPreparation(...)))
             ->when($exchange !== null, fn ($query) => $query->whereHas('market.exchange', fn ($query) => $query->where('class', $exchange)))
             ->when($symbol !== null, fn ($query) => $query->whereHas('market', fn ($query) => $query->where('symbol', $symbol)))
             ->when($period !== null, fn ($query) => $query->where('selected_period', $period));
@@ -139,7 +140,7 @@ final class CandleGapRepairs
             ->where(fn ($query) => $query->whereNull('gaps.next_attempt_at')->orWhere('gaps.next_attempt_at', '<=', now()))
             ->where(fn ($query) => $query->whereNull('gaps.lease_until')->orWhere('gaps.lease_until', '<=', now()))
             ->whereExists(fn ($query) => $query->selectRaw('1')->from('market_subscriptions')
-                ->whereColumn('market_subscriptions.market_id', 'gaps.market_id')->where('active', true))
+                ->whereColumn('market_subscriptions.market_id', 'gaps.market_id')->where(MarketDemand::forPreparation(...)))
             ->when($exchange !== null, fn ($query) => $query->where('exchanges.class', $exchange))
             ->when($symbol !== null, fn ($query) => $query->where('markets.symbol', $symbol))
             ->when($period !== null, fn ($query) => $query->where('gaps.period', $period));

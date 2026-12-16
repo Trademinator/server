@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Commercial\MarketDemand;
 use App\Domain\MarketData\CandlePeriodReevaluation;
 use App\Helpers\Decimal;
 use App\Models\MarketFeed;
@@ -23,7 +24,7 @@ final class EvaluateCandlePeriod extends Command
         $version = CandlePeriodReevaluation::VERSION;
 
         $query = MarketFeed::query()->with('market.exchange')
-            ->whereHas('market.subscriptions', fn ($query) => $query->where('active', true))
+            ->whereHas('market.subscriptions', fn ($query) => $query->where(MarketDemand::forPreparation(...)))
             ->when($exchange !== null, fn ($query) => $query->whereHas('market.exchange',
                 fn ($query) => $query->where('class', $exchange)))
             ->when($pair !== null, fn ($query) => $query->whereHas('market',

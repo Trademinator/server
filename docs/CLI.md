@@ -107,6 +107,7 @@ Each link contains the exact signature, parameter meanings, execution/side-effec
 | Archives and portable data | [`trademinator:portable-export`](#trademinatorportable-export) |
 | Archives and portable data | [`trademinator:portable-import`](#trademinatorportable-import) |
 | Archives and portable data | [`trademinator:prune-portable-archives`](#trademinatorprune-portable-archives) |
+| Administration | [`trademinator:commercial-reconcile`](#trademinatorcommercial-reconcile) |
 | Administration | [`trademinator:queue-work`](#trademinatorqueue-work) |
 | Administration | [`trademinator:queue-child`](#trademinatorqueue-child) (internal) |
 | Administration | [`trademinator:mailgun-check`](#trademinatormailgun-check) |
@@ -985,6 +986,14 @@ php -d memory_limit=512M artisan trademinator:queue-work redis-signals --queue=s
 ```
 
 Implementation: [`DispatchMarketSignals.php`](../app/Console/Commands/DispatchMarketSignals.php).
+
+## trademinator:commercial-reconcile
+
+Signature: `trademinator:commercial-reconcile`
+
+Description: Reconcile commercial expirations, complimentary grants and market reservations
+
+The existing scheduler runs this command every minute on a single node with overlap prevention. It locks accounts individually, applies expired terms and scheduled grants, checks pending Action model readiness, sends due notices, and releases expired reservations. It never initiates a charge or places an order. The command changes live state and is safe to repeat for a completed transition. A nonzero exit reports account failures for investigation. It needs no additional cron entry.
 
 ## trademinator:queue-work
 

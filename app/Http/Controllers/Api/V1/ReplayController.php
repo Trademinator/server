@@ -33,6 +33,7 @@ final class ReplayController extends Controller
             'from_ms' => ['required', 'integer', 'min:0'], 'to_ms' => ['required', 'integer', 'gte:from_ms', 'max:'.now()->getTimestampMs()],
             'limit' => ['sometimes', 'integer', 'min:1', 'max:500'],
         ]);
+        $access->assertReplayAvailable($item, $data['source_exchange']);
         $limit = (int) ($data['limit'] ?? 500);
         $timeframe = new CandleTimeframe;
         $candles = [];
@@ -81,6 +82,7 @@ final class ReplayController extends Controller
         $item = $access->owned($request->user(), $subscription);
         $data = $request->validate(['model_exchange' => ['required', 'string', 'regex:/^[a-z][a-z0-9]{1,40}$/D'],
             'period' => ['required', Rule::in($this->periods())]]);
+        $access->assertReplayAvailable($item, $data['model_exchange']);
         $key = ModelStore::marketKey($data['model_exchange'], $item->market->symbol, $data['period']);
         $models = [];
         $head = DB::table('intelligence_heads')->where('market_key', $key)->value('model_id');
@@ -131,6 +133,7 @@ final class ReplayController extends Controller
             'decision_at_ms' => ['required', 'integer', 'min:1', 'max:'.now()->getTimestampMs()],
             'candles' => ['required', 'array', 'list', 'min:1', 'max:50000'],
         ]);
+        $access->assertReplayAvailable($item, $data['source_exchange'], $data['model_exchange']);
         foreach ($data['candles'] as $row) {
             if (! is_array($row) || ! array_is_list($row) || count($row) !== 6 || ! is_int($row[0]) || $row[0] < 0) {
                 throw ValidationException::withMessages(['candles' => 'Each candle needs an integer timestamp and five numeric fields.']);

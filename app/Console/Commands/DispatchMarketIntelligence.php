@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Commercial\MarketDemand;
 use App\Domain\Intelligence\KnowledgeWindow;
 use App\Domain\Intelligence\ModelStore;
 use App\Jobs\TrainMarketIntelligence;
@@ -58,7 +59,7 @@ final class DispatchMarketIntelligence extends Command
             $count++;
         };
         foreach (MarketFeed::query()->with('market.exchange')->whereNotNull('selected_period')
-            ->whereHas('market.subscriptions', fn ($query) => $query->where('active', true))->lazy(100) as $feed) {
+            ->whereHas('market.subscriptions', fn ($query) => $query->where(MarketDemand::forPreparation(...)))->lazy(100) as $feed) {
             if ($expired) {
                 $report = app(ModelStore::class)->currentReport(
                     $feed->market->exchange->class, $feed->market->symbol, $feed->selected_period);

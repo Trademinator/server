@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Owner;
 
+use App\Domain\Commercial\MarketDemand;
+use App\Domain\Commercial\MarketSlots;
 use App\Domain\Operations\ActionLog;
 use App\Http\Controllers\Controller;
 use App\Models\ClientApiKey;
@@ -64,8 +66,10 @@ class UserController extends Controller
                     $target->api_key = null;
                     ClientApiKey::query()->where('user_id', $target->user_id)->whereNull('revoked_at')->update(['revoked_at' => now()]);
                     $count = $target->subscriptions()->where('active', true)->update(['active' => false]);
+                    app(MarketSlots::class)->retain($target, []);
+                    DB::table('commercial_accounts')->where('user_id', $target->getKey())->update(['fallback_market_id' => null, 'updated_at' => now()]);
                     MarketFeed::query()->whereIn('market_id', $target->subscriptions()->select('market_id'))
-                        ->whereDoesntHave('market.subscriptions', fn ($query) => $query->where('active', true))
+                        ->where('status', '<>', 'delisted')->whereDoesntHave('market.subscriptions', fn ($query) => $query->where(MarketDemand::forPreparation(...)))
                         ->whereNull('lease_token')->update(['status' => 'idle', 'next_pull_at' => null]);
                     break;
                 case 'restore':

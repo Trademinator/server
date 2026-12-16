@@ -2,6 +2,7 @@
 
 namespace App\Domain\MarketData;
 
+use App\Domain\Commercial\MarketDemand;
 use App\Domain\Features\MarketFeatureRefresh;
 use App\Domain\Intelligence\BackfillIntelligence;
 use App\Domain\Operations\ActionLog;
@@ -27,7 +28,7 @@ final class MarketDataSynchronizer
             $feed = MarketFeed::query()->where('selected_period', $period)
                 ->whereHas('market', fn ($query) => $query->where('symbol', $symbol)
                     ->whereHas('exchange', fn ($query) => $query->where('class', $exchange)))
-                ->whereHas('market.subscriptions', fn ($query) => $query->where('active', true)
+                ->whereHas('market.subscriptions', fn ($query) => $query->where(MarketDemand::forPreparation(...))
                     ->whereHas('user', fn ($users) => $users->whereNull('suspended_at')))->first();
             $result = $this->perform($exchange, $symbol, $period, $from, $to, $incremental, false, $requestLimit, $feed);
             if ($feed !== null && ! in_array(config('queue.default'), ['sync', 'null'], true)) {

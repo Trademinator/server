@@ -118,13 +118,17 @@ final class SubscriptionController extends Controller
             if ($tickSize === null) {
                 throw new InvalidArgumentException('This pair has no fixed price tick size available from CCXT.');
             }
-            $subscriptions->subscribe($request->user(), $matches->first(), $input['symbol'], $tickSize, spotOnly: true);
+            $item = $subscriptions->subscribe($request->user(), $matches->first(), $input['symbol'], $tickSize, spotOnly: true);
         } catch (InvalidArgumentException $exception) {
             return back()->withInput()->withErrors(['symbol' => $exception->getMessage()]);
         } catch (Throwable $exception) {
             $failure = MarketCatalogException::reportFailure($exception, $input['exchange']);
 
             return back()->withInput()->withErrors(['exchange' => $failure['message'].' Reference: '.$failure['reference']]);
+        }
+
+        if (! $item->active) {
+            return to_route('subscription.index')->with('status', 'Market preparation requested. You can select a temporary market while you wait.');
         }
 
         return redirect()->route('markets.index')->with('status', 'Market subscription active.');

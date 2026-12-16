@@ -2,6 +2,7 @@
 
 namespace App\Domain\MarketData;
 
+use App\Domain\Commercial\MarketDemand;
 use App\Domain\Operations\ActionLog;
 use App\Jobs\BackfillMarketHistory;
 use App\Jobs\SyncMarketCandles;
@@ -23,7 +24,7 @@ final class MarketHistoryBackfill
     public function feeds(?string $exchange = null, ?string $symbol = null, ?string $period = null): Builder
     {
         return MarketFeed::query()->with('market.exchange')->whereNotNull('selected_period')
-            ->whereHas('market.subscriptions', fn ($query) => $query->where('active', true))
+            ->whereHas('market.subscriptions', fn ($query) => $query->where(MarketDemand::forPreparation(...)))
             ->when($exchange !== null, fn ($query) => $query->whereHas('market.exchange', fn ($query) => $query->where('class', $exchange)))
             ->when($symbol !== null, fn ($query) => $query->whereHas('market', fn ($query) => $query->where('symbol', $symbol)))
             ->when($period !== null, fn ($query) => $query->where('selected_period', $period));
@@ -68,7 +69,7 @@ final class MarketHistoryBackfill
                 ->where(fn ($query) => $query->whereNull('feeds.selected_period')
                     ->orWhereColumn('feeds.selected_period', '<>', 'history.period'))
                 ->whereExists(fn ($query) => $query->selectRaw('1')->from('market_subscriptions')
-                    ->whereColumn('market_subscriptions.market_id', 'history.market_id')->where('active', true))
+                    ->whereColumn('market_subscriptions.market_id', 'history.market_id')->where(MarketDemand::forPreparation(...)))
                 ->when($exchange !== null, fn ($query) => $query->where('exchanges.class', $exchange))
                 ->when($symbol !== null, fn ($query) => $query->where('markets.symbol', $symbol))
                 ->when($period !== null, fn ($query) => $query->where('history.period', $period))
@@ -96,7 +97,7 @@ final class MarketHistoryBackfill
             ->where('exchanges.class', $exchange)
             ->when($symbol !== null, fn ($query) => $query->where('markets.symbol', $symbol))
             ->whereExists(fn ($query) => $query->selectRaw('1')->from('market_subscriptions')
-                ->whereColumn('market_subscriptions.market_id', 'markets.market_id')->where('active', true))
+                ->whereColumn('market_subscriptions.market_id', 'markets.market_id')->where(MarketDemand::forPreparation(...)))
             ->select('markets.market_id');
 
         return $this->unleased(DB::table('market_history_backfills')->whereIn('market_id', $markets)
@@ -114,7 +115,7 @@ final class MarketHistoryBackfill
     {
         if (! in_array($period, CandleTimeframe::SUPPORTED, true) || $targetStartMs < 0
             || in_array(config('queue.default'), ['sync', 'null'], true)
-            || ! $feed->market()->whereHas('subscriptions', fn ($query) => $query->where('active', true))->exists()) {
+            || ! $feed->market()->whereHas('subscriptions', fn ($query) => $query->where(MarketDemand::forPreparation(...)))->exists()) {
             return false;
         }
 
@@ -157,7 +158,7 @@ final class MarketHistoryBackfill
     {
         if (! in_array($period, CandleTimeframe::SUPPORTED, true) || $fromMs < 0 || $fromMs > $toMs
             || in_array(config('queue.default'), ['sync', 'null'], true)
-            || ! $feed->market()->whereHas('subscriptions', fn ($query) => $query->where('active', true))->exists()) {
+            || ! $feed->market()->whereHas('subscriptions', fn ($query) => $query->where(MarketDemand::forPreparation(...)))->exists()) {
             return false;
         }
         $feed->loadMissing('market.exchange');

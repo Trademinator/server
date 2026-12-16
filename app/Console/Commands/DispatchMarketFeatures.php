@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Commercial\MarketDemand;
 use App\Domain\Features\MarketFeatureRefresh;
 use App\Models\MarketFeed;
 use Illuminate\Console\Command;
@@ -20,7 +21,7 @@ final class DispatchMarketFeatures extends Command
 
         $count = 0;
         foreach (MarketFeed::query()->with('market.exchange')->whereNotNull('selected_period')
-            ->whereHas('market.subscriptions', fn ($q) => $q->where('active', true)
+            ->whereHas('market.subscriptions', fn ($q) => $q->where(MarketDemand::forPreparation(...))
                 ->whereHas('user', fn ($users) => $users->whereNull('suspended_at')))->lazy(100) as $feed) {
             $exchange = $feed->market->exchange->class;
             $symbol = $feed->market->symbol;

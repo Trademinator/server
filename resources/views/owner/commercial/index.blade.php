@@ -2,6 +2,9 @@
     <nav class="owner-nav" aria-label="Commercial">
         <a href="#plans">Plans</a>
         <a href="#settings">Settings</a>
+        @if (Route::has('owner.commercial.grants.index'))
+            <a href="{{ route('owner.commercial.grants.index') }}">Complimentary access and allowances</a>
+        @endif
         <a href="#history">Change history</a>
         @if ($settings->public_api_enabled)
             <a href="{{ url('/api/v1/plans') }}">Public catalogue JSON ↗</a>
@@ -44,7 +47,7 @@
         @endphp
         <input type="hidden" name="revision" value="{{ $value('revision') }}">
         <h2>Commercial mode</h2>
-        <p class="owner-muted">These settings prepare the catalogue for billing. This release cannot charge customers or restrict existing market access.</p>
+        <p class="owner-muted">These settings prepare the catalogue for billing. Checkout is disabled. Outside Development mode, market changes use commercial limits.</p>
         <div class="owner-filters">
             <label>Mode
                 <select name="mode">

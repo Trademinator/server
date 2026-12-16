@@ -21,6 +21,9 @@ $scheduleArtisan = static fn (string $command) => Schedule::exec(sprintf(
     $command,
 ));
 
+$scheduleArtisan('trademinator:commercial-reconcile')
+    ->everyMinute()->onOneServer()->withoutOverlapping(10)->runInBackground();
+
 // Dispatch fresh-candle shadow wakeups early; the work stays on the tournament queue.
 $scheduleArtisan('trademinator:fair-shadow capture')
     ->everyMinute()->onOneServer()->withoutOverlapping(5);

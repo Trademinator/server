@@ -14,6 +14,9 @@
             <p style="margin-top:16px"><a href="{{ route('settings.profile.edit') }}">Edit your owner profile in Settings</a>.</p>
         @endunless
         <div class="owner-actions">
+            @if (Route::has('owner.commercial.grants.index'))
+                <a href="{{ route('owner.commercial.grants.index', ['user_id' => $user->getKey()]) }}">Complimentary access and allowances</a>
+            @endif
             @unless($user->isOwner())
                 <form method="POST" action="{{ route('owner.users.update', $user) }}" onsubmit="return confirm('Apply this account status change? Suspending also stops subscriptions and revokes the API key.')">@csrf @method('PUT')
                     <input type="hidden" name="operation" value="{{ $user->suspended_at ? 'restore' : 'suspend' }}">

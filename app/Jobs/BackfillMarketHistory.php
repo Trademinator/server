@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Domain\Commercial\MarketDemand;
 use App\Domain\Intelligence\BackfillIntelligence;
 use App\Domain\MarketData\CandleTimeframe;
 use App\Domain\MarketData\ExchangeMetadata;
@@ -45,7 +46,7 @@ final class BackfillMarketHistory implements ShouldQueue
         $candidate = $state->target_start_ms !== null;
         if (! config('history_backfill.enabled') || $feed === null
             || (! $candidate && $feed->selected_period !== $state->period)
-            || ! $feed->market->subscriptions()->where('active', true)->exists()) {
+            || ($demand = MarketDemand::source($feed->market)) === null) {
             $history->release($this->historyId, $this->leaseToken, ['status' => 'idle', 'reason' => 'inactive_feed']);
 
             return;
@@ -73,6 +74,7 @@ final class BackfillMarketHistory implements ShouldQueue
             }
             $deadline = microtime(true) + min(60, max(1, (int) config('history_backfill.max_seconds')));
             $metadata->assertUsable($exchange, spotOnly: false, symbol: $market->symbol);
+            MarketDemand::started($demand);
             $timeframe = new CandleTimeframe;
             $exchanges->setExchange($exchange, ['timeout' => 15000], symbol: $market->symbol);
             $exchanges->prepareCandleMarket($market->symbol);

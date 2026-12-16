@@ -2,6 +2,7 @@
 
 namespace App\Domain\MarketData;
 
+use App\Domain\Commercial\MarketDemand;
 use App\Models\MarketFeed;
 use App\Repositories\ExchangeRepository;
 use App\Repositories\TickerRepository;
@@ -33,7 +34,8 @@ final class CandlePeriodReevaluation
         $market = $feed->market;
         $exchange = $market->exchange;
 
-        if (! $market->subscriptions()->where('active', true)->exists()) {
+        $demand = MarketDemand::source($market);
+        if ($demand === null) {
             return $this->result($feed, 'inactive', 'Market has no active subscriptions.');
         }
         if (! $force && ! $dryRun && $feed->selection_next_attempt_at?->isFuture()) {
@@ -46,6 +48,9 @@ final class CandlePeriodReevaluation
         }
 
         try {
+            if (! $dryRun) {
+                MarketDemand::started($demand);
+            }
             $this->exchanges->setExchange($exchange, symbol: $market->symbol);
             $configured = array_values(array_filter((array) config('candle_period.periods', CandleTimeframe::SUPPORTED), 'is_string'));
             $supported = array_values(array_intersect($configured, array_keys($this->exchanges->periods()), CandleTimeframe::SUPPORTED));

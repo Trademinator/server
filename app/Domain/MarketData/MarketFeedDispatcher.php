@@ -2,6 +2,7 @@
 
 namespace App\Domain\MarketData;
 
+use App\Domain\Commercial\MarketDemand;
 use App\Jobs\CollectMarketFeed;
 use App\Models\MarketFeed;
 use Illuminate\Database\Query\Builder;
@@ -16,12 +17,12 @@ final class MarketFeedDispatcher
     public function dispatchOne(string $marketId, bool $force = false): bool
     {
         $token = (string) Str::uuid7();
-        $candidate = DB::table('market_feeds')->where('market_id', $marketId)
+        $candidate = DB::table('market_feeds')->where('market_id', $marketId)->where('status', '<>', 'delisted')
             ->where(fn ($query) => $query->whereNull('lease_until')->orWhere('lease_until', '<=', now()))
             ->whereExists(fn ($query) => $query->selectRaw('1')->from('market_subscriptions')
                 ->join('users', 'users.user_id', '=', 'market_subscriptions.user_id')
                 ->whereColumn('market_subscriptions.market_id', 'market_feeds.market_id')
-                ->where('market_subscriptions.active', true)->whereNull('users.suspended_at'));
+                ->where(MarketDemand::forPreparation(...))->whereNull('users.suspended_at'));
         if (! $force) {
             $candidate->where('next_pull_at', '<=', now());
         }
@@ -61,7 +62,7 @@ final class MarketFeedDispatcher
             ->selectRaw('CASE WHEN market_feeds.next_pull_at <= ? THEN 1 ELSE 0 END AS priority_aged', [$agedBefore])
             ->join('markets', 'markets.market_id', '=', 'market_feeds.market_id')
             ->joinSub($this->subscriberCounts(), 'demand', 'demand.market_id', '=', 'market_feeds.market_id')
-            ->where('market_feeds.next_pull_at', '<=', now())
+            ->where('market_feeds.status', '<>', 'delisted')->where('market_feeds.next_pull_at', '<=', now())
             ->where(fn ($query) => $query->whereNull('market_feeds.lease_until')
                 ->orWhere('market_feeds.lease_until', '<=', now()));
 
@@ -77,12 +78,12 @@ final class MarketFeedDispatcher
             // The conditional update is a database claim. The cache scheduler lock
             // reduces contention; this claim remains safe with multiple HTTP nodes.
             $claimed = DB::table('market_feeds')->where('market_id', $marketId)
-                ->where('next_pull_at', '<=', now())
+                ->where('status', '<>', 'delisted')->where('next_pull_at', '<=', now())
                 ->where(fn ($query) => $query->whereNull('lease_until')->orWhere('lease_until', '<=', now()))
                 ->whereExists(fn ($query) => $query->selectRaw('1')->from('market_subscriptions')
                     ->join('users', 'users.user_id', '=', 'market_subscriptions.user_id')
                     ->whereColumn('market_subscriptions.market_id', 'market_feeds.market_id')
-                    ->where('market_subscriptions.active', true)->whereNull('users.suspended_at'))
+                    ->where(MarketDemand::forPreparation(...))->whereNull('users.suspended_at'))
                 ->update(['lease_token' => $token, 'lease_until' => now()->addMinutes(15), 'status' => 'queued', 'updated_at' => now()]);
             if (! $claimed) {
                 continue;
@@ -106,7 +107,7 @@ final class MarketFeedDispatcher
     private function subscriberCounts(): Builder
     {
         return DB::table('market_subscriptions')->join('users', 'users.user_id', '=', 'market_subscriptions.user_id')
-            ->where('market_subscriptions.active', true)->whereNull('users.suspended_at')
+            ->where(MarketDemand::forPreparation(...))->whereNull('users.suspended_at')
             ->groupBy('market_subscriptions.market_id')
             ->select('market_subscriptions.market_id')->selectRaw('COUNT(DISTINCT market_subscriptions.user_id) AS active_subscriber_count');
     }

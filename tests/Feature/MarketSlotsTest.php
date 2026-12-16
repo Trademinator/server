@@ -1,0 +1,176 @@
+<?php
+
+use App\Domain\Commercial\CommercialAccounts;
+use App\Domain\Commercial\MarketReadiness;
+use App\Domain\Commercial\MarketSlots;
+use App\Domain\Commercial\OnboardingAllowance;
+use App\Models\Exchange;
+use App\Models\Market;
+use App\Models\MarketFeed;
+use App\Models\User;
+use App\Notifications\CommercialNotice;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
+
+function slotCustomer(string $slug = 'solo'): User
+{
+    $user = User::factory()->create();
+    $accounts = app(CommercialAccounts::class);
+    $accounts->current($user);
+    if ($slug !== 'free') {
+        DB::table('commercial_accounts')->where('user_id', $user->getKey())->update([
+            'type' => 'paid', 'interval' => 'monthly', 'plan_version_id' => $accounts->plan($slug)->id, 'ends_at' => now()->addMonths(2),
+        ]);
+    }
+
+    return $user;
+}
+
+function slotMarket(string $symbol): Market
+{
+    $exchange = Exchange::query()->firstOrCreate(['class' => 'bitso'], ['name' => 'Bitso', 'config' => '{}']);
+    $market = Market::query()->create(['exchange_id' => $exchange->getKey(), 'symbol' => $symbol, 'tick_size' => '0.01']);
+    MarketFeed::query()->create(['market_id' => $market->getKey(), 'status' => 'ready', 'selected_period' => '15m']);
+
+    return $market;
+}
+
+function assignSlot(User $user, Market $market, ?Market $current = null): bool
+{
+    return app(CommercialAccounts::class)->locked($user, fn (object $account): bool => app(MarketSlots::class)->assign($user, $account, $market, $current?->getKey())->active);
+}
+
+beforeEach(function (): void {
+    $this->travelTo('2026-12-16 10:00:00 UTC');
+    Notification::fake();
+    DB::table('commercial_settings')->update(['mode' => 'production']);
+    $this->readyMarkets = [];
+    $this->mock(MarketReadiness::class, function ($mock): void {
+        $mock->shouldReceive('ready')->andReturnUsing(fn (string $id): bool => in_array($id, $this->readyMarkets, true));
+        $mock->shouldReceive('delisted')->andReturnUsing(fn (string $id): bool => MarketFeed::find($id)?->status === 'delisted');
+    });
+});
+
+it('checks capacity atomically and allows ready replacements without spending credits', function (): void {
+    $user = slotCustomer('free');
+    $a = slotMarket('BTC/USD');
+    $b = slotMarket('ETH/USD');
+    $this->readyMarkets = [$a->getKey()];
+    expect(assignSlot($user, $a))->toBeTrue();
+    expect(assignSlot($user, $a))->toBeTrue();
+    expect(fn () => assignSlot($user, $b, $a))->toThrow(InvalidArgumentException::class);
+    $this->readyMarkets = [$a->getKey(), $b->getKey()];
+    expect(fn () => assignSlot($user, $b))->toThrow(InvalidArgumentException::class);
+    expect(assignSlot($user, $b, $a))->toBeTrue();
+    expect(app(MarketSlots::class)->active($user))->toBe([$b->getKey()]);
+    $this->assertDatabaseCount('commercial_onboarding', 0);
+});
+
+it('keeps the old market, restarts an interrupted deadline and confirms exactly once', function (): void {
+    $user = slotCustomer();
+    $a = slotMarket('BTC/USD');
+    $b = slotMarket('ETH/USD');
+    $c = slotMarket('XRP/USD');
+    $slots = app(MarketSlots::class);
+    $this->readyMarkets = [$a->getKey()];
+    assignSlot($user, $a);
+    expect(assignSlot($user, $b, $a))->toBeFalse();
+    $id = DB::table('commercial_reservations')->value('id');
+    expect(fn () => assignSlot($user, $c, $a))->toThrow(InvalidArgumentException::class);
+    expect(fn () => $slots->confirm($user, $id))->toThrow(InvalidArgumentException::class);
+    expect($slots->active($user))->toBe([$a->getKey()]);
+    $this->readyMarkets = [$b->getKey()];
+    $this->artisan('trademinator:commercial-reconcile')->assertSuccessful();
+    $this->assertDatabaseHas('commercial_reservations', ['deadline_at' => now()->addDays(7)]);
+    $this->travel(3)->days();
+    $this->readyMarkets = [];
+    expect(fn () => $slots->confirm($user, $id))->toThrow(InvalidArgumentException::class);
+    $this->assertDatabaseHas('commercial_reservations', ['deadline_at' => null]);
+    $this->travel(2)->days();
+    $this->readyMarkets = [$b->getKey()];
+    $slots->reconcile($user);
+    $this->assertDatabaseHas('commercial_reservations', ['deadline_at' => now()->addDays(7)]);
+    $this->travel(6)->days();
+    $slots->reconcile($user);
+    $slots->reconcile($user);
+    Notification::assertSentToTimes($user, CommercialNotice::class, 3);
+    $slots->confirm($user, $id);
+    expect($slots->active($user))->toBe([$b->getKey()]);
+    expect(fn () => $slots->confirm($user, $id))->toThrow(InvalidArgumentException::class);
+    $this->assertDatabaseCount('commercial_reservations', 0);
+    $this->assertDatabaseHas('commercial_onboarding', ['state' => 'completed']);
+});
+
+it('allows one ready temporary market in an otherwise reserved slot and keeps it after timeout', function (): void {
+    $user = slotCustomer();
+    $a = slotMarket('BTC/USD');
+    $b = slotMarket('ETH/USD');
+    $slots = app(MarketSlots::class);
+    $this->readyMarkets = [$a->getKey()];
+    expect(assignSlot($user, $b))->toBeFalse();
+    $id = DB::table('commercial_reservations')->value('id');
+    expect(fn () => assignSlot($user, $a))->toThrow(InvalidArgumentException::class);
+    expect(fn () => $slots->fill(slotCustomer(), $id, $a->getKey()))->toThrow(InvalidArgumentException::class);
+    $slots->fill($user, $id, $a->getKey());
+    $this->readyMarkets = [$b->getKey()];
+    $slots->reconcile($user);
+    $this->travel(7)->days();
+    $slots->reconcile($user);
+    expect($slots->active($user))->toBe([$a->getKey()]);
+    $this->assertDatabaseCount('commercial_reservations', 0);
+});
+
+it('uses a temporary market through an intelligence outage and releases a confirmed delisting', function (): void {
+    $user = slotCustomer();
+    $a = slotMarket('BTC/USD');
+    $b = slotMarket('ETH/USD');
+    $slots = app(MarketSlots::class);
+    $this->readyMarkets = [$a->getKey(), $b->getKey()];
+    assignSlot($user, $a);
+    app(CommercialAccounts::class)->setFallback($user, $a->getKey());
+    expect(fn () => $slots->temporary($user, $a->getKey(), $b->getKey()))->toThrow(InvalidArgumentException::class);
+    $this->readyMarkets = [$b->getKey()];
+    $slots->temporary($user, $a->getKey(), $b->getKey());
+    expect($slots->active($user))->toBe([$b->getKey()]);
+    $this->assertDatabaseHas('commercial_accounts', ['user_id' => $user->getKey(), 'fallback_market_id' => null]);
+    $this->assertDatabaseCount('commercial_onboarding', 0);
+    $this->readyMarkets = [$a->getKey(), $b->getKey()];
+    $slots->reconcile($user);
+    $slots->confirm($user, DB::table('commercial_reservations')->value('id'));
+    MarketFeed::whereKey($a->getKey())->update(['status' => 'delisted']);
+    $this->artisan('trademinator:commercial-reconcile')->assertSuccessful();
+    expect($slots->active($user))->toBe([]);
+    $this->assertDatabaseHas('market_feeds', ['market_id' => $a->getKey(), 'status' => 'delisted']);
+});
+
+it('charges only the first shared requester and refunds on exchange failure', function (): void {
+    $a = slotCustomer();
+    $b = slotCustomer();
+    $market = slotMarket('BTC/USD');
+    $slots = app(MarketSlots::class);
+    assignSlot($a, $market);
+    assignSlot($b, $market);
+    app(OnboardingAllowance::class)->started($market->getKey());
+    $this->assertDatabaseCount('commercial_onboarding', 1);
+    $slots->dismiss($a, DB::table('commercial_reservations')->where('user_id', $a->getKey())->value('id'));
+    $this->assertDatabaseHas('commercial_onboarding', ['state' => 'started']);
+    MarketFeed::whereKey($market->getKey())->update(['status' => 'blocked']);
+    $slots->reconcile($b);
+    $this->assertDatabaseHas('commercial_onboarding', ['user_id' => $a->getKey(), 'state' => 'refunded']);
+    $this->assertDatabaseCount('commercial_reservations', 0);
+});
+
+it('removes suspended demand and keeps a second customer’s reservation running', function (): void {
+    $owner = User::factory()->create();
+    config(['operations.owner_uuid' => $owner->getKey()]);
+    $a = slotCustomer();
+    $b = slotCustomer();
+    $market = slotMarket('BTC/USD');
+    assignSlot($a, $market);
+    assignSlot($b, $market);
+    $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+        ->put(route('owner.users.update', $a), ['operation' => 'suspend'])->assertSessionHasNoErrors();
+    $this->assertDatabaseMissing('commercial_reservations',['user_id' => $a->getKey()]);
+    $this->assertDatabaseHas('commercial_reservations',['user_id' => $b->getKey()]);
+    expect($market->feed()->value('status'))->not->toBe('idle');
+});

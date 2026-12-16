@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Domain\Client\ClientSignalPayload;
 use App\Domain\Client\ClientMarketAccess;
+use App\Domain\Client\ClientSignalPayload;
 use App\Http\Controllers\Controller;
 use App\Models\ClientMarketSetting;
 use Illuminate\Http\JsonResponse;
@@ -12,16 +12,16 @@ use Illuminate\Validation\Rule;
 
 final class ClientMarketController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, ClientMarketAccess $access): JsonResponse
     {
-        $items = $request->user()->subscriptions()->with('market.exchange', 'market.feed', 'market.latestSignal', 'clientSetting')
+        $items = $access->subscriptions($request->user())
             ->orderByDesc('active')->orderBy('created_at')->get()->map(fn ($subscription): array => [
                 'subscription_id' => $subscription->getKey(),
                 'active' => (bool) $subscription->active,
                 'exchange' => ['class' => $subscription->market->exchange->class, 'name' => $subscription->market->exchange->name],
                 'symbol' => $subscription->market->symbol,
                 'period' => $subscription->market->feed?->selected_period,
-                'latest_signal_id' => $subscription->market->latestSignal?->getKey(),
+                'latest_signal_id' => $subscription->pending_target ? null : $subscription->market->latestSignal?->getKey(),
             ]);
 
         return response()->json(['api_version' => 1, 'markets' => $items]);
@@ -37,7 +37,7 @@ final class ClientMarketController extends Controller
             'symbol' => $item->market->symbol, 'tick_size' => $item->market->tick_size,
             'period' => $item->market->feed?->selected_period,
             'settings' => $this->settingsPayload($item->clientSetting),
-            'signal' => $signals->for($item),
+            'signal' => $item->pending_target ? null : $signals->for($item),
         ]]);
     }
 

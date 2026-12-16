@@ -2,6 +2,7 @@
 
 namespace App\Domain\Features;
 
+use App\Domain\Commercial\MarketDemand;
 use App\Models\CoinGeckoMarketMapping;
 use App\Models\Market;
 use Illuminate\Support\Collection;
@@ -33,7 +34,7 @@ final class CoinGeckoMappingManager
         $created = 0;
 
         Market::query()
-            ->whereHas('subscriptions', fn ($query) => $query->where('active', true))
+            ->whereHas('subscriptions', fn ($query) => $query->where(MarketDemand::forPreparation(...)))
             ->orderBy('market_id')
             ->lazyById(100, column: 'market_id')
             ->each(function (Market $market) use (&$created): void {
@@ -55,7 +56,7 @@ final class CoinGeckoMappingManager
         $pending = CoinGeckoMarketMapping::query()
             ->where('status', 'pending')
             ->whereNotNull('base_symbol')
-            ->whereHas('market.subscriptions', fn ($query) => $query->where('active', true))
+            ->whereHas('market.subscriptions', fn ($query) => $query->where(MarketDemand::forPreparation(...)))
             ->orderBy('created_at')
             ->limit(max(1, min($limit, 500)))
             ->get()

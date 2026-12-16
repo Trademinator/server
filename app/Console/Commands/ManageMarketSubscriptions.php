@@ -55,7 +55,7 @@ final class ManageMarketSubscriptions extends Command
                     throw new InvalidArgumentException('Supply --tick-size for a new or existing market.');
                 }
                 $subscription = $subscriptions->subscribe($user, $exchange, $symbol, $tickSize);
-                $this->info("Subscription active for {$subscription->market_id}.");
+                $this->info($subscription->active ? "Subscription active for {$subscription->market_id}." : "Market {$subscription->market_id} reserved. Confirm on the Subscription page when ready.");
             } else {
                 $market = Market::query()->where('exchange_id', $exchange->exchange_id)->where('symbol', $symbol)->first();
                 if ($market === null) {

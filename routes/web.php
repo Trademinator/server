@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CommercialAccountController;
 use App\Http\Controllers\CommercialPreviewController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Markets\CandleTrainingController;
@@ -14,6 +15,7 @@ use App\Http\Controllers\Markets\SuggestionReviewController;
 use App\Http\Controllers\Owner\ArchiveController;
 use App\Http\Controllers\Owner\CoinGeckoMappingController;
 use App\Http\Controllers\Owner\CommercialController;
+use App\Http\Controllers\Owner\CommercialGrantController;
 use App\Http\Controllers\Owner\CommercialPlanController;
 use App\Http\Controllers\Owner\FailedJobController;
 use App\Http\Controllers\Owner\HistoryRecoveryController;
@@ -38,6 +40,13 @@ Route::get('/', function () {
 })->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::prefix('subscription')->name('subscription.')->middleware('throttle:45,1,commercial-account')->group(function (): void {
+        Route::get('/', [CommercialAccountController::class, 'index'])->name('index');
+        foreach (['fallback', 'retain', 'replace', 'confirm', 'dismiss', 'schedule', 'cancel', 'resume', 'read', 'temporary'] as $action) {
+            Route::post($action, [CommercialAccountController::class, $action])->name($action);
+        }
+    });
+
     Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('dashboard/markets/{subscription}/chart', [DashboardController::class, 'chart'])
         ->middleware('throttle:30,1')->name('dashboard.chart');
@@ -119,6 +128,10 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'verified', 'server-
     Route::prefix('commercial')->name('commercial.')->middleware('password.confirm')->group(function (): void {
         Route::get('/', [CommercialController::class, 'index'])->name('index');
         Route::put('/', [CommercialController::class, 'update'])->name('update');
+        Route::get('grants', [CommercialGrantController::class, 'index'])->name('grants.index');
+        Route::post('grants', [CommercialGrantController::class, 'store'])->name('grants.store');
+        Route::post('grants/{grant}/revoke', [CommercialGrantController::class, 'revoke'])->whereUuid('grant')->name('grants.revoke');
+        Route::post('grants/adjust', [CommercialGrantController::class, 'adjust'])->name('grants.adjust');
         Route::get('plans/create', [CommercialPlanController::class, 'create'])->name('plans.create');
         Route::post('plans', [CommercialPlanController::class, 'store'])->name('plans.store');
         Route::get('plans/{plan}/edit', [CommercialPlanController::class, 'edit'])->whereUuid('plan')->name('plans.edit');

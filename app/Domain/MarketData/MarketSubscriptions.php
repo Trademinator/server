@@ -2,21 +2,21 @@
 
 namespace App\Domain\MarketData;
 
+use App\Domain\Commercial\CommercialAccounts;
+use App\Domain\Commercial\MarketSlots;
 use App\Domain\Operations\ActionLog;
 use App\Models\Exchange;
 use App\Models\Market;
-use App\Models\MarketFeed;
 use App\Models\MarketSubscription;
 use App\Models\User;
 use App\Repositories\ExchangeRepository;
-use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 final class MarketSubscriptions
 {
-    public function __construct(private readonly MarketSubscriptionEntitlement $entitlement, private readonly ExchangeRepository $exchanges, private readonly MarketCatalog $catalog, private readonly ExchangeMetadata $metadata) {}
+    public function __construct(private readonly MarketSubscriptionEntitlement $entitlement, private readonly ExchangeRepository $exchanges, private readonly MarketCatalog $catalog, private readonly ExchangeMetadata $metadata, private readonly CommercialAccounts $accounts, private readonly MarketSlots $slots) {}
 
-    public function subscribe(User $user, Exchange $exchange, string $symbol, string $tickSize, bool $spotOnly = false): MarketSubscription
+    public function subscribe(User $user, Exchange $exchange, string $symbol, string $tickSize, bool $spotOnly = false, ?string $replaceMarketId = null): MarketSubscription
     {
         if ($user->suspended_at !== null) {
             throw new InvalidArgumentException('The account is suspended.');
@@ -46,28 +46,17 @@ final class MarketSubscriptions
             }
         }
 
-        $subscription = DB::transaction(function () use ($user, $exchange, $symbol, $tickSize): MarketSubscription {
-            if (User::query()->lockForUpdate()->findOrFail($user->user_id)->suspended_at !== null) {
-                throw new InvalidArgumentException('The account is suspended.');
-            }
-            $market = Market::query()->firstOrCreate(
+        $subscription = $this->accounts->locked($user, function (object $account) use ($user, $exchange, $symbol, $tickSize, $replaceMarketId): MarketSubscription {
+            $market = Market::query()->lockForUpdate()->firstOrCreate(
                 ['exchange_id' => $exchange->exchange_id, 'symbol' => $symbol], ['tick_size' => $tickSize]);
             if (bccomp((string) $market->tick_size, $tickSize, 18) !== 0) {
                 throw new InvalidArgumentException('This market already has a different tick size.');
             }
-            MarketFeed::query()->firstOrCreate(['market_id' => $market->market_id],
-                ['status' => 'pending', 'next_pull_at' => now()]);
-            $subscription = MarketSubscription::query()->firstOrCreate(
-                ['user_id' => $user->user_id, 'market_id' => $market->market_id], ['active' => true]);
-            if (! $subscription->active) {
-                $subscription->update(['active' => true]);
-            }
-            $market->feed()->whereNull('lease_token')->update(['next_pull_at' => now(), 'status' => 'pending']);
 
-            return $subscription;
+            return $this->slots->assign($user, $account, $market, $replaceMarketId);
         });
 
-        app(ActionLog::class)->write('subscription.activated', ['subject_id' => $user->user_id,
+        app(ActionLog::class)->write($subscription->active ? 'subscription.activated' : 'subscription.reserved', ['subject_id' => $user->user_id,
             'subscription_id' => $subscription->market_subscription_id, 'market_id' => $subscription->market_id, 'outcome' => 'completed']);
 
         return $subscription;
@@ -75,13 +64,7 @@ final class MarketSubscriptions
 
     public function unsubscribe(User $user, Market $market): void
     {
-        DB::transaction(function () use ($user, $market): void {
-            MarketSubscription::query()->where('user_id', $user->user_id)
-                ->where('market_id', $market->market_id)->update(['active' => false]);
-            if (! $market->subscriptions()->where('active', true)->exists()) {
-                $market->feed()->whereNull('lease_token')->update(['status' => 'idle', 'next_pull_at' => null]);
-            }
-        });
+        $this->slots->unsubscribe($user, $market->market_id);
         app(ActionLog::class)->write('subscription.deactivated', ['subject_id' => $user->user_id,
             'market_id' => $market->market_id, 'outcome' => 'completed']);
     }

@@ -2,6 +2,7 @@
 
 namespace App\Domain\MarketData;
 
+use App\Domain\Commercial\MarketDemand;
 use App\Models\Exchange;
 use App\Models\ExchangeCredential;
 use App\Models\User;
@@ -60,7 +61,7 @@ class ExchangeCredentials
         } elseif ($symbol !== null) {
             $subscribers = ExchangeCredential::query()->where('exchange_id', $exchange->exchange_id)
                 ->whereHas('user', fn (Builder $query) => $query->whereNull('suspended_at')
-                    ->whereHas('subscriptions', fn (Builder $query) => $query->where('active', true)
+                    ->whereHas('subscriptions', fn (Builder $query) => $query->where(MarketDemand::forPreparation(...))
                         ->whereHas('market', fn (Builder $query) => $query
                             ->where('exchange_id', $exchange->exchange_id)->where('symbol', $symbol))))
                 ->where(fn (Builder $query) => $query->where('is_shared', false)

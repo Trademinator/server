@@ -21,6 +21,11 @@
                     <x-navlist.item before="phosphor-chart-line" :href="route('markets.index')" :current="request()->routeIs('markets.*')">
                         {{ __('Markets') }}
                     </x-navlist.item>
+                    @if (Route::has('subscription.index'))
+                        <x-navlist.item before="phosphor-credit-card" :href="route('subscription.index')" :current="request()->routeIs('subscription.*')">
+                            {{ __('Subscription') }}
+                        </x-navlist.item>
+                    @endif
                 </x-navlist.group>
                 @can('train-intelligence')
                     <x-navlist.item before="phosphor-chart-bar" :href="route('human-training.evaluations.index')" :current="request()->routeIs('human-training.evaluations.*')">

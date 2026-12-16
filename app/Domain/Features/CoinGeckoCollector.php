@@ -2,6 +2,7 @@
 
 namespace App\Domain\Features;
 
+use App\Domain\Commercial\MarketDemand;
 use App\Domain\Operations\ActionLog;
 use App\Models\CoinGeckoMarketMapping;
 use Illuminate\Http\Client\RequestException;
@@ -36,7 +37,7 @@ final class CoinGeckoCollector
             ->where('status', 'resolved')
             ->whereNotNull('coin_id')
             ->whereNotNull('vs_currency')
-            ->whereHas('market.subscriptions', fn ($query) => $query->where('active', true))
+            ->whereHas('market.subscriptions', fn ($query) => $query->where(MarketDemand::forPreparation(...)))
             ->get()
             ->map(fn (CoinGeckoMarketMapping $mapping): array => [
                 'id' => $mapping->coin_id,

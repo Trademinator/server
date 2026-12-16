@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Domain\Commercial\MarketDemand;
 use App\Domain\Intelligence\BackfillIntelligence;
 use App\Domain\MarketData\CandleGapRepairs;
 use App\Domain\MarketData\CandleReconstructor;
@@ -57,7 +58,7 @@ final class RepairMissingCandles implements ShouldQueue
 
             return;
         }
-        if (! $feed->market->subscriptions()->where('active', true)->exists()) {
+        if (! $feed->market->subscriptions()->where(MarketDemand::forPreparation(...))->exists()) {
             $repairs->release($this->gapId, $this->leaseToken, ['status' => 'pending', 'reason' => 'inactive_feed'], 3600);
 
             return;
