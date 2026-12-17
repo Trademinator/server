@@ -1,6 +1,6 @@
 # Trademinator Client two-order rule
 
-M6.1A design record · Approved through 6.1A14.4 · 17 December 2026
+M6.1A design record · Approved through 6.1A15.27 · 17 December 2026
 
 These decisions describe intended behaviour for paper and live execution. Live testing remains deferred. The examples illustrate calculations only.
 
@@ -24,6 +24,8 @@ A failed or rejected Main blocks Backup submission. Reconcile an uncertain Main 
 ## 6.1A3 — Backup pricing
 
 ### 6.1A3.1 — Linear projection
+
+Use 6.1A15.1 to select the estimator. The speed formula below applies to the historical fallbacks. Do not add its distance to a regression projection.
 
 Let Pm be the Main price, V the historical directional price speed in quote currency per unit of base asset per second, and T the seconds remaining until the next scheduled evaluation. Use the remaining interval even when it is shorter than the candle period.
 
@@ -428,14 +430,218 @@ Run seven days of paper trading to exercise daily candles and repeated schedulin
 
 Defer real-money testing until M6.1B provides sufficient operational visibility and the owner explicitly authorizes it. Passing paper tests does not grant live authorization.
 
-## Open design questions
+## 6.1A15 — Mathematical specifications and calibration
 
-The speed estimator, lookback, volatility statistic, liquidity threshold, search radius, freshness limits and directional confidence coefficients remain open.
+### 6.1A15.1 — Directional movement (approved, option E)
 
-Specify tolerances for retaining an existing order when the projected price changes.
+This hierarchy governs cold start and fallback. Once a usable winner exists, 6.1A15.7 governs Backup method selection.
 
-Define how the dynamic Backup scheduler converts market conditions and estimated fulfillment time into the next evaluation time.
+Use the smallest available supported candle for local Rubix ML regression. Use only completed candles from the Client’s CCXT cache. Fit HIGH, LOW and CLOSE independently against elapsed seconds. HIGH informs Backup SELL, LOW informs Backup BUY and CLOSE informs directional confidence. The T/4 and T/16 selections in 6.1A3.6 remain inputs for directional analysis. They do not restrict the smallest regression timeframe.
+
+For 6.1A15.1–6.1A15.4, T denotes the forecast horizon. Under 6.1A15.5 use half the remaining evaluation interval for the Backup projection and matching validation windows. This refines the original full-interval projection in 6.1A3.1. Refresh fits when their inputs change. If smaller candles are unavailable or the regression lacks reliable evidence, follow this order.
+
+1. **Equivalent historical windows (D).** Where resolution permits, use completed windows of duration T. Measure BUY speed as (start price − window low) / T and SELL speed as (window high − start price) / T.
+2. **Open-to-extreme movement (B).** Otherwise use (open − low) / candle seconds for BUY and (high − open) / candle seconds for SELL.
+3. **Main only.** Skip Backup if no valid estimate remains. Record the fallback reason.
+
+Compare the methods through historical replay. The projected price is an estimate, with no guarantee of fulfillment.
+
+### 6.1A15.2 — Residual adjustment and ATR boundaries (approved, option D)
+
+Define each residual as observed candle value minus its fitted value. For BUY, add a lower percentile of LOW residuals to the projected LOW. For SELL, add an upper percentile of HIGH residuals to the projected HIGH. Select the percentiles independently under 6.1A15.14.
+
+The Client calculates short-term ATR on the smallest available completed candles using `trademinator/indicators`. The Server supplies ATR and ATRP in the intelligence response, with the candle timeframe, lookback period, smoothing method and closed-candle timestamp. This is a planned Server contract change.
+
+Use local ATR for short-term volatility and Server ATR for broader context. Relate the boundary to T under 6.1A3.5. Avoid adding ATR as a second displacement or treating different candle durations as interchangeable. Preserve the boundary through confidence adjustment, book refinement and rounding. Apply all existing eligibility and profitability checks.
+
+### 6.1A15.3 — Adaptive regression lookback (approved, option D)
+
+Generate candidate training lengths in candles using N = ceil(K × T / Tc), where Tc is the regression candle duration in seconds and K is a candidate multiplier. Compare candidates by walk-forward validation on unseen historical windows matching T. Each fit may use only data available at its historical forecast time. Compare projected LOW against the subsequent window low and HIGH against the subsequent window high. Lookbacks can differ by market and regression. Cache the selection for reuse under equivalent conditions.
+
+For example, T = 80 minutes and Tc = 1 minute with illustrative multipliers 0.5, 1, 2, 3 and 5 yield 40, 80, 160, 240 and 400 training candles. These values are illustrative only.
+
+### 6.1A15.4 — Historical lookback selection (approved, E with D fallback)
+
+Compare lookbacks independently by market and side on the same historical opportunities, with identical starting resources and information available at each decision time.
+
+1. **E — Execution simulation.** Replay candidate prices against historical market events. Account for executable liquidity, queue position, partial fills, price improvement, missed opportunities and fees. A candle touching a limit alone cannot establish fulfillment.
+2. **D — Asymmetric prediction error.** When execution evidence is insufficient, distinguish a BUY below the observed low or a SELL above the observed high from a reachable but less favourable prediction. Equal absolute errors can have different execution consequences.
+
+This selects historical evidence for the regression. The live confidence test below evaluates one hypothetical action at a time. Neither the unapproved net-benefit ranking nor RSI filtering is required.
+
+### 6.1A15.5 — Sequential Backup pricing with a hypothetical partial candle (approved, B)
+
+Use the Main action, price M and original intelligence confidence as the baseline. Project the initial Backup price at the midpoint between evaluation time and the next scheduled evaluation. For 300 seconds remaining, project 150 seconds ahead. Apply pricing constraints and exchange precision before requesting inference.
+
+**One candidate per request.** The Client sends one price and waits for its response. The Server evaluates only that candidate. Never batch, prefetch or run speculative evaluations in parallel. Request inference for the next candidate only after the previous answer fails the acceptance test. This avoids unnecessary Server calculations. There is no timeout for a Backup order. Elapsed time alone never disqualifies a candidate or cancels a Backup. Continue sequentially regardless of latency, subject to the independent intelligence validity and order lifecycle rules.
+
+For each candidate, use the same market, subscription, model version, historical context and projected instant. Construct a hypothetical partial candle with the candidate as CLOSE, preserve the candle OPEN and observed extremes, extend HIGH or LOW as necessary and estimate volume through the projected instant. Recalculate affected features in isolation. Do not alter production intelligence, market history or training data. Require model support for comparable partial-candle inference.
+
+1. Accept the first candidate whose action matches Main and whose confidence is strictly greater than Main’s. Equal confidence does not qualify. Action confidence does not measure the probability of reaching the price.
+2. Otherwise try the next eligible liquidity candidate under 6.1A15.19. Once those candidates are exhausted, shrink the gap to Main by 25% on either side. Compute **next = M + 0.75 × (candidate − M)** and round toward Main to an exchange-valid price.
+3. Stop without another request if the gap falls below one tick or rounding prevents progress. A one-tick gap is eligible. Stop if intelligence expires or valid comparable inference is unavailable.
+4. Recheck the accepted price, order state, authorization, funds, profitability and other submission constraints before posting. Never submit an untested adjusted price. If no candidate qualifies, leave the valid Main alone.
+
+Example — Main SELL at $10.00 with 72% confidence and a $0.01 tick. For successive SELL scores of 65%, 69%, 71% and 76%, the Client requests $10.40, $10.30, $10.22 and $10.16 in order. It accepts $10.16 and sends no further request.
+
+### 6.1A15.6 — Projected partial-candle volume (approved)
+
+The Client sums completed 1-minute candles from the start of the current intelligence candle. This observed volume V₀ is the floor. Let T₀ be the elapsed seconds covered by those observations and Tₚ the target elapsed seconds at the projected instant. For T₀ > 0, estimate only the uncovered interval, including fractional minutes.
+
+**Projected volume = V₀ + V₀ × max(0, Tₚ − T₀) / T₀**
+
+For example, 1,000 XRP observed in ten minutes gives 1,000 XRP at minute ten, 1,100 at minute eleven and 1,250 at minute 12.5. If minute eleven has already closed, include its actual volume in the floor before extrapolating. Cache observations locally and reuse the same projected volume across all sequential candidate requests for that decision. Keep simulated volume separate from exchange data.
+
+#### 6.1A15.6.1 — Source fallback (approved, A then B)
+
+Prefer completed 1-minute candles. If unavailable, use the smallest supported shorter candles with usable coverage and apply the same formula. If no completed interval is available or T₀ is zero, request the Server’s accumulated volume for the current candle and use its corresponding elapsed time. Never divide by zero or count overlapping observations twice.
+
+### 6.1A15.7 — Background method competition (approved, option E)
+
+For Backup pricing only, compare regression lookbacks, equivalent historical windows and open-to-extreme estimates locally using 6.1A15.4. Cache winners by market and direction. A historical fallback method may win even when regression is available. Use cached market data without additional Server intelligence requests for historical comparisons. The sequential live candidate checks in 6.1A15.5 still apply.
+
+Process one market at a time. Yield to trading and reconciliation. Keep the previous usable winner active during recalculation. Normal evaluations use the selected method without rerunning the competition. Main pricing and sizing remain unchanged.
+
+### 6.1A15.8 — Competition schedule (approved, option E)
+
+Schedule a weekly competition per market during a dynamically identified low-activity window. Never run it concurrently with financial reconciliation. Compare each forecast with the observed LOW for BUY or HIGH for SELL over the same completed horizon. Queue an early competition if error deteriorates sufficiently relative to historical performance and volatility. Apply a cooldown to prevent repeated runs during turbulence.
+
+### 6.1A15.9 — Cold start (approved, option C)
+
+When no usable winner is cached, start the first competition in the background. Continue Main trading. For Backup, try regression with a provisional lookback of three times the projection horizon when data permit. Otherwise try equivalent historical windows, then open-to-extreme movement, then Main only. Apply the first winner at the next evaluation after competition completes.
+
+### 6.1A15.10 — Volatility-normalized deterioration (approved, option D)
+
+For each market and side, compare the cached estimator’s prediction with the actual LOW for BUY or HIGH for SELL over the completed forecast horizon. Calculate E = |predicted price − observed extreme| / ATR using a positive ATR on a comparable horizon. Use the same normalization in historical validation and live monitoring. Evaluate the estimator’s forecast before any Server confidence adjustments.
+
+### 6.1A15.11 — Adaptive historical threshold (approved, option D)
+
+During each competition, calculate the historical distribution of rolling averages of E. Adapt the window size to the market’s actual Backup forecast frequency. Cache the reference statistics for the winning method by market and side. Compare a complete recent window average with the selected historical percentile of comparable window averages. An exceedance signals deterioration and makes the market a candidate for early competition.
+
+### 6.1A15.12 — Early competition cooldown (approved, option D)
+
+Require both a complete window of new, resolved predictions since the previous competition and a cooldown proportional to measured competition CPU cost. Enforce the budget across all markets in the Client instance. A deterioration signal cannot bypass either condition. Keep the cached winner available while waiting.
+
+### 6.1A15.13 — Background competition CPU budget (approved, option D)
+
+Adapt background work to available system resources within the administrator’s selected ceiling. Measure actual CPU time separately from elapsed time. Express the average ceiling relative to one CPU core.
+
+| Profile | Ceiling | Equivalent CPU seconds per hour |
+| --- | ---: | ---: |
+| Eco | 1% | 36 |
+| Balanced (default) | 5% | 180 |
+| Performance | 15% | 540 |
+| Custom | Administrator-defined | Proportional to ceiling |
+
+Expose the setting in the WebUI. Run one competition worker per instance at low OS priority where supported. Yield to trading and reconciliation, defer work when resources are insufficient and preserve cached winners. This budget applies only to background competitions.
+
+### 6.1A15.14 — Adaptive residual percentiles (approved, option C)
+
+Include the following candidates in the local background competition under 6.1A15.4 and 6.1A15.7.
+
+| Direction | Residual series | Candidate percentiles |
+| --- | --- | --- |
+| BUY | LOW | 5th, 10th, 15th, 20th, 25th |
+| SELL | HIGH | 95th, 90th, 85th, 80th, 75th |
+
+Reuse each fitted regression and its residuals across percentile trials. Score each candidate on equivalent historical opportunities. Cache the winning percentile independently for each market and direction. BUY and SELL winners need not be complementary. Historical trials use no additional Server inference requests. Apply the sequential confidence check in 6.1A15.5 to live candidates.
+
+### 6.1A15.15 — ATR volatility boundary (approved, D with C fallback)
+
+Use historical observations from the existing background competition to calibrate realistic directional excursions in ATR multiples separately for each market and side. Use Server ATR for broader volatility context. No additional regression is required.
+
+At cold start or when calibration is unavailable, set the maximum distance from Main to the smaller of the Server ATR and the time-adjusted Client ATR.
+
+**Dmax = min(Server ATR, Client ATR × √(T / Tc))**
+
+T is the midpoint projection horizon from 6.1A15.5 and Tc is the Client ATR candle duration in the same units. Treat square-root scaling as an approximation. Enforce the boundary after book adjustment and exchange rounding.
+
+### 6.1A15.16 — Clustered liquidity detection (approved, option D)
+
+Analyze bids for BUY and asks for SELL independently. Sum quantities in adjacent tick windows. At each width, let Q be the window quantities and m their median. Compute MAD = median(|Q − m|). Flag concentrations above m + K × MAD. This captures both single orders visible as a large price level and liquidity distributed across adjacent levels.
+
+### 6.1A15.17 — Multiscale cluster width (approved, option D)
+
+Use cumulative quantities to evaluate rolling windows at multiple tick widths, including one tick. Limit the maximum width using Client ATR. Compute significance separately at each scale, then consolidate overlapping concentrations. Example widths of 1, 3, 5, 10 and 20 ticks are illustrative.
+
+### 6.1A15.18 — Dynamic search radius (approved, option D)
+
+For Main price M, projected Backup price P and horizon-adjusted ATRₕ, search around P within **R = min(ATRₕ × K₁, |M − P| × K₂)**. This radius limits the search around the projection. The separate volatility boundary limits the final distance from Main.
+
+### 6.1A15.19 — Confidence-driven selection (approved, option D)
+
+Place BUY candidates one tick above the highest bid of each eligible cluster and SELL candidates one tick below the lowest ask. Apply 6.1A15.20 locally. Evaluate the remaining prices from lowest to highest for BUY and highest to lowest for SELL.
+
+Send one hypothetical price to the Server and wait for its response. Accept the first candidate matching the Main action with strictly higher confidence. Stop requesting prices on acceptance. If none qualifies or none survives filtering, use the 25% gap-reduction procedure in 6.1A15.5. Skip previously evaluated rounded prices throughout the same evaluation, including during fallback. Preserve all validity and submission checks. There is no Backup timeout.
+
+### 6.1A15.20 — Local filtering before inference (approved, option C)
+
+Before requesting inference, consolidate overlapping clusters and remove duplicate exchange-rounded prices. Exclude prices that fail the required relationship to Main, volatility bounds, exchange rules, funding, allocation, profitability or Comptability checks. Apply these checks to fallback prices as well.
+
+There is no arbitrary candidate-count limit. Keep eligible concentrations even when another has both a more favourable price and stronger liquidity. Only the Server can determine whether the candidate meets the confidence requirement. Never batch or parallelize candidate inference.
+
+### 6.1A15.21 — Order retention (approved, option D)
+
+Evaluate Main and Backup independently. Retain an order when the absolute difference between its limit and the newly calculated price is at most max(one tick, Client ATR × K), its direction and intelligence remain valid, and any supporting liquidity concentration remains relevant. Check remaining quantity, profitability and Comptability. Preserve the partial-fill exception in 6.1A7.4. Otherwise cancel and reassess under 6.1A6.
+
+### 6.1A15.22 — Dynamic Backup evaluation (approved, option D)
+
+Estimate seconds to reach the limit as the absolute price gap divided by the absolute directional speed in price units per second. Use this only for reliable, nonzero movement toward the limit. Adjust the provisional evaluation time for volatility. Fall back to the next Main evaluation when the estimate is unreliable.
+
+Material price changes, loss of supporting liquidity, intelligence changes, volatility shifts or Main fulfillment or cancellation may bring evaluation forward. Monitoring alone cannot trigger trading. Preserve one-minute partial-fill checks, independent intelligence expiry and the prohibition on automatic replenishment after Main fulfillment. The reach estimate never sets a Backup timeout.
+
+### 6.1A15.23 — Error-aware Backup recovery (approved, option D)
+
+| Condition | Response |
+| --- | --- |
+| Insufficient funds | Recalculate financial eligibility |
+| Minimum or precision violation | Refresh the relevant exchange rules and recalculate |
+| Rate limit | Honor exchange retry instructions |
+| Temporary technical failure | Apply exponential backoff |
+| Unsupported simultaneous orders | Disable Backup on the affected market |
+| Uncertain submission | Reconcile before any retry |
+| Expired intelligence | Wait for fresh intelligence |
+| Repeated equivalent unknown rejection | Apply exponential backoff and issue a warning |
+
+Keep failure counters and cooldowns in memory. Exclude financial eligibility failures from technical counts. Reset the corresponding counter after successful submission. Restart reconciliation still applies to unresolved orders.
+
+### 6.1A15.24 — Weekly reconciliation scoring (approved, option D)
+
+For each live account, compare continuous windows under 6.1A11.6 using normalized activity measures. Lower scores indicate quieter windows.
+
+| Metric | Initial weight |
+| --- | ---: |
+| Price volatility | 10% |
+| Relative trading volume | 10% |
+| Order submissions and cancellations | 20% |
+| Partial and complete fills | 25% |
+| Intelligence evaluations | 15% |
+| Exchange API utilization | 20% |
+
+Refine the weights using observed reconciliation duration, API contention, delayed trading operations, CPU utilization and interruptions. Use inexpensive statistics. Preserve background execution, the 20% duration margin and exclusion of simultaneous estimation competitions.
+
+### 6.1A15.25 — Schedule stability (approved, option D)
+
+After the first completed Saturday-night run and sufficient activity observations, select the quietest suitable window. Subsequently require meaningful, sustained improvement before switching. Significant contention in the current window may justify an earlier change. Rescheduling cannot defer the deadline in 6.1A15.26.
+
+### 6.1A15.26 — Seven-day limit and catch-up (approved, option D)
+
+While continuously operational, schedule the next run within seven days of the last successful reconciliation. Use the next occurrence of the optimized window, allowing an earlier run during transitions. If necessary, bring the run forward to meet the deadline. After downtime, start overdue reconciliation in the background on recovery. Never interrupt an active run for a schedule change. Failed attempts do not reset the last-success timer.
+
+### 6.1A15.27 — Hybrid coefficient calibration (approved, option D)
+
+Start with documented provisional defaults. Use existing background historical validation to replace eligible financial and mathematical coefficients when evidence supports the change. Use operational defaults with administrator controls where appropriate. Enforce safety boundaries independently of optimization. No additional learning model is required.
+
+## Open calibration and verification work
+
+Calibrate the rolling window length, historical trigger percentile and CPU accounting interval. Benchmark CPU usage on representative Client hardware.
+
+Calibrate regression reliability, candidate multipliers, historical simulation scoring and asymmetric error weights, directional ATR multiples, fallback aggregation, MAD multiplier and zero-MAD handling, ATR width cap, search coefficients K₁ and K₂, freshness limits and directional confidence coefficients.
+
+Calibrate the ATR retention coefficient.
+
+Calibrate the reach-time and volatility adjustments for Backup scheduling.
 
 Set the equivalent technical rejection threshold and Backup cooldown duration for 6.1A10.4.
 
-Define the activity weights, rolling duration estimator and criteria for changing an established weekly window.
+Specify the weight update method, rolling duration estimator and thresholds for sustained improvement and significant contention.
