@@ -5,6 +5,7 @@ use App\Domain\Commercial\CommercialGrants;
 use App\Domain\Commercial\CommercialSettings;
 use App\Domain\Commercial\CreditLedger;
 use App\Domain\Commercial\CreditPackages;
+use App\Domain\Commercial\DocumentAcceptance;
 use App\Domain\Commercial\MarketReadiness;
 use App\Domain\Commercial\RecurringSubscriptions;
 use App\Models\Exchange;
@@ -40,7 +41,16 @@ it('shows development access without lifting the trading authorization requireme
 
     $this->actingAs($user)->get(route('subscription.index'))->assertOk()
         ->assertSee('Development mode')->assertSee('Unlimited')->assertDontSee('Cancel automatic renewal')
-        ->assertSee('Eligible for live trading. The Client still requires separate authorization.');
+        ->assertSee('Live trading is unavailable under your current access.')
+        ->assertDontSee('Eligible for live trading.');
+
+    $this->post(route('settings.disclosures'), [
+        'accept' => collect(DocumentAcceptance::LIVE)->mapWithKeys(fn (string $key) => [$key => DocumentAcceptance::digest($key)])->all(),
+    ])->assertSessionHasNoErrors();
+
+    $this->get(route('subscription.index'))->assertOk()
+        ->assertSee('Eligible for live trading. The Client still requires separate authorization.')
+        ->assertDontSee('Live trading is unavailable under your current access.');
     $this->assertDatabaseHas('commercial_accounts', ['user_id' => $user->getKey(), 'type' => 'free']);
     $this->post(route('subscription.schedule'), ['plan' => 'solo', 'interval' => 'monthly'])
         ->assertSessionHasErrors('subscription');
