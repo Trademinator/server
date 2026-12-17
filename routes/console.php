@@ -39,6 +39,9 @@ $scheduleArtisan('trademinator:fair-shadow capture')
 $scheduleArtisan('trademinator:dispatch-market-feeds')
     ->everyMinute()->onOneServer()->withoutOverlapping(5);
 
+$scheduleArtisan('trademinator:kraken-history')
+    ->dailyAt('02:15')->onOneServer()->withoutOverlapping(1440)->runInBackground();
+
 $scheduleArtisan('trademinator:backfill-ohlcv')
     ->everyMinute()->onOneServer()->withoutOverlapping(5);
 
