@@ -39,7 +39,7 @@ final class CommercialCatalogController extends Controller
         $validator = Validator::make($request->query(), [
             'currency' => ['sometimes', 'required', 'string', Rule::in($this->catalog->currencies($settings))],
             'language' => ['sometimes', 'required', 'string', Rule::in(['en', 'fr', 'es'])],
-            'billing_period' => ['sometimes', 'required', 'string', Rule::in(['monthly', 'annual', 'both'])],
+            'billing_period' => ['sometimes', 'required', 'string', Rule::in(['one_time', 'recurring', 'both'])],
         ]);
         if ($validator->fails()) {
             return $this->respond(['message' => 'Invalid plan filters.', 'errors' => $validator->errors()], 422);

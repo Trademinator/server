@@ -2,16 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Commercial\BillingCurrencies;
 use App\Domain\Commercial\CommercialAccounts;
 use App\Domain\Commercial\CommercialEntitlements;
 use App\Domain\Commercial\CommercialSettings;
 use App\Domain\Commercial\CreditLedger;
+use App\Domain\Commercial\CreditPackages;
 use App\Domain\Commercial\MarketHours;
 use App\Domain\Commercial\MarketReadiness;
 use App\Domain\Commercial\MarketSlots;
 use App\Domain\Commercial\OnboardingAllowance;
 use App\Domain\Commercial\PublicCatalog;
-use App\Domain\Commercial\SubscriptionLifecycle;
+use App\Domain\Commercial\RecurringSubscriptions;
 use App\Domain\MarketData\MarketCatalog;
 use App\Domain\MarketData\MarketCatalogException;
 use App\Domain\MarketData\MarketSubscriptions;
@@ -34,14 +36,33 @@ final class CommercialAccountController extends Controller
         private readonly MarketSlots $slots,
     ) {}
 
-    public function index(Request $request, CommercialEntitlements $entitlements, CommercialSettings $settings, PublicCatalog $catalog, OnboardingAllowance $allowance, MarketReadiness $readiness): View
+    public function index(Request $request, CommercialEntitlements $entitlements, CommercialSettings $settings, PublicCatalog $catalog, OnboardingAllowance $allowance, MarketReadiness $readiness, RecurringSubscriptions $recurring, BillingCurrencies $currencies, CreditPackages $packages): View
     {
         $user = $request->user();
         $configuration = $settings->current();
         $account = $this->accounts->current($user);
         $base = $this->accounts->version($account->plan_version_id);
         $access = $this->accounts->access($user, $account);
-        $plans = $catalog->plans($configuration, $configuration->default_currency, app()->getLocale());
+        $recurringSubscription = $recurring->current($user);
+        $recurringPrice = $recurringSubscription ? $packages->version($recurringSubscription->price_id) : null;
+        $recurringChange = json_decode($recurringSubscription?->scheduled_change ?? 'null', true, flags: JSON_THROW_ON_ERROR);
+        $plans = $catalog->plans($configuration, $recurringChange['currency'] ?? $recurringSubscription?->currency ?? 'USD', app()->getLocale());
+        $currencyChoices = [];
+        if ($recurringSubscription) {
+            $package = $recurringChange ? $packages->version($recurringChange['price_id'])->package_slug : $recurringPrice->package_slug;
+            foreach ($currencies->eligible($user) as $currency) {
+                if ($currency === $recurringSubscription->currency) {
+                    continue;
+                }
+                try {
+                    $price = $packages->current($package);
+                    $currencyChoices[] = ['currency' => $currency, 'price_id' => $price->id,
+                        'amount_minor' => $packages->amount($price, $currency, 'recurring')];
+                } catch (InvalidArgumentException) {
+                    continue;
+                }
+            }
+        }
 
         $active = $user->subscriptions()->where('market_subscriptions.active', true)
             ->join('markets as m', 'm.market_id', '=', 'market_subscriptions.market_id')
@@ -65,6 +86,11 @@ final class CommercialAccountController extends Controller
             ->orderBy('starts_at')->get(['type', 'starts_at', 'ends_at']);
 
         return view('commercial.account', [
+            'pendingCreditPurchase' => DB::table('commercial_credit_purchases')->where('user_id', $user->getKey())
+                ->whereNotNull('subscription_id')->where('status', 'pending')->where('expires_at', '>=', now('UTC'))->orderByDesc('id')->first(),
+            'packagePreviews' => $catalog->plans($configuration, 'USD', app()->getLocale()),
+            'recurringSubscription' => $recurringSubscription, 'recurringPrice' => $recurringPrice,
+            'recurringChange' => $recurringChange, 'currencyChoices' => $currencyChoices,
             'creditBalance' => app(CreditLedger::class)->balance($user),
             'commercialMarkets' => DB::table('commercial_market_access')->where('user_id', $user->getKey())->orderBy('activated_at')->get(),
             'upcoming' => $upcoming,
@@ -74,7 +100,7 @@ final class CommercialAccountController extends Controller
             'paidCurrent' => $account->type === 'paid' && $account->ends_at && now()->lt($account->ends_at),
             'base' => $base,
             'planName' => $plans[$access['slug']]['name'] ?? ucfirst($access['slug']),
-            'plans' => array_filter($plans, fn (array $plan): bool => $plan['purchasable'] && $plan['market_slots'] <= $base->market_slots),
+            'plans' => array_filter($plans, fn (array $plan): bool => $plan['purchasable']),
             'access' => $access,
             'permissions' => $entitlements->permissions($user, $access),
             'allowance' => $allowance->summary($user, $account, $access),
@@ -193,29 +219,43 @@ final class CommercialAccountController extends Controller
         return $this->submit(fn () => $this->slots->dismiss($request->user(), $id), __('Reservation cancelled.'));
     }
 
-    public function schedule(Request $request, SubscriptionLifecycle $lifecycle): RedirectResponse
+    public function schedule(Request $request, RecurringSubscriptions $lifecycle): RedirectResponse
     {
-        $data = $request->validate([
-            'plan' => ['required', 'string', 'max:64'],
-            'interval' => ['required', 'in:monthly,annual'],
-            'keep' => ['sometimes', 'array', 'list'],
-            'keep.*' => ['uuid', 'distinct'],
-        ]);
+        $data = $request->validate(['plan' => ['required', 'string', 'max:32'],
+            'interval' => ['sometimes', 'in:monthly'], 'keep' => ['prohibited']]);
 
-        return $this->submit(fn () => $lifecycle->schedule($request->user(), $data['plan'], $data['interval'], $data['keep'] ?? []),
-            __('Change scheduled for the next renewal.'));
+        return $this->submit(fn () => $lifecycle->schedule($request->user(), $data['plan']),
+            __('Package change scheduled for the next monthly renewal.'));
     }
 
-    public function cancel(Request $request, SubscriptionLifecycle $lifecycle): RedirectResponse
+    public function cancel(Request $request, RecurringSubscriptions $lifecycle): RedirectResponse
     {
         $request->validate(['confirm' => ['accepted']]);
 
-        return $this->submit(fn () => $lifecycle->cancel($request->user()), __('Renewal cancelled. Paid access continues until the end of the current period.'));
+        return $this->submit(fn () => $lifecycle->cancel($request->user()), __('Recurring billing cancelled. Your existing credits and paid market hours remain available.'));
     }
 
-    public function resume(Request $request, SubscriptionLifecycle $lifecycle): RedirectResponse
+    public function pause(Request $request, RecurringSubscriptions $lifecycle): RedirectResponse
     {
-        return $this->submit(fn () => $lifecycle->resume($request->user()), __('Current subscription renewal restored.'));
+        $request->validate(['confirm' => ['accepted']]);
+
+        return $this->submit(fn () => $lifecycle->pause($request->user()), __('Recurring billing paused. Your existing credits remain available.'));
+    }
+
+    public function resume(Request $request, RecurringSubscriptions $lifecycle): RedirectResponse
+    {
+        $request->validate(['confirm' => ['accepted']]);
+
+        return $this->submit(fn () => $lifecycle->resume($request->user()), __('Resume purchase prepared. Payment confirmation is required before renewal resumes.'));
+    }
+
+    public function currency(Request $request, RecurringSubscriptions $lifecycle): RedirectResponse
+    {
+        $data = $request->validate(['currency' => ['required', 'string', 'size:3'],
+            'price_id' => ['required', 'uuid'], 'amount_minor' => ['required', 'integer', 'min:1'], 'confirm' => ['accepted']]);
+
+        return $this->submit(fn () => $lifecycle->changeCurrency($request->user(), $data['currency'], $data['price_id'], (int) $data['amount_minor']),
+            __('Currency change scheduled for the next renewal. Your anniversary and credits are unchanged.'));
     }
 
     public function read(Request $request): RedirectResponse

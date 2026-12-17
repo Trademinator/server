@@ -27,6 +27,8 @@ final class CommercialController extends Controller
             });
 
         return view('owner.commercial.index', [
+            'packages' => DB::table('commercial_credit_packages')->orderBy('sort_order')->get(),
+            'countryMappings' => DB::table('commercial_currencies')->where('enabled', true)->orderBy('code')->get(),
             'settings' => $settings, 'plans' => $plans, 'modes' => CommercialSettings::MODES,
             'currencies' => DB::table('commercial_currencies')->where('enabled', true)->orderBy('code')->pluck('code')->implode(', '),
             'audit' => DB::table('commercial_audit')->orderByDesc('revision')->paginate(10),
@@ -37,6 +39,6 @@ final class CommercialController extends Controller
     {
         $commercial->configure((string) $request->user()->getAuthIdentifier(), $request->validated());
 
-        return to_route('owner.commercial.index')->with('status','Commercial settings saved.');
+        return to_route('owner.commercial.index')->with('status', 'Commercial settings saved.');
     }
 }

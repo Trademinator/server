@@ -14,7 +14,7 @@ function commercialPlanOwner(): User
 function commercialPlanInput(): array
 {
     return [
-        'revision' => 1, 'slug' => 'basic', 'status' => 'active', 'sort_order' => 3,
+        'revision' => 2, 'slug' => 'basic', 'status' => 'active', 'sort_order' => 3,
         'is_public' => 1, 'purchasable' => 1, 'market_slots' => 3, 'monthly_onboardings' => 3,
         'paper_trading' => 1, 'live_trading' => 1, 'grandfather_existing' => 1,
         'translations' => ['en' => ['name' => 'Basic', 'description' => 'Three markets', 'features' => "Paper trading\r\nLive access"]],
@@ -34,7 +34,7 @@ it('allows only the server owner to create or change plans', function (): void {
     $this->post(route('owner.commercial.plans.store'), [...commercialPlanInput(), 'slug' => 'unauthorized'])->assertForbidden();
     $this->put(route('owner.commercial.plans.update', DB::table('commercial_plans')->value('id')), commercialPlanInput())->assertForbidden();
     $this->assertDatabaseCount('commercial_plans', 8);
-    $this->assertDatabaseCount('commercial_audit', 1);
+    $this->assertDatabaseCount('commercial_audit', 2);
 });
 
 it('creates an owner-only draft and escapes the translated copy in the editor', function (): void {
@@ -58,7 +58,7 @@ it('appends immutable revisions for prices and entitlements and rejects stale ed
     $owner = commercialPlanOwner();
     $id = DB::table('commercial_plans')->where('slug', 'basic')->value('id');
     $url = route('owner.commercial.plans.update', $id);
-    $this->actingAs($owner)->getJson('/api/v1/plans/basic')->assertJsonPath('plan.pricing.monthly', '14.97');
+    $this->actingAs($owner)->getJson('/api/v1/plans/basic')->assertJsonPath('plan.pricing.one_time', '50.00');
     $input = commercialPlanInput();
     $input['prices']['USD']['monthly'] = '16.00';
     $input['grandfather_existing'] = 0;
@@ -66,15 +66,15 @@ it('appends immutable revisions for prices and entitlements and rejects stale ed
     $this->put($url, $input)->assertRedirectToRoute('owner.commercial.index');
 
     $this->assertDatabaseHas('commercial_plan_versions', ['plan_id' => $id, 'version' => 2, 'grandfather_existing' => false]);
-    $this->assertDatabaseHas('commercial_audit', ['actor_id' => $owner->user_id, 'action' => 'plan.updated', 'revision' => 2]);
-    $this->getJson('/api/v1/plans/basic')->assertOk()->assertJsonPath('plan.pricing.monthly', '16.00')
-        ->assertJsonPath('plan.pricing.annual', '164.67')->assertJsonPath('plan.version', 2);
+    $this->assertDatabaseHas('commercial_audit', ['actor_id' => $owner->user_id, 'action' => 'plan.updated', 'revision' => 3]);
+    $this->getJson('/api/v1/plans/basic')->assertOk()->assertJsonPath('plan.pricing.one_time', '50.00')
+        ->assertJsonPath('plan.pricing.recurring', '46.00')->assertJsonPath('plan.version', 1);
     $original = DB::table('commercial_plan_versions')->where('plan_id', $id)->where('version', 1)->value('prices');
     expect(json_decode($original, true)['USD']['monthly'])->toBe('14.97');
 
     $this->put($url, [...$input, 'market_slots' => 4])->assertSessionHasErrors('revision');
-    $this->assertDatabaseCount('commercial_audit', 2);
-    $this->put($url, [...$input, 'revision' => 2, 'market_slots' => 4])->assertRedirectToRoute('owner.commercial.index');
+    $this->assertDatabaseCount('commercial_audit', 3);
+    $this->put($url, [...$input, 'revision' => 3, 'market_slots' => 4])->assertRedirectToRoute('owner.commercial.index');
     $this->assertDatabaseHas('commercial_plan_versions', ['plan_id' => $id, 'version' => 2, 'market_slots' => 3]);
     $this->assertDatabaseHas('commercial_plan_versions', ['plan_id' => $id, 'version' => 3, 'market_slots' => 4]);
 });
@@ -89,10 +89,10 @@ it('updates localized copy, display order and availability without revising term
     $this->put($url, $input)->assertRedirectToRoute('owner.commercial.index');
 
     $this->assertDatabaseHas('commercial_plans', ['id' => $id, 'sort_order' => 21, 'current_version' => 1]);
-    $this->getJson('/api/v1/plans/basic?language=es')->assertOk()->assertJsonPath('plan.name', 'Básico')
-        ->assertJsonPath('plan.description', 'Three markets')->assertJsonPath('plan.feature_descriptions', ['Paper trading', 'Live access']);
-    $this->put($url, [...$input, 'revision' => 2, 'status' => 'discontinued'])->assertRedirectToRoute('owner.commercial.index');
-    $this->getJson('/api/v1/plans/basic')->assertNotFound();
+    $this->get(route('owner.commercial.plans.edit', $id))->assertOk()->assertSee('Básico');
+    $this->getJson('/api/v1/plans/basic?language=es')->assertOk()->assertJsonPath('plan.name', 'Basic');
+    $this->put($url, [...$input, 'revision' => 3, 'status' => 'discontinued'])->assertRedirectToRoute('owner.commercial.index');
+    $this->getJson('/api/v1/plans/basic')->assertOk()->assertJsonPath('plan.credits', 3750);
     $this->assertDatabaseCount('commercial_plan_versions', 8);
     $this->assertDatabaseHas('commercial_plan_versions', ['plan_id' => $id, 'grandfather_existing' => true]);
 });
@@ -104,7 +104,7 @@ it('rejects invalid commercial terms without writing a revision', function (stri
 
     $this->actingAs(commercialPlanOwner())->put(route('owner.commercial.plans.update', $id), $input)->assertSessionHasErrors($error);
 
-    $this->assertDatabaseCount('commercial_audit', 1);
+    $this->assertDatabaseCount('commercial_audit', 2);
     $this->assertDatabaseCount('commercial_plan_versions', 8);
 })->with([
     'rename slug' => ['slug', 'renamed', 'slug'],
@@ -130,5 +130,5 @@ it('keeps the Free plan public, zero-priced and ineligible for live access', fun
     $this->put($url, [...$input, 'live_trading' => 1])->assertSessionHasErrors('status');
     $this->put($url, [...$input, 'is_public' => 0])->assertSessionHasErrors('status');
 
-    $this->assertDatabaseCount('commercial_audit', 1);
+    $this->assertDatabaseCount('commercial_audit', 2);
 });

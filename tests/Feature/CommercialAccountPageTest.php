@@ -1,9 +1,12 @@
 <?php
 
-use App\Domain\Commercial\CommercialAccounts;
+use App\Domain\Commercial\BillingCurrencies;
 use App\Domain\Commercial\CommercialGrants;
+use App\Domain\Commercial\CommercialSettings;
+use App\Domain\Commercial\CreditLedger;
+use App\Domain\Commercial\CreditPackages;
 use App\Domain\Commercial\MarketReadiness;
-use App\Domain\Commercial\SubscriptionLifecycle;
+use App\Domain\Commercial\RecurringSubscriptions;
 use App\Models\Exchange;
 use App\Models\Market;
 use App\Models\MarketFeed;
@@ -100,26 +103,34 @@ it('saves a fallback from active eligible markets and allows a return to automat
     $this->assertDatabaseHas('commercial_accounts', ['user_id' => $user->getKey(), 'fallback_market_id' => $market]);
 });
 
-it('records a downgrade selection and lets the customer cancel and resume future renewal without taking payment', function (): void {
-    $this->freezeTime();
-    DB::table('commercial_settings')->update(['mode' => 'production']);
+it('schedules both package directions and pauses recurring billing without removing markets or credits', function (): void {
+    $this->travelTo('2027-01-31 12:00 UTC');
+    DB::table('commercial_credit_packages')->update(['purchasable' => true]);
     $user = User::factory()->create();
-    $now = CarbonImmutable::now('UTC');
-    app(SubscriptionLifecycle::class)->recordPayment($user, 'test:page', app(CommercialAccounts::class)->plan('basic')->id, 'monthly', $now->addMonth(), $now);
-    $keep = accountPageMarket($user, 'BTC/USD');
+    $service = app(RecurringSubscriptions::class);
+    $purchase = $service->start($user, 'basic', 'USD');
+    $receipt = ['provider' => 'stripe', 'environment' => 'sandbox', 'reference' => 'page-initial',
+        'amount_minor' => 4600, 'currency' => 'USD', 'occurred_at' => '2027-01-31T12:00:00Z'];
+    $service->confirmPayment($user, $purchase->id, $receipt);
+    accountPageMarket($user, 'BTC/USD');
     accountPageMarket($user, 'ETH/USD');
     $this->actingAs($user)->get(route('subscription.index'))->assertOk()->assertSee('Next renewal');
-
-    $data = ['plan' => 'solo', 'interval' => 'annual'];
-    $this->post(route('subscription.schedule'), $data)->assertSessionHasErrors('subscription');
-    $this->post(route('subscription.schedule'), [...$data, 'keep' => [$keep]])->assertRedirectToRoute('subscription.index');
-    $this->get(route('subscription.index'))->assertOk()->assertSee('Undo scheduled change');
+    $this->post(route('subscription.schedule'), ['plan' => 'starter', 'interval' => 'annual'])->assertSessionHasErrors('interval');
+    $this->post(route('subscription.schedule'), ['plan' => 'starter'])->assertSessionHasNoErrors();
+    $this->post(route('subscription.schedule'), ['plan' => 'enterprise'])->assertSessionHasNoErrors();
+    $this->get(route('subscription.index'))->assertOk()->assertSee('A package or currency change is scheduled');
+    $this->post(route('subscription.pause'))->assertSessionHasErrors('confirm');
+    $this->post(route('subscription.pause'), ['confirm' => 1])->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('commercial_recurring_subscriptions', ['user_id' => $user->getKey(), 'status' => 'paused']);
+    $this->post(route('subscription.resume'), ['confirm' => 1])->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('commercial_recurring_subscriptions', ['user_id' => $user->getKey(), 'status' => 'paused']);
     $this->post(route('subscription.cancel'))->assertSessionHasErrors('confirm');
-    $this->post(route('subscription.cancel'), ['confirm' => 1])->assertRedirectToRoute('subscription.index');
-    $this->assertDatabaseHas('commercial_accounts', ['user_id' => $user->getKey(), 'status' => 'cancelling', 'scheduled_change' => null]);
-    $this->post(route('subscription.resume'))->assertRedirectToRoute('subscription.index');
-    $this->assertDatabaseHas('commercial_accounts', ['user_id' => $user->getKey(), 'status' => 'active', 'type' => 'paid']);
-    $this->assertDatabaseCount('commercial_payments', 1);
+    $this->post(route('subscription.cancel'), ['confirm' => 1])->assertSessionHasNoErrors();
+    $this->post(route('subscription.resume'), ['confirm' => 1])->assertSessionHasErrors('subscription');
+    $this->assertDatabaseHas('commercial_recurring_subscriptions', ['user_id' => $user->getKey(), 'status' => 'cancelled']);
+    expect($user->subscriptions()->where('active', true)->count())->toBe(2);
+    expect(app(CreditLedger::class)->balance($user))->toBe(3750);
+    $this->assertDatabaseCount('commercial_credit_entries', 1);
     Http::assertNothingSent();
 });
 
@@ -147,4 +158,28 @@ it('shows the same Free permissions on the subscription page while respecting se
     $this->actingAs($user)->get(route('subscription.index'))->assertOk()
         ->assertSee('Paper trading is available.')->assertSee('Live trading is unavailable under your current access.')
         ->assertSee('Human training is enabled for your account.')->assertDontSee('Eligible for live trading.');
+});
+
+it('requires confirmation and the verified country for recurring currency changes', function (): void {
+    $this->travelTo('2027-01-31 12:00 UTC');
+    DB::table('commercial_credit_packages')->update(['purchasable' => true]);
+    $user = User::factory()->create();
+    $service = app(RecurringSubscriptions::class);
+    $purchase = $service->start($user, 'starter', 'USD');
+    $service->confirmPayment($user, $purchase->id, ['provider' => 'paypal', 'environment' => 'sandbox', 'reference' => 'currency-page',
+        'amount_minor' => 920, 'currency' => 'USD', 'occurred_at' => '2027-01-31T12:00:00Z']);
+    $packages = app(CreditPackages::class);
+    $packages->update('starter', $user->getKey(), ['revision' => app(CommercialSettings::class)->current()->revision,
+        'purchasable' => true, 'prices' => ['USD' => ['one_time' => '10.00', 'recurring' => '9.20'], 'CAD' => ['one_time' => '17.00', 'recurring' => '15.25']]]);
+    $input = ['currency' => 'CAD', 'price_id' => $packages->current('starter')->id, 'amount_minor' => 1525];
+    $this->actingAs($user)->post(route('subscription.currency'), $input)->assertSessionHasErrors('confirm');
+    $this->post(route('subscription.currency'), [...$input, 'confirm' => 1, 'country' => 'CA'])->assertSessionHasErrors('subscription');
+    app(BillingCurrencies::class)->recordVerifiedCountry($user, 'CA', 'paypal', 'verified-country');
+    $this->get(route('subscription.index'))->assertOk()->assertSee('CAD 15.25');
+    $this->post(route('subscription.currency'), [...$input, 'confirm' => 1])->assertSessionHasNoErrors();
+
+    $subscription = $service->current($user);
+    expect(json_decode($subscription->scheduled_change, true)['currency'])->toBe('CAD');
+    expect($subscription->next_renewal_at)->toBe('2027-02-28 12:00:00');
+    expect(app(CreditLedger::class)->balance($user))->toBe(750);
 });

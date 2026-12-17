@@ -50,13 +50,16 @@ final class CommercialSettings
             }
             $codes = $data['currencies'];
             $default = $data['default_currency'];
+            if (! in_array('USD', $codes, true)) {
+                throw ValidationException::withMessages(['currencies' => 'USD must remain available internationally.']);
+            }
             if (! in_array($default, $codes, true)) {
                 throw ValidationException::withMessages(['default_currency' => 'The default currency must be enabled.']);
             }
             if ($default !== $settings->default_currency) {
-                $prices = DB::table('commercial_plans as p')->join('commercial_plan_versions as v', function (JoinClause $join): void {
-                    $join->on('p.id', '=', 'v.plan_id')->on('p.current_version', '=', 'v.version');
-                })->where('p.status', 'active')->pluck('v.prices', 'p.slug');
+                $prices = DB::table('commercial_credit_packages as p')->join('commercial_credit_prices as v', function (JoinClause $join): void {
+                    $join->on('p.slug', '=', 'v.package_slug')->on('p.current_version', '=', 'v.version');
+                })->pluck('v.prices', 'p.slug');
                 foreach ($prices as $slug => $json) {
                     if (! isset(json_decode($json, true, flags: JSON_THROW_ON_ERROR)[$default])) {
                         throw ValidationException::withMessages(['default_currency' => "Add {$default} prices to {$slug} before switching the default."]);
@@ -64,13 +67,21 @@ final class CommercialSettings
                 }
             }
             $before = (array) $settings;
+            $before['country_mappings'] = DB::table('commercial_currencies')->pluck('billing_countries', 'code')->all();
             $before['currencies'] = DB::table('commercial_currencies')->where('enabled', true)->orderBy('code')->pluck('code')->all();
             DB::table('commercial_currencies')->whereNotIn('code', $codes)->update(['enabled' => false]);
             DB::table('commercial_currencies')->upsert(array_map(fn (string $code): array => ['code' => $code, 'enabled' => true], $codes), ['code'], ['enabled']);
-            unset($data['revision'],$data['confirm_mode'],$data['currencies']);
+            $mappings = $data['country_mappings'] ?? [];
+            foreach ($mappings as $code => $countries) {
+                if (! in_array($code, $codes, true) || ($code === 'USD' && $countries !== [])) {
+                    throw ValidationException::withMessages(['country_mappings' => 'Map enabled currencies only; USD is available internationally.']);
+                }
+                DB::table('commercial_currencies')->where('code', $code)->update(['billing_countries' => json_encode(array_values(array_unique($countries)), JSON_THROW_ON_ERROR)]);
+            }
+            unset($data['revision'], $data['confirm_mode'], $data['currencies'], $data['country_mappings']);
             DB::table('commercial_settings')->where('id', 1)->update($data);
 
-            return ['before' => $before, 'after' => [...$data, 'currencies' => $codes]];
+            return ['before' => $before, 'after' => [...$data, 'currencies' => $codes, 'country_mappings' => DB::table('commercial_currencies')->pluck('billing_countries', 'code')->all()]];
         });
     }
 }

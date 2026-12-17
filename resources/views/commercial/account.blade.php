@@ -253,65 +253,7 @@
                 </section>
             @endif
 
-            @if ($paidCurrent && ! $scheduledGrant)
-                <section class="guide-panel">
-                    <h2>{{ __('Renewal') }}</h2>
-                    @if ($change || $account->status === 'cancelling')
-                        @if ($change)
-                            <p>{{ __('Next plan') }} · {{ ucfirst($change['slug']) }} · {{ ucfirst($change['interval']) }}</p>
-                            @foreach ($change['market_ids'] as $id)
-                                <p>{{ $active[$id] ?? __('Market no longer active') }}</p>
-                            @endforeach
-                        @else
-                            <p>{{ __('Automatic renewal is cancelled.') }}</p>
-                        @endif
-                        <x-form method="post" :action="route('subscription.resume')">
-                            <button class="guide-button">{{ $change ? __('Undo scheduled change') : __('Resume automatic renewal') }}</button>
-                        </x-form>
-                    @elseif ($plans)
-                        <details>
-                            <summary>{{ __('Change plan or billing interval') }}</summary>
-                            <p class="guide-help">{{ __('Changes take effect at your next renewal. If the new plan has fewer slots than your active markets, select exactly as many markets as the new plan allows.') }}</p>
-                            <x-form method="post" :action="route('subscription.schedule')">
-                                <div class="guide-grid">
-                                    <label>{{ __('Plan at renewal') }}
-                                        <select name="plan" required>
-                                            <option value="">{{ __('Choose a plan') }}</option>
-                                            @foreach ($plans as $plan)
-                                                <option value="{{ $plan['slug'] }}">{{ $plan['name'] }} · {{ __(':count slots', ['count' => $plan['market_slots']]) }} · {{ $plan['pricing']['currency'] }} {{ $plan['pricing']['monthly'] }} {{ __('monthly') }} / {{ $plan['pricing']['annual'] }} {{ __('annually') }}</option>
-                                            @endforeach
-                                        </select>
-                                    </label>
-                                    <label>{{ __('Billing interval') }}
-                                        <select name="interval" required>
-                                            <option value="monthly" @selected($account->interval === 'monthly')>{{ __('Monthly') }}</option>
-                                            <option value="annual" @selected($account->interval === 'annual')>{{ __('Annual') }}</option>
-                                        </select>
-                                    </label>
-                                </div>
-                                @if ($active)
-                                    <fieldset>
-                                        <legend>{{ __('Markets to keep when reducing capacity') }}</legend>
-                                        @foreach ($active as $id => $label)
-                                            <label class="guide-check"><input type="checkbox" name="keep[]" value="{{ $id }}">{{ $label }}</label>
-                                        @endforeach
-                                    </fieldset>
-                                @endif
-                                <button class="guide-button">{{ __('Schedule change') }}</button>
-                            </x-form>
-                        </details>
-                    @endif
-                    @if ($account->status !== 'cancelling')
-                        <details>
-                            <summary>{{ __('Cancel automatic renewal') }}</summary>
-                            <x-form method="post" :action="route('subscription.cancel')">
-                                <label class="guide-check"><input type="checkbox" name="confirm" value="1" required>{{ __('Switch to Free at the end of this paid period and cancel scheduled changes.') }}</label>
-                                <button class="guide-delete">{{ __('Cancel renewal') }}</button>
-                            </x-form>
-                        </details>
-                    @endif
-                </section>
-            @endif
+            @include('commercial.recurring')
 
             @if ($notices->isNotEmpty())
                 <section class="guide-panel">

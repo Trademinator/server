@@ -1,6 +1,7 @@
 <x-owner.layout title="Commercial settings">
     <nav class="owner-nav" aria-label="Commercial">
-        <a href="#plans">Plans</a>
+        <a href="#packages">Credit packages</a>
+        <a href="#plans">Legacy access plans</a>
         <a href="#settings">Settings</a>
         @if (Route::has('owner.commercial.grants.index'))
             <a href="{{ route('owner.commercial.grants.index') }}">Complimentary access and allowances</a>
@@ -12,11 +13,22 @@
     </nav>
     <div class="owner-grid">
         <div class="owner-stat"><span>Commercial mode</span><strong>{{ $modes[$settings->mode] }}</strong><span>Checkout disabled</span></div>
-        <div class="owner-stat"><span>Active public plans</span><strong>{{ $plans->where('status', 'active')->where('is_public', true)->count() }}</strong><span>Public API {{ $settings->public_api_enabled ? 'enabled' : 'disabled' }}</span></div>
+        <div class="owner-stat"><span>Credit packages</span><strong>{{ $packages->count() }}</strong><span>Public API {{ $settings->public_api_enabled ? 'enabled' : 'disabled' }}</span></div>
         <div class="owner-stat"><span>Default currency</span><strong>{{ $settings->default_currency }}</strong><span>{{ $settings->tax_inclusive ? 'Tax included' : 'Tax excluded' }}</span></div>
     </div>
 
-    <section class="owner-panel" id="plans">
+    <section class="owner-panel" id="packages">
+        <h2>Credit packages</h2>
+        <p>Six fixed packages, with independent one-time and monthly recurring prices. Review reference prices and enable purchases for each package. CAD prices are configured separately.</p>
+        <div class="owner-scroll"><table class="owner-table">
+            <thead><tr><th>Package</th><th>Credits</th><th>Purchases</th><th>Version</th></tr></thead>
+            <tbody>@foreach ($packages as $package)
+                <tr><td><a href="{{ route('owner.commercial.packages.edit', $package->slug) }}">{{ ucfirst($package->slug) }}</a></td>
+                    <td>{{ number_format($package->credits) }}</td><td>{{ $package->purchasable ? 'Enabled' : 'Disabled' }}</td><td>{{ $package->current_version }}</td></tr>
+            @endforeach</tbody>
+        </table></div>
+    </section>
+    <details class="owner-panel" id="plans"><summary>Legacy access plans</summary>
         <h2>Plans in {{ $settings->default_currency }}</h2>
         <div class="owner-scroll">
             <table class="owner-table">
@@ -35,7 +47,7 @@
             </table>
         </div>
         <div class="owner-actions"><a href="{{ route('owner.commercial.plans.create') }}">Create plan</a></div>
-    </section>
+    </details>
     <form id="settings" class="owner-panel" method="POST" action="{{ route('owner.commercial.update') }}">
         @csrf
         @method('PUT')
@@ -77,7 +89,20 @@
                 </label>
             @endforeach
         </div>
-        <h3>Policy periods in days</h3>
+        <h3>Credit package policy</h3>
+        <div class="owner-grid">
+            <label>Recurring discount (basis points; 800 = 8%)<input type="number" name="recurring_discount_bps" min="0" max="9999" value="{{ $value('recurring_discount_bps') }}" required></label>
+            <label>Paused price retention (days)<input type="number" name="paused_price_days" min="0" max="365" value="{{ $value('paused_price_days') }}" required></label>
+        </div>
+        <p class="owner-muted">The discount prefills a blank recurring price when saving a package. Existing prices stay unchanged. USD is available internationally; other currencies require a verified billing country in the list below.</p>
+        @foreach ($countryMappings as $mapping)
+            @if ($mapping->code !== 'USD')
+                <label>{{ $mapping->code }} billing countries (two-letter codes, separated by commas)
+                    <input name="country_mappings[{{ $mapping->code }}]" value="{{ implode(', ', json_decode($mapping->billing_countries ?? '[]', true)) }}">
+                </label>
+            @endif
+        @endforeach
+        <h3>Legacy policy periods in days</h3>
         <div class="owner-grid">
             @foreach (['confirmation_days'=>'Replacement confirmation','grace_days'=>'Payment grace period','recovery_days'=>'Payment recovery','transition_days'=>'Launch transition'] as $field => $label)
                 <label>{{ $label }}<input name="{{ $field }}" type="number" required min="{{ $field === 'confirmation_days' ? 1 : 0 }}" max="365" value="{{ $value($field) }}"></label>

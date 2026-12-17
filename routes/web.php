@@ -17,6 +17,7 @@ use App\Http\Controllers\Owner\CoinGeckoMappingController;
 use App\Http\Controllers\Owner\CommercialController;
 use App\Http\Controllers\Owner\CommercialGrantController;
 use App\Http\Controllers\Owner\CommercialPlanController;
+use App\Http\Controllers\Owner\CreditPackageController;
 use App\Http\Controllers\Owner\FailedJobController;
 use App\Http\Controllers\Owner\HistoryRecoveryController;
 use App\Http\Controllers\Owner\KnowledgeActionController;
@@ -42,7 +43,7 @@ Route::get('/', function () {
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::prefix('subscription')->name('subscription.')->middleware('throttle:45,1,commercial-account')->group(function (): void {
         Route::get('/', [CommercialAccountController::class, 'index'])->name('index');
-        foreach (['priority', 'fallback', 'retain', 'replace', 'confirm', 'dismiss', 'schedule', 'cancel', 'resume', 'read', 'temporary'] as $action) {
+        foreach (['priority', 'fallback', 'retain', 'replace', 'confirm', 'dismiss', 'schedule', 'cancel', 'pause', 'resume', 'currency', 'read', 'temporary'] as $action) {
             Route::post($action, [CommercialAccountController::class, $action])->name($action);
         }
     });
@@ -128,6 +129,8 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'verified', 'server-
     Route::prefix('commercial')->name('commercial.')->middleware('password.confirm')->group(function (): void {
         Route::get('/', [CommercialController::class, 'index'])->name('index');
         Route::put('/', [CommercialController::class, 'update'])->name('update');
+        Route::get('packages/{package}/edit', [CreditPackageController::class, 'edit'])->name('packages.edit');
+        Route::put('packages/{package}', [CreditPackageController::class, 'update'])->name('packages.update');
         Route::get('grants', [CommercialGrantController::class, 'index'])->name('grants.index');
         Route::post('grants', [CommercialGrantController::class, 'store'])->name('grants.store');
         Route::post('grants/{grant}/revoke', [CommercialGrantController::class, 'revoke'])->whereUuid('grant')->name('grants.revoke');

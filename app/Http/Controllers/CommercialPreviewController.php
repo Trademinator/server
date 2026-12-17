@@ -17,7 +17,7 @@ final class CommercialPreviewController extends Controller
         $currency = $request->query('currency', $settings->default_currency);
         abort_unless(in_array($language, ['en', 'fr', 'es'], true) && is_string($currency), 404);
         $plan = $catalog->plans($settings, $currency, $language)[$slug] ?? null;
-        abort_unless($plan && $plan['purchasable'], 404);
+        abort_unless($plan !== null, 404);
 
         return view('commercial.preview', compact('plan', 'language', 'currency'));
     }

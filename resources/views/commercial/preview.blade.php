@@ -1,8 +1,8 @@
 @php
     [$month, $year, $included, $excluded, $notice, $back] = match ($language) {
-        'fr' => ['Par mois', 'Par an', 'Taxes comprises', 'Taxes en sus', 'Aperçu du forfait. Les achats ne sont pas encore disponibles.', 'Accueil'],
-        'es' => ['Por mes', 'Por año', 'Impuestos incluidos', 'Impuestos no incluidos', 'Vista previa del plan. Las compras aún no están disponibles.', 'Inicio'],
-        default => ['Monthly', 'Annual', 'Tax included', 'Tax excluded', 'Plan preview. Checkout is not available yet.', 'Home'],
+        'fr' => ['Achat unique', 'Abonnement mensuel', 'Taxes comprises', 'Taxes en sus', 'Aperçu du forfait. Les achats ne sont pas encore disponibles.', 'Accueil'],
+        'es' => ['Compra única', 'Suscripción mensual', 'Impuestos incluidos', 'Impuestos no incluidos', 'Vista previa del plan. Las compras aún no están disponibles.', 'Inicio'],
+        default => ['One-time purchase', 'Monthly recurring purchase', 'Tax included', 'Tax excluded', 'Plan preview. Checkout is not available yet.', 'Home'],
     };
 @endphp
 <x-layouts.auth :title="$plan['name']">
@@ -13,8 +13,9 @@
                 <li>{{ $feature }}</li>
             @endforeach
         </ul>
+        <p>{{ number_format($plan['credits']) }} {{ __('credits per purchase') }}</p>
         <dl>
-            @foreach (['monthly' => $month, 'annual' => $year] as $key => $label)
+            @foreach (['one_time' => $month, 'recurring' => $year] as $key => $label)
                 <div class="flex items-center justify-between gap-4">
                     <dt>{{ $label }}</dt><dd class="font-semibold">{{ $currency }} {{ $plan['pricing'][$key] }}</dd>
                 </div>
@@ -22,6 +23,8 @@
         </dl>
         <p class="text-sm">{{ $plan['pricing']['tax_inclusive'] ? $included : $excluded }}</p>
         <p>{{ $notice }}</p>
+        @unless ($plan['purchasable'])<p>{{ __('Reference prices. Purchases are not enabled.') }}</p>@endunless
+        @if ($currency !== 'USD')<p>{{ __('Currency eligibility depends on your verified billing country.') }}</p>@endif
         <a class="underline" href="{{ route('home') }}">{{ $back }}</a>
     </main>
 </x-layouts.auth>
