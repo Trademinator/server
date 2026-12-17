@@ -20,6 +20,9 @@ final class SubscriptionLifecycle
     /** @param list<string> $keepMarketIds */
     public function schedule(User $user, string $planSlug, string $interval, array $keepMarketIds): void
     {
+        if (CommercialSettings::creditsStarted()) {
+            throw new InvalidArgumentException('Legacy plans are retired. Use credit packages or credit grants.');
+        }
         $this->accounts->locked($user, function (object $account) use ($user, $planSlug, $interval, $keepMarketIds): void {
             $this->requireCurrent($account);
             $this->requireInterval($interval);
@@ -44,6 +47,9 @@ final class SubscriptionLifecycle
 
     public function cancel(User $user): void
     {
+        if (CommercialSettings::creditsStarted()) {
+            throw new InvalidArgumentException('Legacy plans are retired. Use credit packages or credit grants.');
+        }
         $this->accounts->locked($user, function (object $account) use ($user): void {
             $this->requireCurrent($account);
             if ($account->status !== 'cancelling') {
@@ -55,6 +61,9 @@ final class SubscriptionLifecycle
 
     public function resume(User $user): void
     {
+        if (CommercialSettings::creditsStarted()) {
+            throw new InvalidArgumentException('Legacy plans are retired. Use credit packages or credit grants.');
+        }
         $this->accounts->locked($user, function (object $account) use ($user): void {
             $this->requireCurrent($account);
             if ($this->grants->hasScheduled($user)) {
@@ -70,6 +79,9 @@ final class SubscriptionLifecycle
     /** Pending or failed attempts never replace paid access or reset the deadline. */
     public function recordAttempt(User $user, string $eventKey, string $state): void
     {
+        if (CommercialSettings::creditsStarted()) {
+            throw new InvalidArgumentException('Legacy plans are retired. Use credit packages or credit grants.');
+        }
         if (! in_array($state, ['pending', 'failed'], true)) {
             throw new InvalidArgumentException('Unknown payment attempt state.');
         }
@@ -170,6 +182,9 @@ final class SubscriptionLifecycle
     /** @param list<string> $selected */
     private function applyCapacity(User $user, ?int $slots, array $selected, ?array $recovery): void
     {
+        if (CommercialSettings::creditsStarted()) {
+            throw new InvalidArgumentException('Legacy plans are retired. Use credit packages or credit grants.');
+        }
         $active = $this->slots->active($user);
         if ($recovery) {
             $original = $recovery['markets'];
@@ -198,6 +213,9 @@ final class SubscriptionLifecycle
 
     public function expire(User $user): void
     {
+        if (CommercialSettings::creditsStarted()) {
+            return;
+        }
         $this->accounts->locked($user, function (object $account) use ($user): void {
             if ($account->type === 'paid' && $this->accounts->deadline($account)->lte(now())) {
                 $this->endPeriod($user, $account, 'expired');
@@ -208,6 +226,9 @@ final class SubscriptionLifecycle
     /** Verified full refund or revocation of the current payment only. */
     public function reverse(User $user, string $eventKey, string $paymentKey, string $reason): void
     {
+        if (CommercialSettings::creditsStarted()) {
+            throw new InvalidArgumentException('Legacy plans are retired. Use credit packages or credit grants.');
+        }
         if (! in_array($reason, ['refunded', 'revoked'], true)) {
             throw new InvalidArgumentException('Unknown payment reversal.');
         }

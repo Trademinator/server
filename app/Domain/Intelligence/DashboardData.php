@@ -3,6 +3,8 @@
 namespace App\Domain\Intelligence;
 
 use App\Domain\Commercial\CommercialEntitlements;
+use App\Domain\Commercial\CommercialSettings;
+use App\Domain\Commercial\MarketHours;
 use App\Domain\MarketData\CandleTimeframe;
 use App\Domain\MarketData\ExchangeMetadata;
 use App\Domain\MarketData\MarketCatalog;
@@ -27,7 +29,9 @@ final class DashboardData
 
     public function subscriptions(User $user): Builder
     {
-        $ids = app(CommercialEntitlements::class)->marketIds($user);
+        $ids = CommercialSettings::creditsStarted()
+            ? app(MarketHours::class)->dashboardMarkets($user)
+            : app(CommercialEntitlements::class)->marketIds($user);
 
         return MarketSubscription::query()->where('user_id', $user->user_id)->where('active', true)
             ->when($ids !== null, fn (Builder $query) => $query->whereIn('market_id', $ids))

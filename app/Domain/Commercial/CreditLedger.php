@@ -268,6 +268,37 @@ final class CreditLedger
         }, 5);
     }
 
+    /** Consume only the remaining sandbox units. A retry sees zero, never a second grant. */
+    public function settleSandbox(User $user, bool $preserve, string $actor): int
+    {
+        return $this->locked($user, function (object $wallet, object $person) use ($user, $preserve, $actor): int {
+            $lots = $this->lots($user)->where('l.environment', 'sandbox')->where('b.remaining', '>', 0)
+                ->orderBy('l.id')->lockForUpdate()->get();
+            if ($lots->isEmpty()) {
+                return 0;
+            }
+            $this->active($person);
+            $quantity = (int) $lots->sum('remaining');
+            $details = $lots->pluck('remaining', 'id')->all();
+            $key = 'cutover:'.$this->hash([$user->getKey(), $wallet->revision, $details]);
+            $reason = $preserve ? 'Convert sandbox balance to owner grant' : 'Reset sandbox balance';
+            $hash = $this->request($user, 'sandbox_reset', $key, $quantity, $details, $reason, $actor);
+            $entry = $this->append($wallet, 'sandbox_reset', $key, $hash, $quantity, -$quantity, 0, $reason, $actor);
+            foreach ($lots as $lot) {
+                $units = (int) $lot->remaining;
+                $this->allocation($entry, $lot->id, -$units, $units);
+                DB::table('commercial_credit_lot_balances')->where('lot_id', $lot->id)
+                    ->update(['remaining' => 0, 'revoked' => (int) $lot->revoked + $units]);
+            }
+            if ($preserve) {
+                $this->issue($user, $key.':grant', $quantity,
+                    ['origin' => 'owner_grant', 'reference' => $entry->id], $reason, $actor);
+            }
+
+            return $quantity;
+        });
+    }
+
     private function lots(User $user): Builder
     {
         return DB::table('commercial_credit_lots as l')->join('commercial_credit_lot_balances as b', 'b.lot_id', '=', 'l.id')

@@ -129,6 +129,10 @@ final class CommercialEntitlements implements MarketSubscriptionEntitlement
                 return $user->subscriptions()->whereIn('market_subscription_id', $subscriptions)->pluck('market_id')->all();
             }
             [$account, $access] = $this->effective($user);
+            // Only an instance-bound snapshot can authorize intelligence after cutover.
+            if ($access['slug'] === 'credits') {
+                return [];
+            }
             if ($paper && ! $access['paper']) {
                 return [];
             }

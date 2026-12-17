@@ -70,6 +70,14 @@ final class CommercialAccounts
     public function access(User $user, object $account): array
     {
         $settings = $this->settings->current();
+        if ($settings->credits_started_at ?? null) {
+            return [
+                'slots' => null, 'onboarding' => null, 'paper' => true, 'live' => false,
+                'slug' => 'credits', 'unrestricted' => false, 'mode' => $settings->mode,
+                'expired' => false, 'deadline' => null, 'grant_id' => null,
+                'grant_start' => null, 'grant_end' => null, 'grant_type' => null,
+            ];
+        }
         $unrestricted = $user->isOwner() || $settings->mode === 'development';
         $paid = $account->type === 'paid';
         if (! isset(CommercialSettings::MODES[$settings->mode])

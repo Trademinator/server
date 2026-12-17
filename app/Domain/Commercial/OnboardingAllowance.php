@@ -67,7 +67,7 @@ final class OnboardingAllowance
      */
     public function reserve(User $user, object $account, array $access, string $marketId): void
     {
-        if ($access['unrestricted']) {
+        if ($access['unrestricted'] || $access['slug'] === 'credits') {
             return;
         }
         if ($access['slug'] === 'free' && ! isset($access['grant_id'])) {

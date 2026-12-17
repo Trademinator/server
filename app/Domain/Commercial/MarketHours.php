@@ -144,6 +144,22 @@ final class MarketHours
         return $this->locked($user, fn (): int => $this->renewLocked($user, CarbonImmutable::now('UTC')));
     }
 
+    /** @return list<string> */
+    public function dashboardMarkets(User $user): array
+    {
+        if ($user->suspended_at !== null || ! $user->hasVerifiedEmail()) {
+            return [];
+        }
+        $fallback = $this->ledger->balance($user) === 0 ? $this->fallbackIdentity($user) : null;
+        $allowed = $this->ordered($user, $fallback)->filter(fn (object $row) => $row->state === 'active'
+            && ($row->identity_hash === $fallback || ($row->paid_until && CarbonImmutable::parse($row->paid_until, 'UTC')->isFuture())))
+            ->pluck('identity_hash')->all();
+
+        return $this->subscriptions($user)->where('s.active', true)->whereNull('r.id')->get()
+            ->filter(fn (object $s) => in_array($this->identity($user, $s->exchange_class, $s->symbol), $allowed, true))
+            ->pluck('market_id')->values()->all();
+    }
+
     /** @return array<string, mixed> */
     public function snapshot(User $user, string $instanceId): array
     {
@@ -158,6 +174,7 @@ final class MarketHours
         $enabled = $user->suspended_at === null && $user->hasVerifiedEmail();
 
         return [
+            'fallback_required' => $fallback === null && CommercialSettings::creditsStarted(),
             'fallback_market_id' => DB::table('commercial_accounts')->where('user_id', $user->getKey())->value('fallback_market_id'),
             'live_disclosures_current' => $accepted,
             'ever_funded' => DB::table('commercial_credit_entries')->where('user_id', $user->getKey())->where('delta', '>', 0)->exists(),
@@ -194,14 +211,15 @@ final class MarketHours
     private function renewLocked(User $user, CarbonImmutable $now, ?string $activationId = null): int
     {
         $balance = $this->ledger->balance($user);
-        if ($balance === 0) {
+        $fallback = $this->fallbackIdentity($user);
+        if ($balance === 0 || ($fallback === null && CommercialSettings::creditsStarted())) {
             return 0;
         }
         $subscriptions = $this->subscriptions($user)->where('s.active', true)->whereNull('r.id')->get();
         $identities = $subscriptions->map(fn (object $s): string => $this->identity($user, $s->exchange_class, $s->symbol))->all();
         $instances = DB::table('commercial_client_instances')->where('user_id', $user->getKey())->get()->keyBy('instance_id');
         $charged = 0;
-        foreach ($this->ordered($user, $this->fallbackIdentity($user), true) as $row) {
+        foreach ($this->ordered($user, $fallback, true) as $row) {
             if ($row->state !== 'active' || ! in_array($row->identity_hash, $identities, true)
                 || ! $this->presence->online($instances->get($row->instance_id), $now)
                 || ($row->paid_until !== null && CarbonImmutable::parse($row->paid_until, 'UTC')->gt($now))) {
@@ -254,7 +272,7 @@ final class MarketHours
             ->leftJoin('commercial_reservations as r', function (JoinClause $join): void {
                 $join->on('r.user_id', '=', 's.user_id')->on('r.target_market_id', '=', 's.market_id');
             })
-            ->select('s.market_subscription_id', 's.active', 'r.id as pending_target', 'e.class as exchange_class', 'm.symbol');
+            ->select('s.market_subscription_id', 's.market_id', 's.active', 'r.id as pending_target', 'e.class as exchange_class', 'm.symbol');
     }
 
     private function identity(User $user, string $exchange, string $symbol): string

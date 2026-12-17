@@ -61,6 +61,9 @@ final class CommercialPlanController extends Controller
         $action = $plan === null ? 'plan.created' : 'plan.updated';
         $this->settings->change($request->integer('revision'), $action, (string) $request->user()->getAuthIdentifier(),
             function (object $settings) use ($request, $plan): array {
+                if ($settings->credits_started_at ?? null) {
+                    throw ValidationException::withMessages(['slug' => 'Legacy plans are retired. Manage credit packages instead.']);
+                }
                 $before = $plan ? $this->findPlan($plan) : null;
                 $slug = $request->validated('slug');
                 if ($before && $before->slug !== $slug) {

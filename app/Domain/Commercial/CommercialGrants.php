@@ -54,6 +54,9 @@ final class CommercialGrants
     /** @param array<string,mixed> $data Validated values. Dates are UTC. */
     public function issue(User $actor, User $user, array $data): string
     {
+        if (CommercialSettings::creditsStarted()) {
+            throw new InvalidArgumentException('Legacy plans are retired. Use credit packages or credit grants.');
+        }
         abort_unless($actor->can('manage-server'), 403);
         $accounts = app(CommercialAccounts::class);
 
@@ -128,6 +131,9 @@ final class CommercialGrants
 
     public function reconcile(User $user): void
     {
+        if (CommercialSettings::creditsStarted()) {
+            return;
+        }
         app(CommercialAccounts::class)->locked($user, function (object $account) use ($user): void {
             $this->sync($user, $account);
         });

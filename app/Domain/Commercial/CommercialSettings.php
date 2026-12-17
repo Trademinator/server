@@ -14,6 +14,11 @@ final class CommercialSettings
 
     public function __construct(private readonly ActionLog $log) {}
 
+    public static function creditsStarted(): bool
+    {
+        return DB::table('commercial_settings')->where('id', 1)->whereNotNull('credits_started_at')->exists();
+    }
+
     public function current(): object
     {
         return DB::table('commercial_settings')->where('id', 1)->firstOrFail();
