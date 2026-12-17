@@ -253,3 +253,42 @@ it('replays a newly registered Action shadow learner without requiring a hardcod
     $this->assertDatabaseEmpty('intelligence_heads');
     $this->assertDatabaseEmpty('market_signals');
 });
+
+it('pins a single hypothetical Action candle to a private replay without publishing it', function () {
+    [$token, $sub] = m4ReplayAccount();
+    [$other, $foreign] = m4ReplayAccount();
+    $this->travelTo('2026-10-19 06:00:20 UTC');
+    $at = now()->getTimestampMs() - 20000;
+    $id = m4ReplayModel();
+    $input = m4ReplayInput($id);
+    $input['decision_at_ms'] = $at;
+    $input['intelligence'] = 'current';
+    $input['candles'] = [];
+    foreach (range(40, 1) as $i) {
+        $input['candles'][] = [$at - 60000 * $i, '100', '102', '99', '101', '12'];
+    }
+    $base = '/api/v1/client/markets/'.$sub->getKey().'/replay/';
+    $path = $base.'hypothetical';
+    $this->postJson($path, [])->assertUnauthorized();
+    $main = $this->withToken($token)->postJson($base.'infer', $input)->assertOk()
+        ->assertJsonPath('signal.backup_context.supported', true)->json('signal');
+    expect((float) $main['backup_context']['server_atr'])->toBeGreaterThan(0);
+    $body = ['context_id' => $main['backup_context']['context_id'], 'model_id' => $id,
+        'projected_at_ms' => $at + 40000, 'observed' => [$at, '101', '102', '100', '101', '10'],
+        'elapsed_ms' => 20000, 'candle' => [$at, '101', '102', '98', '98', '20']];
+    $this->withToken($other)->postJson($path, $body)->assertNotFound();
+    $this->withToken($other)->postJson(str_replace($sub->getKey(), $foreign->getKey(), $path), $body)->assertConflict();
+    $this->withToken($token)->postJson($path, $body + ['candles' => []])->assertUnprocessable();
+    $this->postJson($path, ['model_id' => (string) Str::uuid()] + $body)->assertConflict();
+    $this->postJson($path, ['candle' => [$at, '101', '101', '98', '98', '20']] + $body)->assertUnprocessable();
+    $this->postJson($path, $body)->assertOk()->assertJsonPath('comparable', true)
+        ->assertJsonPath('price', '98')->assertJsonPath('action', 'sell')->assertJsonPath('model_id', $id);
+    $this->postJson($path, ['candle' => [$at, '101', '103', '100', '103', '20']] + $body)
+        ->assertOk()->assertJsonPath('action', 'buy');
+    $this->postJson($path, ['projected_at_ms' => $at + 42000, 'candle' => [$at, '101', '102', '98', '98', '21']] + $body)->assertConflict();
+    $this->travelTo('2026-10-19 06:01:01 UTC');
+    $this->postJson($path, $body)->assertConflict();
+    foreach (['market_features', 'market_signals', 'intelligence_heads', 'tournament_shadow_predictions', 'tickers'] as $table) {
+        $this->assertDatabaseCount($table, 0);
+    }
+});

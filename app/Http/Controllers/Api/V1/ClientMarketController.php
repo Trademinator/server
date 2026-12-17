@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Domain\Client\ClientMarketAccess;
 use App\Domain\Client\ClientSignalPayload;
+use App\Domain\Client\HypotheticalInference;
 use App\Domain\Commercial\CommercialEntitlements;
 use App\Http\Controllers\Controller;
 use App\Models\ClientMarketSetting;
@@ -36,6 +37,10 @@ final class ClientMarketController extends Controller
         $item = $access->owned($request->user(), $subscription);
 
         $visible = $this->visible($item, app(CommercialEntitlements::class)->marketIds($request->user()));
+        $signal = $visible ? $signals->for($item) : null;
+        if ($signal !== null) {
+            $signal = app(HypotheticalInference::class)->attach($item, $signal);
+        }
 
         return response()->json(['api_version' => 1, 'market' => [
             'subscription_id' => $item->getKey(), 'active' => $item->active && ($request->hasHeader('X-Trademinator-Instance') ? ! $item->pending_target : $visible),
@@ -43,7 +48,7 @@ final class ClientMarketController extends Controller
             'symbol' => $item->market->symbol, 'tick_size' => $item->market->tick_size,
             'period' => $item->market->feed?->selected_period,
             'settings' => $this->settingsPayload($item->clientSetting),
-            'signal' => $visible ? $signals->for($item) : null,
+            'signal' => $signal,
         ]]);
     }
 

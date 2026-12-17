@@ -5,7 +5,10 @@ use App\Domain\Intelligence\ModelStore;
 use App\Models\ClientApiKey;
 use App\Models\Exchange;
 use App\Models\Market;
+use App\Models\MarketFeed;
+use App\Models\MarketSignal;
 use App\Models\MarketSubscription;
+use App\Models\Ticker;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -207,7 +210,6 @@ it('includes the retained head beyond the recent catalog page with its current e
     'expired retained head' => ['2024-01-16 06:00:00 UTC', false, 'stale_model'],
 ]);
 
-
 it('keeps large historical diagnostics out of the replay model catalogue while retaining the current head', function () {
     [$token, $path] = m4AvailabilityAccount();
     $report = m4AvailabilityModel();
@@ -225,4 +227,36 @@ it('keeps large historical diagnostics out of the replay model catalogue while r
         ->assertJsonCount(101, 'models')->assertJsonPath('models.0.trained_until_ms', $cutoff)
         ->assertJsonPath('models.100.model_id', $report['model_id'])->assertJsonPath('models.100.current', true);
     $this->assertDatabaseCount('intelligence_models', 102);
+});
+
+it('isolates live hypothetical inference and rejects a superseded head', function () {
+    [$token, $path] = m4AvailabilityAccount();
+    $id = m4AvailabilityModel()['model_id'];
+    $this->travelTo('2024-01-01 04:12:20 UTC');
+    $market = Market::query()->where('symbol', 'BTC/USD')->firstOrFail();
+    $at = now()->getTimestampMs() - 20000;
+    MarketFeed::query()->create(['market_id' => $market->getKey(), 'selected_period' => '1m', 'status' => 'active']);
+    foreach (range(50, 1) as $i) {
+        $ms = $at - $i * 60000;
+        Ticker::query()->create(['exchange' => 'kraken', 'symbol' => 'BTC/USD', 'period' => '1m', 'microtimestamp' => $ms,
+            'payload' => json_encode(['microtimestamp' => $ms, 'open' => '100', 'high' => '102', 'low' => '99', 'close' => '101', 'volume' => '10'])]);
+    }
+    $signal = MarketSignal::query()->create([
+        'market_id' => $market->getKey(), 'snapshot_key' => hash('sha256', $id), 'period' => '1m',
+        'model_id' => $id, 'decision_at_ms' => $at, 'recorded_at_ms' => $at, 'is_change' => true,
+        'action' => 'buy', 'reason' => 'supported', 'payload' => ['confidence' => 0.7, 'reference_price' => '101'],
+    ]);
+    $main = $this->withToken($token)->getJson(substr($path, 0, -7))->assertOk()
+        ->assertJsonPath('market.signal.backup_context.supported', true)->json('market.signal');
+    $body = ['context_id' => $main['backup_context']['context_id'], 'model_id' => $id,
+        'projected_at_ms' => $at + 40000, 'observed' => [$at, '101', '102', '100', '101', '10'],
+        'elapsed_ms' => 20000, 'candle' => [$at, '101', '102', '98', '98', '20']];
+    $this->postJson($path.'/hypothetical', $body)->assertOk()->assertJsonPath('price', '98')
+        ->assertJsonPath('model_id', $id)->assertJsonStructure(['action', 'confidence', 'comparable']);
+    $this->assertDatabaseCount('market_signals', 1);
+    $this->assertDatabaseCount('market_features', 0);
+    $this->assertDatabaseCount('tickers', 50);
+    expect($signal->fresh()->payload['confidence'])->toBe(0.7);
+    DB::table('intelligence_heads')->where('model_id', $id)->delete();
+    $this->postJson($path.'/hypothetical', $body)->assertConflict();
 });

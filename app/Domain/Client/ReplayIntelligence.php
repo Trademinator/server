@@ -24,7 +24,7 @@ final class ReplayIntelligence
 {
     public function __construct(private FeatureEngine $features, private ModelStore $models, private MarketIntelligence $intelligence) {}
 
-    public function infer(array $data, string $symbol): array
+    public function infer(array $data, string $symbol, ?array $partial = null, ?int $projection = null): array
     {
         $period = $data['period'];
         $at = (int) $data['decision_at_ms'];
@@ -54,19 +54,36 @@ final class ReplayIntelligence
         if ($historical && $published > $at) {
             throw ValidationException::withMessages(['model_id' => 'This model was not published at the replay time.']);
         }
+        // A synthetic end boundary is local to the feature iterator. No future market rows are read.
+        $cutoff = $at;
+        if ($partial !== null) {
+            $cutoff = $timeframe->next($at, $period);
+            if ($partial[0] !== $at || $projection <= $at || $projection >= $cutoff || $historical) {
+                throw new \InvalidArgumentException('Invalid projection interval.');
+            }
+            $rows[] = ['microtimestamp' => $at, 'open' => $partial[1], 'high' => $partial[2],
+                'low' => $partial[3], 'close' => $partial[4], 'volume' => $partial[5]];
+        }
         $payloads = [];
-        foreach ($this->features->rows($rows, $period, $at) as $row) {
+        foreach ($this->features->rows($rows, $period, $cutoff) as $row) {
             $payloads[] = ['version' => FeatureEngine::VERSION, ...$row];
             if (count($payloads) > 2) {
                 array_shift($payloads);
             }
         }
         $payload = end($payloads);
+        if ($partial !== null) {
+            $payload['available_at_ms'] = $projection;
+        }
         $context = ['exchange' => $data['source_exchange'], 'symbol' => $symbol, 'period' => $period,
             'model_id' => $data['model_id'], 'decision_at_ms' => $at, 'reference_price' => (string) end($rows)['close'],
             'reference_price_source' => 'supplied_closed_candle', 'prediction_input_basis' => 'supplied_ohlcv',
             'regime' => 'neutral', 'lead_lag' => [], 'patterns' => [], 'patterns_evaluated' => false];
-        $inferenceAt = $historical ? $at : now()->getTimestampMs();
+        $inferenceAt = $projection ?? ($historical ? $at : now()->getTimestampMs());
+        if ($partial !== null) {
+            $context['prediction_input_basis'] = 'hypothetical_partial';
+            $context['decision_at_ms'] = $projection;
+        }
         if ($family === 'production') {
             $model = $this->models->forPrediction($data['model_id']);
             if (($model['validation_version'] ?? null) !== IntelligenceTrainer::VERSION

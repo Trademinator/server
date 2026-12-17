@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Domain\Client\ClientMarketAccess;
+use App\Domain\Client\HypotheticalInference;
 use App\Domain\Client\ReplayIntelligence;
 use App\Domain\Commercial\CommercialEntitlements;
 use App\Domain\Intelligence\ModelStore;
 use App\Domain\Intelligence\ModelUnavailable;
+use App\Domain\Intelligence\SignalSemantics;
 use App\Domain\MarketData\CandleTimeframe;
 use App\Http\Controllers\Controller;
 use App\Models\Market;
@@ -122,6 +124,27 @@ final class ReplayController extends Controller
         return response()->json(['api_version' => 1, 'symbol' => $item->market->symbol, 'models' => $models]);
     }
 
+    public function hypothetical(Request $request, string $subscription, ClientMarketAccess $access, HypotheticalInference $inference): JsonResponse
+    {
+        $item = $access->active($request->user(), $subscription);
+        abort_if(strlen($request->getContent()) > 8192, 413);
+        $data = $request->validate([
+            'context_id' => ['required', 'uuid'], 'model_id' => ['required', 'uuid'],
+            'projected_at_ms' => ['required', 'integer', 'min:1'], 'elapsed_ms' => ['required', 'integer', 'min:1'],
+            'observed' => ['required', 'array', 'list', 'size:6'], 'candle' => ['required', 'array', 'list', 'size:6'],
+        ]);
+        if (array_diff_key($request->all(), $data) || ! is_int($data['projected_at_ms']) || ! is_int($data['elapsed_ms'])) {
+            throw ValidationException::withMessages(['candle' => 'Provide exactly one candidate and integer times.']);
+        }
+        try {
+            return response()->json($inference->evaluate($request->user(), $item, $data));
+        } catch (ModelUnavailable $e) {
+            return response()->json(['api_version' => 1, 'code' => 'model_unavailable', 'comparable' => false], 409);
+        } catch (\InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['candle' => 'Invalid hypothetical input.']);
+        }
+    }
+
     public function infer(Request $request, string $subscription, ClientMarketAccess $access, ReplayIntelligence $replay): JsonResponse
     {
         $item = $access->owned($request->user(), $subscription);
@@ -151,7 +174,11 @@ final class ReplayController extends Controller
             }
         }
         try {
-            return response()->json($replay->infer($data, $item->market->symbol));
+            $result = $replay->infer($data, $item->market->symbol);
+            $result['signal']['evidence_status'] = SignalSemantics::evidenceStatus($result['signal']['reason']);
+            $result['signal'] = app(HypotheticalInference::class)->attach($item, $result['signal'], $data);
+
+            return response()->json($result);
         } catch (ModelUnavailable $e) {
             return response()->json(['api_version' => 1, 'code' => 'model_unavailable',
                 'message' => $e->getMessage(), 'model_id' => $e->modelId, 'reason' => $e->reason], 409);
