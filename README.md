@@ -59,6 +59,111 @@ The Server is responsible for:
 
 The repository intentionally does **not** document private trading strategy details, internal operational knowledge, production data, or learned model state.
 
+<!-- trademinator:exchange-support:start -->
+## Exchange support
+
+The [Server catalogue](resources/data/ccxt-exchanges.json) lists **75 exchanges** for spot market data. **73** use public endpoints. **Alpaca** requires a key for market discovery and **Luno** requires one for candles. See [Client exchange support](https://github.com/Trademinator/client#exchange-support) for trade execution.
+
+_Reviewed 2026-12-17 · CCXT 4.5.94_
+
+**Testing status**
+
+| Tag | Evidence |
+| --- | --- |
+| 🟢 Fully tested | Trademinator developers trade live on this exchange using Trademinator. |
+| 🔵 Community tested | A community member reports live trading with Trademinator on this exchange. |
+| 🟡 Technically tested | All Server market data checks passed, including live spot discovery and candle retrieval. No live trading report is on record. |
+| ⚪ Untested | The evidence is incomplete. An offline adapter review alone is insufficient. |
+
+**Server access** applies to market discovery and OHLCV candles. It never grants trading permission.
+
+| Tag | What you need |
+| --- | --- |
+| No authentication required | No exchange API key is needed. |
+| Authentication borrowed | A developer or community member supplied a working shared key for this Server. You can use the feed without entering a key. |
+| 🔑 Authenticated | Add your own read-only key under **Settings → Exchange keys**. |
+
+### Spot market data
+
+| Exchange | CCXT ID | Testing status | Server access |
+| --- | --- | --- | --- |
+| Alpaca | `alpaca` | ⚪ Untested | 🔑 Authenticated |
+| Aster | `aster` | ⚪ Untested | No authentication required |
+| Backpack | `backpack` | ⚪ Untested | No authentication required |
+| Bequant | `bequant` | ⚪ Untested | No authentication required |
+| BigONE | `bigone` | ⚪ Untested | No authentication required |
+| Binance | `binance` | 🟡 Technically tested | No authentication required |
+| Binance US | `binanceus` | ⚪ Untested | No authentication required |
+| BingX | `bingx` | ⚪ Untested | No authentication required |
+| Bit2Me | `bit2me` | ⚪ Untested | No authentication required |
+| bitbank | `bitbank` | ⚪ Untested | No authentication required |
+| Bitfinex | `bitfinex` | ⚪ Untested | No authentication required |
+| Bitget | `bitget` | ⚪ Untested | No authentication required |
+| Bithumb | `bithumb` | ⚪ Untested | No authentication required |
+| BitoPro | `bitopro` | ⚪ Untested | No authentication required |
+| Bitrue | `bitrue` | ⚪ Untested | No authentication required |
+| Bitso | `bitso` | 🟡 Technically tested | No authentication required |
+| Bitstamp | `bitstamp` | ⚪ Untested | No authentication required |
+| BIT.TEAM | `bitteam` | ⚪ Untested | No authentication required |
+| BitTrade | `bittrade` | ⚪ Untested | No authentication required |
+| Bitvavo | `bitvavo` | ⚪ Untested | No authentication required |
+| BTC Markets | `btcmarkets` | ⚪ Untested | No authentication required |
+| BTCTurk | `btcturk` | ⚪ Untested | No authentication required |
+| BTSE | `btse` | ⚪ Untested | No authentication required |
+| Bullish | `bullish` | ⚪ Untested | No authentication required |
+| Bybit | `bybit` | ⚪ Untested | No authentication required |
+| Bybit EU | `bybiteu` | ⚪ Untested | No authentication required |
+| Bybit Indonesia | `bybitid` | ⚪ Untested | No authentication required |
+| Coinbase Advanced | `coinbase` | ⚪ Untested | No authentication required |
+| Coinbase Exchange | `coinbaseexchange` | ⚪ Untested | No authentication required |
+| Coinbase International | `coinbaseinternational` | ⚪ Untested | No authentication required |
+| Coins.ph | `coinsph` | ⚪ Untested | No authentication required |
+| Crypto.com | `cryptocom` | 🟡 Technically tested | No authentication required |
+| DeepCoin | `deepcoin` | ⚪ Untested | No authentication required |
+| Delta Exchange | `delta` | ⚪ Untested | No authentication required |
+| Deribit | `deribit` | ⚪ Untested | No authentication required |
+| Derive | `derive` | ⚪ Untested | No authentication required |
+| DigiFinex | `digifinex` | ⚪ Untested | No authentication required |
+| FMFW.io | `fmfwio` | ⚪ Untested | No authentication required |
+| Foxbit | `foxbit` | ⚪ Untested | No authentication required |
+| Gate | `gate` | ⚪ Untested | No authentication required |
+| Gate EU | `gateeu` | ⚪ Untested | No authentication required |
+| Gemini | `gemini` | ⚪ Untested | No authentication required |
+| HashKey Global | `hashkey` | ⚪ Untested | No authentication required |
+| HitBTC | `hitbtc` | ⚪ Untested | No authentication required |
+| HollaEx | `hollaex` | ⚪ Untested | No authentication required |
+| HTX | `htx` | ⚪ Untested | No authentication required |
+| Hyperliquid | `hyperliquid` | ⚪ Untested | No authentication required |
+| INDODAX | `indodax` | ⚪ Untested | No authentication required |
+| Kraken | `kraken` | 🟡 Technically tested | No authentication required |
+| KuCoin | `kucoin` | ⚪ Untested | No authentication required |
+| LBank | `lbank` | ⚪ Untested | No authentication required |
+| Lighter | `lighter` | ⚪ Untested | No authentication required |
+| Luno | `luno` | ⚪ Untested | 🔑 Authenticated |
+| Mercado Bitcoin | `mercado` | ⚪ Untested | No authentication required |
+| MEXC Global | `mexc` | ⚪ Untested | No authentication required |
+| MyOKX (EEA) | `myokx` | ⚪ Untested | No authentication required |
+| Nado | `nado` | ⚪ Untested | No authentication required |
+| NDAX | `ndax` | 🟡 Technically tested | No authentication required |
+| OKX | `okx` | ⚪ Untested | No authentication required |
+| OKX (US) | `okxus` | ⚪ Untested | No authentication required |
+| One Trading | `onetrading` | ⚪ Untested | No authentication required |
+| p2b | `p2b` | ⚪ Untested | No authentication required |
+| Pacifica | `pacifica` | ⚪ Untested | No authentication required |
+| Paradex | `paradex` | ⚪ Untested | No authentication required |
+| Phemex | `phemex` | ⚪ Untested | No authentication required |
+| Poloniex | `poloniex` | 🟡 Technically tested | No authentication required |
+| Revolut X | `revolutx` | ⚪ Untested | No authentication required |
+| Tokocrypto | `tokocrypto` | ⚪ Untested | No authentication required |
+| Toobit | `toobit` | ⚪ Untested | No authentication required |
+| Upbit | `upbit` | ⚪ Untested | No authentication required |
+| Weex | `weex` | ⚪ Untested | No authentication required |
+| WhiteBit | `whitebit` | ⚪ Untested | No authentication required |
+| WOO X | `woo` | ⚪ Untested | No authentication required |
+| XT | `xt` | ⚪ Untested | No authentication required |
+| Zebpay | `zebpay` | ⚪ Untested | No authentication required |
+<!-- trademinator:exchange-support:end -->
+
 ## Machine learning and supporting projects
 
 Trademinator Server uses [Rubix ML](https://rubixml.com/) for machine-learning functionality.
