@@ -16,7 +16,7 @@ class EnsureAccountActive
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if ($request->user()?->suspended_at !== null) {
+        if ($request->user()?->suspended_at !== null || $request->user()?->commercial_closed_at !== null) {
             Auth::guard('web')->logout();
             if ($request->hasSession()) {
                 $request->session()->invalidate();

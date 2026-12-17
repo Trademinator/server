@@ -7,6 +7,7 @@ use App\Domain\Commercial\Payments\PaymentProcessing;
 use App\Domain\Commercial\Payments\ProviderSettings;
 use App\Domain\Commercial\RecurringSubscriptions;
 use App\Jobs\ProcessCommercialPayment;
+use App\Jobs\ReconcileCommercialFinance;
 use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as OutboundRequest;
@@ -16,6 +17,10 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+
+beforeEach(function (): void {
+    Queue::fake([ReconcileCommercialFinance::class]);
+});
 
 function paymentBuyer(string $provider = 'stripe', string $environment = 'sandbox'): User
 {
@@ -262,7 +267,7 @@ it('deduplicates signed webhooks and queues fresh provider checks even when even
     stripeFixture();
     $checkout = app(PaymentProcessing::class)->prepare($user, paymentInput(), []);
     app(PaymentProcessing::class)->processCheckout($checkout->id);
-    Queue::fake([ProcessCommercialPayment::class]);
+    Queue::fake([ProcessCommercialPayment::class, ReconcileCommercialFinance::class]);
     foreach (['payment_intent.succeeded', 'payment_intent.succeeded', 'payment_intent.payment_failed'] as $type) {
         $body = json_encode(['id' => 'evt_'.str_replace('.', '_', $type), 'type' => $type, 'livemode' => false,
             'data' => ['object' => ['id' => 'pi_fixture', 'metadata' => ['checkout_id' => $checkout->id]]]]);
@@ -297,7 +302,7 @@ it('recovers missed callbacks with the scheduled commercial job', function (): v
     stripeFixture();
     $checkout = app(PaymentProcessing::class)->prepare($user, paymentInput(), []);
     app(PaymentProcessing::class)->processCheckout($checkout->id);
-    Queue::fake([ProcessCommercialPayment::class]);
+    Queue::fake([ProcessCommercialPayment::class, ReconcileCommercialFinance::class]);
 
     $this->artisan('trademinator:commercial-payments')->assertSuccessful();
     Queue::assertPushed(ProcessCommercialPayment::class, fn ($job): bool => $job->id === $checkout->id);
@@ -312,7 +317,7 @@ it('retries failed renewals on days one three and seven then suspends billing wi
     $state = $provider === 'stripe' ? stripeFixture() : paypalFixture();
     $checkout = authorizePayment($user, $provider);
     settlePaymentAttempt($checkout->purchase_id);
-    Queue::fake([ProcessCommercialPayment::class]);
+    Queue::fake([ProcessCommercialPayment::class, ReconcileCommercialFinance::class]);
     $state->fail = true;
     $payments = app(PaymentProcessing::class);
     $this->travelTo('2027-02-28 12:00 UTC');
@@ -341,7 +346,7 @@ it('preserves the original anniversary after a successful late renewal', functio
     $state = stripeFixture();
     $checkout = authorizePayment($user);
     settlePaymentAttempt($checkout->purchase_id);
-    Queue::fake([ProcessCommercialPayment::class]);
+    Queue::fake([ProcessCommercialPayment::class, ReconcileCommercialFinance::class]);
     $state->fail = true;
     $this->travelTo('2027-02-28 12:00 UTC');
     dispatchPaymentWork();
@@ -387,7 +392,7 @@ it('never charges sandbox authorizations with live keys after a mode switch', fu
     app(ProviderSettings::class)->update('stripe', 'live', ['enabled' => true, 'recurring_enabled' => true, 'currencies' => ['USD'],
         'secret_key' => 'sk_live_fixture', 'webhook_secret' => 'whsec_live'], $user->getKey());
     $this->travelTo('2027-02-28 12:00 UTC');
-    Queue::fake([ProcessCommercialPayment::class]);
+    Queue::fake([ProcessCommercialPayment::class, ReconcileCommercialFinance::class]);
 
     dispatchPaymentWork();
     expect($state->charges)->toBe(1);
@@ -418,7 +423,7 @@ it('stops prepared charges and retries immediately after pause or cancellation',
     $state = stripeFixture();
     $checkout = authorizePayment($user);
     settlePaymentAttempt($checkout->purchase_id);
-    Queue::fake([ProcessCommercialPayment::class]);
+    Queue::fake([ProcessCommercialPayment::class, ReconcileCommercialFinance::class]);
     $this->travelTo('2027-02-28 12:00 UTC');
     dispatchPaymentWork();
     $renewal = DB::table('commercial_credit_purchases')->where('kind', 'renewal')->first();
@@ -453,7 +458,7 @@ it('does not turn a pending provider payment into a new retry or duplicate charg
     $checkout = authorizePayment($user);
     settlePaymentAttempt($checkout->purchase_id);
     $this->travelTo('2027-02-01 12:00 UTC');
-    Queue::fake([ProcessCommercialPayment::class]);
+    Queue::fake([ProcessCommercialPayment::class, ReconcileCommercialFinance::class]);
     dispatchPaymentWork();
     settlePaymentAttempt($checkout->purchase_id);
 
@@ -539,7 +544,7 @@ it('uses the next-renewal package price without an immediate or prorated charge'
     settlePaymentAttempt($first->purchase_id);
     app(RecurringSubscriptions::class)->schedule($user, 'business');
     expect($state->charges)->toBe(1);
-    Queue::fake([ProcessCommercialPayment::class]);
+    Queue::fake([ProcessCommercialPayment::class, ReconcileCommercialFinance::class]);
     $this->travelTo('2027-02-28 12:00 UTC');
     dispatchPaymentWork();
     $renewal = DB::table('commercial_credit_purchases')->where('kind', 'renewal')->first();
@@ -557,7 +562,7 @@ it('recovers a late successful payment before attempting another renewal charge'
     $state = stripeFixture();
     $first = authorizePayment($user);
     settlePaymentAttempt($first->purchase_id);
-    Queue::fake([ProcessCommercialPayment::class]);
+    Queue::fake([ProcessCommercialPayment::class, ReconcileCommercialFinance::class]);
     $this->travelTo('2027-02-28 12:00 UTC');
     dispatchPaymentWork();
     $renewal = DB::table('commercial_credit_purchases')->where('kind', 'renewal')->first();

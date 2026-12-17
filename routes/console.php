@@ -114,3 +114,6 @@ $scheduleArtisan('trademinator:shadow predict')
     ->everyFiveMinutes()->onOneServer()->withoutOverlapping(5);
 $scheduleArtisan('trademinator:shadow score')
     ->hourly()->onOneServer()->withoutOverlapping(20);
+
+$scheduleArtisan('trademinator:commercial-finance')->hourly()->onOneServer()->withoutOverlapping(30);
+$scheduleArtisan('trademinator:commercial-finance --full')->dailyAt('03:15')->timezone('UTC')->onOneServer()->withoutOverlapping(60);

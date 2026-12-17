@@ -21,5 +21,6 @@
         <x-form method="post" :action="route('payments.refresh', $checkout->id)"><button>{{ __('Check payment status') }}</button></x-form>
     @endif
     <p>{{ __('Credit balance') }}: {{ number_format($balance) }}</p>
+    <p><a href="{{ route('billing.index') }}">{{ __('Billing documents') }}</a></p>
     <a href="{{ route('subscription.index') }}">{{ __('Manage subscription') }}</a>
 </x-layouts.auth>

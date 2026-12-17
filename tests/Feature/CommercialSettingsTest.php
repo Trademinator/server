@@ -57,9 +57,9 @@ it('requires matching explicit confirmation and audits each mode change', functi
 it('publishes commercial changes immediately and leaves disabled currencies out of the catalogue', function (): void {
     $this->actingAs(commercialSettingsOwner())->withSession(['auth.password_confirmed_at' => time()]);
     $this->getJson('/api/v1/currencies')->assertJsonPath('currencies', ['CAD', 'USD']);
-    $this->put('/owner/commercial', [...commercialSettingsInput(), 'currencies' => 'USD, cad', 'tax_inclusive' => 1])->assertSessionHasNoErrors();
+    $this->put('/owner/commercial', [...commercialSettingsInput(), 'currencies' => 'USD, cad', 'tax_inclusive' => 0])->assertSessionHasNoErrors();
     $this->getJson('/api/v1/currencies')->assertJsonPath('currencies', ['CAD', 'USD']);
-    $this->getJson('/api/v1/plans/starter')->assertJsonPath('plan.pricing.tax_inclusive', true);
+    $this->getJson('/api/v1/plans/starter')->assertJsonPath('plan.pricing.tax_inclusive', false);
     $this->put('/owner/commercial', [...commercialSettingsInput(), 'revision' => 3, 'public_api_enabled' => 0])->assertSessionHasNoErrors();
     $this->getJson('/api/v1/plans')->assertNotFound();
     $this->get('/subscribe/starter')->assertNotFound();
@@ -72,6 +72,7 @@ it('rejects inconsistent settings without advancing the catalogue revision', fun
     expect(app(CommercialSettings::class)->current()->revision)->toEqual(2);
     $this->assertDatabaseCount('commercial_currencies', 2);
 })->with([
+    [['tax_inclusive' => 1], 'tax_inclusive'],
     [['currencies' => 'USD,CAD', 'default_currency' => 'CAD'], 'default_currency'],
     [['currencies' => 'CAD'], 'currencies'],
     [['mode' => 'unsupported'], 'mode'],

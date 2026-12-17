@@ -2,6 +2,8 @@
 
 namespace App\Domain\Commercial;
 
+use App\Domain\Commercial\Billing\Invoices;
+use App\Domain\Commercial\Billing\Taxes;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +19,8 @@ final class RecurringSubscriptions
         private readonly CreditPackages $packages,
         private readonly BillingCurrencies $currencies,
         private readonly CreditLedger $ledger,
+        private readonly Taxes $taxes,
+        private readonly Invoices $invoices,
     ) {}
 
     public function current(User $user): ?object
@@ -233,11 +237,13 @@ final class RecurringSubscriptions
                     throw new InvalidArgumentException('The confirmed payment cannot be changed.');
                 }
 
+                $this->invoices->issue($purchase);
+
                 return $purchase;
             }
             if ($purchase->status !== 'pending' || $at->isFuture() || $at->lt(CarbonImmutable::parse($purchase->scheduled_for, 'UTC'))
                 || $at->gt(CarbonImmutable::parse($purchase->expires_at, 'UTC'))
-                || (int) $purchase->amount_minor !== $receipt['amount_minor'] || $purchase->currency !== $receipt['currency']
+                || (int) ($purchase->total_minor ?? $purchase->amount_minor) !== $receipt['amount_minor'] || $purchase->currency !== $receipt['currency']
                 || DB::table('commercial_credit_purchases')->where('payment_hash', $hash)->exists()) {
                 throw new InvalidArgumentException('Payment does not match a pending purchase, its amount or its purchase window.');
             }
@@ -253,12 +259,12 @@ final class RecurringSubscriptions
                 'origin' => $purchase->kind === 'one_time' ? 'one_time_purchase' : 'recurring_purchase',
                 'provider' => $receipt['provider'], 'environment' => $receipt['environment'], 'reference' => $receipt['reference'],
                 'amount_minor' => $receipt['amount_minor'], 'currency' => $receipt['currency'], 'acquired_at' => $receipt['occurred_at'],
-            ], 'Verified credit package purchase');
+            ], 'Verified credit package purchase', recoverVerifiedPayment: true);
             DB::table('commercial_credit_purchases')->where('id', $purchaseId)->update([
                 'status' => 'confirmed', 'receipt' => json_encode($receipt, JSON_THROW_ON_ERROR), 'payment_hash' => $hash,
                 'credit_entry_id' => $entry->id, 'updated_at' => now('UTC'),
             ]);
-            if ($subscription) {
+            if ($subscription && ! $user->fresh()->commercial_closed_at && ! $user->fresh()->suspended_at) {
                 $renewal = $purchase->kind === 'renewal';
                 $anchor = $renewal ? CarbonImmutable::parse($subscription->anniversary_at, 'UTC') : $at;
                 $cycle = $renewal ? CarbonImmutable::parse($purchase->scheduled_for, 'UTC') : $at;
@@ -270,8 +276,44 @@ final class RecurringSubscriptions
             $this->accounts->event($user, 'credit_purchase.confirmed', ['purchase_id' => $purchaseId, 'entry_id' => $entry->id,
                 'kind' => $purchase->kind, 'credits' => $purchase->credits, 'currency' => $purchase->currency, 'amount_minor' => $purchase->amount_minor]);
 
-            return $this->findPurchase($user, $purchaseId);
+            $confirmed = $this->findPurchase($user, $purchaseId);
+            $this->invoices->issue($confirmed);
+
+            return $confirmed;
         });
+    }
+
+    /** Recover authenticated captures after a cancelled/expired request without reviving its agreement. */
+    public function recoverPayment(User $user, string $purchaseId, array $receipt): object
+    {
+        try {
+            return $this->confirmPayment($user, $purchaseId, $receipt);
+        } catch (InvalidArgumentException $exception) {
+            return $this->accounts->locked($user, function () use ($user, $purchaseId, $receipt, $exception): object {
+                $purchase = $this->findPurchase($user, $purchaseId);
+                if ($purchase->status === 'confirmed' || (int) ($purchase->total_minor ?? $purchase->amount_minor) !== $receipt['amount_minor']
+                    || $purchase->currency !== $receipt['currency'] || CarbonImmutable::parse($receipt['occurred_at'])->isFuture()) {
+                    throw $exception;
+                }
+                ksort($receipt);
+                $hash = hash('sha256', json_encode([$receipt['provider'], $receipt['environment'], $receipt['reference']], JSON_THROW_ON_ERROR));
+                if (DB::table('commercial_credit_purchases')->where('payment_hash', $hash)->exists()) {
+                    throw $exception;
+                }
+                $entry = $this->ledger->issue($user, 'credit-purchase:'.$purchaseId, (int) $purchase->credits, [
+                    'origin' => $purchase->kind === 'one_time' ? 'one_time_purchase' : 'recurring_purchase',
+                    'provider' => $receipt['provider'], 'environment' => $receipt['environment'], 'reference' => $receipt['reference'],
+                    'amount_minor' => $receipt['amount_minor'], 'currency' => $receipt['currency'], 'acquired_at' => $receipt['occurred_at'],
+                ], 'Verified credit package purchase', recoverVerifiedPayment: true);
+                DB::table('commercial_credit_purchases')->where('id', $purchaseId)->update(['status' => 'confirmed',
+                    'receipt' => json_encode($receipt, JSON_THROW_ON_ERROR), 'payment_hash' => $hash, 'credit_entry_id' => $entry->id, 'updated_at' => now('UTC')]);
+                $this->accounts->event($user, 'payment.recovered', ['purchase_id' => $purchaseId, 'prior_status' => $purchase->status]);
+                $purchase = $this->findPurchase($user, $purchaseId);
+                $this->invoices->issue($purchase);
+
+                return $purchase;
+            });
+        }
     }
 
     private function nextAnniversary(CarbonImmutable $cycle, CarbonImmutable $anchor): CarbonImmutable
@@ -320,11 +362,13 @@ final class RecurringSubscriptions
             $this->invalidatePurchases($user);
         }
         $id = (string) Str::uuid7();
+        $amount = $this->packages->amount($price, $currency, $kind === 'one_time' ? 'one_time' : 'recurring');
+        $tax = $this->taxes->quote($user, $amount, $currency);
         DB::table('commercial_credit_purchases')->insert([
             'id' => $id, 'user_id' => $user->getKey(), 'subscription_id' => $subscription?->id,
             'subscription_revision' => $subscription?->revision, 'price_id' => $price->id,
             'credits' => $price->credits, 'currency' => $currency,
-            'amount_minor' => $this->packages->amount($price, $currency, $kind === 'one_time' ? 'one_time' : 'recurring'),
+            'amount_minor' => $amount, 'total_minor' => $tax['total_minor'], 'tax_snapshot' => json_encode($tax, JSON_THROW_ON_ERROR),
             'kind' => $kind, 'status' => 'pending', 'scheduled_for' => $scheduled, 'expires_at' => $expires,
             'created_at' => $now, 'updated_at' => $now,
         ]);

@@ -37,7 +37,7 @@ final class PublicCatalog
             }
             $translations = json_decode($row['translations'], true, flags: JSON_THROW_ON_ERROR);
             $text = array_filter($translations[$language] ?? [], static fn (mixed $field): bool => filled($field)) + $translations['en'];
-            $pricing = ['currency' => $currency, 'tax_inclusive' => (bool) $settings->tax_inclusive];
+            $pricing = ['currency' => $currency, 'tax_inclusive' => false];
             foreach (['one_time', 'recurring'] as $type) {
                 if ($period === 'both' || $period === $type) {
                     $pricing[$type] = $prices[$type];

@@ -42,7 +42,7 @@ final class CreditLedger
      *
      * @param  array{origin: string, reference: string, provider?: string, environment?: string, amount_minor?: int, currency?: string, acquired_at?: string}  $source
      */
-    public function issue(User $user, string $operationKey, mixed $quantity, array $source, string $reason, ?string $actorId = null): object
+    public function issue(User $user, string $operationKey, mixed $quantity, array $source, string $reason, ?string $actorId = null, bool $recoverVerifiedPayment = false): object
     {
         $this->quantity($quantity);
         $source = $this->source($source);
@@ -53,7 +53,11 @@ final class CreditLedger
         $purchase = in_array($source['origin'], ['recurring_purchase', 'one_time_purchase'], true);
         $sourceHash = $this->hash([$purchase ? 'purchase' : $source['origin'], $source['provider'], $source['environment'], $source['reference']]);
 
-        return $this->locked($user, function (object $wallet, object $person) use ($user, $operationKey, $quantity, $source, $sourceHash, $request, $reason, $actorId): object {
+        if ($recoverVerifiedPayment && ! $purchase) {
+            throw new InvalidArgumentException('Only verified payments may be recovered into a frozen wallet.');
+        }
+
+        return $this->locked($user, function (object $wallet, object $person) use ($user, $operationKey, $quantity, $source, $sourceHash, $request, $reason, $actorId, $recoverVerifiedPayment): object {
             if ($entry = $this->replay($operationKey, $request)) {
                 return $entry;
             }
@@ -64,7 +68,9 @@ final class CreditLedger
 
                 return $entry;
             }
-            $this->active($person);
+            if (! $recoverVerifiedPayment) {
+                $this->active($person);
+            }
             if ($quantity > self::MAX_BALANCE - (int) $wallet->balance) {
                 throw new InvalidArgumentException('Credit balance exceeds the exact integer limit.');
             }
@@ -149,7 +155,7 @@ final class CreditLedger
                 $lot = $this->lots($user)->where('l.id', $allocation->lot_id)->lockForUpdate()->firstOrFail();
                 if ($original->kind === 'issue') {
                     $change = -(int) $lot->remaining;
-                    $revoked = (int) $lot->quantity;
+                    $revoked = (int) $lot->quantity - (int) $lot->revoked;
                     $lost = $revoked + $change;
                 } else {
                     $amount = -(int) $allocation->delta;
@@ -176,6 +182,37 @@ final class CreditLedger
                     'remaining' => $change, 'revoked' => $revoked, 'loss' => $lost,
                 ]);
             }
+
+            return $entry;
+        });
+    }
+
+    /** Revoke only this purchase's credits. Consumed units become a loss, never customer debt. */
+    public function revokePurchase(User $user, string $entryId, int $cumulativeQuantity, string $operationKey): ?object
+    {
+        $this->quantity($cumulativeQuantity);
+
+        return $this->locked($user, function (object $wallet) use ($user, $entryId, $cumulativeQuantity, $operationKey): ?object {
+            $lot = $this->lots($user)->where('l.entry_id', $entryId)->lockForUpdate()->first();
+            if (! $lot || ! in_array($lot->origin, ['recurring_purchase', 'one_time_purchase'], true) || $cumulativeQuantity > (int) $lot->quantity) {
+                throw new InvalidArgumentException('Invalid purchase credit recovery.');
+            }
+            $quantity = $cumulativeQuantity - (int) $lot->revoked;
+            if ($quantity <= 0) {
+                return null;
+            }
+            $reason = 'Verified provider refund or dispute reversal';
+            $hash = $this->request($user, 'revocation', $operationKey, $cumulativeQuantity, ['entry_id' => $entryId], $reason, null);
+            if ($entry = $this->replay($operationKey, $hash)) {
+                return $entry;
+            }
+            $recovered = min($quantity, (int) $lot->remaining);
+            $loss = $quantity - $recovered;
+            $entry = $this->append($wallet, 'revocation', $operationKey, $hash, $quantity, -$recovered, $loss, $reason, null);
+            $this->allocation($entry, $lot->id, -$recovered, $quantity, $loss);
+            DB::table('commercial_credit_lot_balances')->where('lot_id', $lot->id)->incrementEach([
+                'remaining' => -$recovered, 'revoked' => $quantity, 'loss' => $loss,
+            ]);
 
             return $entry;
         });

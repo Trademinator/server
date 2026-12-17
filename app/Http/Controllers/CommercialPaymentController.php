@@ -23,6 +23,7 @@ final class CommercialPaymentController extends Controller
             'request_id' => ['required', 'uuid'], 'package' => ['required', 'string', 'max:32'],
             'kind' => ['required', 'in:one_time,initial,resume,switch'], 'provider' => ['required', 'in:stripe,paypal'],
             'environment' => ['required', 'in:sandbox,live'], 'currency' => ['required', 'string', 'size:3'],
+            'tax_quote_hash' => ['nullable', 'string', 'size:64'],
             'price_id' => ['required', 'uuid'], 'amount_minor' => ['required', 'integer', 'min:1'], 'confirm' => ['accepted'],
         ]);
         $data['amount_minor'] = (int) $data['amount_minor'];

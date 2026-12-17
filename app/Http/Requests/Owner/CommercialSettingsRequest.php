@@ -39,7 +39,7 @@ final class CommercialSettingsRequest extends FormRequest
             'currencies' => ['required', 'array', 'list', 'min:1', 'max:32'],
             'currencies.*' => ['required', 'string', 'distinct', 'regex:/^[A-Z]{3}$/D'],
             'default_currency' => ['required', 'string', 'regex:/^[A-Z]{3}$/D'],
-            'tax_inclusive' => ['required', 'boolean'],
+            'tax_inclusive' => ['required', 'boolean', 'declined'],
             'confirmation_days' => ['required', 'integer', 'between:1,365'],
             'grace_days' => ['required', 'integer', 'between:0,365'],
             'recovery_days' => ['required', 'integer', 'between:0,365'],

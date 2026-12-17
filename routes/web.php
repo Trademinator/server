@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\CommercialAccountController;
+use App\Http\Controllers\CommercialBillingController;
 use App\Http\Controllers\CommercialPaymentController;
 use App\Http\Controllers\CommercialPreviewController;
 use App\Http\Controllers\DashboardController;
@@ -14,6 +15,7 @@ use App\Http\Controllers\Markets\SubscriptionController;
 use App\Http\Controllers\Markets\SuggestionController;
 use App\Http\Controllers\Markets\SuggestionReviewController;
 use App\Http\Controllers\Owner\ArchiveController;
+use App\Http\Controllers\Owner\BillingController;
 use App\Http\Controllers\Owner\CoinGeckoMappingController;
 use App\Http\Controllers\Owner\CommercialController;
 use App\Http\Controllers\Owner\CommercialGrantController;
@@ -52,6 +54,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::post('payments', [CommercialPaymentController::class, 'store'])->middleware('throttle:10,1,payment-create')->name('payments.store');
     Route::get('payments/{checkout}', [CommercialPaymentController::class, 'show'])->whereUuid('checkout')->name('payments.show');
+    Route::get('billing', [CommercialBillingController::class, 'index'])->name('billing.index');
+    Route::put('billing', [CommercialBillingController::class, 'update'])->name('billing.update');
+    Route::post('billing/documents', [CommercialBillingController::class, 'bulk'])->middleware('throttle:10,1')->name('billing.bulk');
+    Route::get('billing/documents/{document}', [CommercialBillingController::class, 'download'])->whereUuid('document')->name('billing.download');
     Route::post('payments/{checkout}/refresh', [CommercialPaymentController::class, 'refresh'])->whereUuid('checkout')->middleware('throttle:10,1,payment-refresh')->name('payments.refresh');
 
     Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
@@ -135,6 +141,15 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'verified', 'server-
     Route::prefix('commercial')->name('commercial.')->middleware('password.confirm')->group(function (): void {
         Route::get('/', [CommercialController::class, 'index'])->name('index');
         Route::put('/', [CommercialController::class, 'update'])->name('update');
+        Route::get('billing', [BillingController::class, 'index'])->name('billing.index');
+        Route::put('billing', [BillingController::class, 'settings'])->name('billing.settings');
+        Route::post('billing/tax-rules', [BillingController::class, 'taxRule'])->name('billing.tax-rule');
+        Route::post('billing/exemptions', [BillingController::class, 'exemption'])->name('billing.exemption');
+        Route::post('billing/reconcile', [BillingController::class, 'reconcile'])->name('billing.reconcile');
+        Route::post('billing/refund', [BillingController::class, 'refund'])->name('billing.refund');
+        Route::post('billing/reviews/{review}', [BillingController::class, 'resolve'])->where('review', '[a-f0-9]{64}')->name('billing.resolve');
+        Route::get('billing/documents/{document}', [BillingController::class, 'download'])->whereUuid('document')->name('billing.download');
+        Route::post('billing/documents/{document}', [BillingController::class, 'correct'])->whereUuid('document')->name('billing.correct');
         Route::get('providers', [PaymentProviderController::class, 'index'])->name('providers.index');
         Route::put('providers/{provider}/{environment}', [PaymentProviderController::class, 'update'])->whereIn('provider', ['stripe', 'paypal'])->whereIn('environment', ['sandbox', 'live'])->name('providers.update');
         Route::get('packages/{package}/edit', [CreditPackageController::class, 'edit'])->name('packages.edit');

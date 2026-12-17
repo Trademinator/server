@@ -2,11 +2,14 @@
 
 namespace App\Domain\Commercial\Payments;
 
+use App\Domain\Commercial\Billing\Reconciliation;
+use App\Domain\Commercial\Billing\Taxes;
 use App\Domain\Commercial\BillingCurrencies;
 use App\Domain\Commercial\CommercialAccounts;
 use App\Domain\Commercial\CreditPackages;
 use App\Domain\Commercial\RecurringSubscriptions;
 use App\Jobs\ProcessCommercialPayment;
+use App\Jobs\ReconcileCommercialFinance;
 use App\Models\User;
 use App\Notifications\CommercialNotice;
 use Carbon\CarbonImmutable;
@@ -26,6 +29,8 @@ final class PaymentProcessing
         private readonly BillingCurrencies $currencies,
         private readonly StripeProvider $stripe,
         private readonly PayPalProvider $paypal,
+        private readonly Taxes $taxes,
+        private readonly Reconciliation $finance,
     ) {}
 
     public function adapter(string $provider): PaymentProvider
@@ -55,7 +60,7 @@ final class PaymentProcessing
             $existing = DB::table('commercial_payment_checkouts')->where('id', $input['request_id'])->first();
             if ($existing) {
                 if ($existing->user_id !== $user->getKey() || $existing->provider !== $input['provider'] || $existing->environment !== $input['environment']
-                    || $existing->kind !== $kind || $existing->currency !== $input['currency'] || (int) $existing->amount_minor !== $input['amount_minor']
+                    || $existing->kind !== $kind || $existing->currency !== $input['currency'] || (int) json_decode($existing->consent, true)['amount_minor'] !== $input['amount_minor']
                     || json_decode($existing->consent, true)['price_id'] !== $input['price_id']) {
                     throw new InvalidArgumentException('This checkout request was already used.');
                 }
@@ -86,6 +91,12 @@ final class PaymentProcessing
             if ($priceId !== $input['price_id'] || $amount !== $input['amount_minor'] || $currency !== $input['currency']) {
                 throw new InvalidArgumentException('The purchase price changed. Review and confirm the current price.');
             }
+            $this->taxes->requireReady($user, $configuration->environment);
+            $tax = $purchase?->tax_snapshot ? json_decode($purchase->tax_snapshot, true, flags: JSON_THROW_ON_ERROR) : $this->taxes->quote($user, $amount, $currency);
+            if (($this->taxes->profile($user) || $configuration->environment === 'live')
+                && ! hash_equals($tax['hash'], (string) ($input['tax_quote_hash'] ?? ''))) {
+                throw new InvalidArgumentException('Billing address or tax changed. Review the total before paying.');
+            }
             $expires = CarbonImmutable::now('UTC')->startOfSecond()->addHour();
             if ($purchase) {
                 DB::table('commercial_credit_purchases')->where('id', $purchase->id)->update(['expires_at' => $expires]);
@@ -97,9 +108,9 @@ final class PaymentProcessing
                 'subscription_id' => $kind === 'one_time' ? null : $subscription?->id,
                 'subscription_revision' => $kind === 'one_time' ? null : $subscription?->revision,
                 'previous_agreement_id' => $agreement?->id, 'provider' => $configuration->provider, 'environment' => $configuration->environment,
-                'kind' => $kind, 'status' => 'prepared', 'currency' => $currency, 'amount_minor' => $amount,
+                'kind' => $kind, 'status' => 'prepared', 'currency' => $currency, 'amount_minor' => $tax['total_minor'],
                 'credits' => $purchase?->credits ?? $this->packages->version($priceId)->credits, 'expires_at' => $expires,
-                'consent' => json_encode(['version' => 'COM5-1', 'recurring' => $kind !== 'one_time',
+                'consent' => json_encode(['version' => 'COM6-1', 'tax' => $tax, 'recurring' => $kind !== 'one_time',
                     'price_id' => $priceId, 'amount_minor' => $amount, 'currency' => $currency,
                     'environment' => $configuration->environment, 'authorized_at' => now('UTC')->toIso8601String(), ...$evidence], JSON_THROW_ON_ERROR),
                 'created_at' => now('UTC'), 'updated_at' => now('UTC'),
@@ -163,6 +174,9 @@ final class PaymentProcessing
 
                         return;
                     }
+                    $taxSnapshot = json_decode($checkout->consent, true)['tax'] ?? null;
+                    $this->taxes->verifyCountry((object) ['tax_snapshot' => $taxSnapshot ? json_encode($taxSnapshot, JSON_THROW_ON_ERROR) : null],
+                        $result['country'] ?? '', $checkout->environment);
                     $agreementId = (string) Str::uuid7();
                     DB::table('commercial_payment_agreements')->updateOrInsert(['user_id' => $user->getKey()], [
                         'id' => $agreementId, 'subscription_id' => $checkout->subscription_id, 'provider' => $checkout->provider,
@@ -375,6 +389,7 @@ final class PaymentProcessing
         })->pluck('id')->each(fn (string $id) => ProcessCommercialPayment::dispatch('checkout', $id));
         DB::table('commercial_payment_attempts')->where('provider', $provider)->where('environment', $environment)
             ->where('remote_id', $remoteId)->pluck('id')->each(fn (string $id) => ProcessCommercialPayment::dispatch('attempt', $id));
+        $this->finance->wake($provider, $environment, $event);
     }
 
     private function checkoutCurrent(User $user, object $checkout): bool
@@ -400,6 +415,13 @@ final class PaymentProcessing
     private function canCharge(User $user, object $purchase, ?object $agreement): bool
     {
         $subscription = $this->subscriptions->current($user);
+        try {
+            $this->taxes->requireReady($user, $agreement?->environment ?? 'live');
+            $country = DB::table('commercial_billing_profiles')->where('user_id', $user->getKey())->value('country') ?? '';
+            $this->taxes->verifyCountry($purchase, $country, $agreement?->environment ?? 'live');
+        } catch (InvalidArgumentException) {
+            return false;
+        }
 
         return ! $user->fresh()->suspended_at && $user->hasVerifiedEmail() && $purchase->status === 'pending'
             && in_array($purchase->currency, $this->currencies->eligible($user), true)
@@ -426,10 +448,12 @@ final class PaymentProcessing
     private function confirm(User $user, string $purchaseId, array $result): void
     {
         DB::transaction(function () use ($user, $purchaseId, $result): void {
+            $this->taxes->verifyCountry($this->purchase($purchaseId), $result['country'] ?? '', $result['receipt']['environment']);
             $this->country($user, $result['receipt']['provider'], $result['receipt']['reference'], $result);
             $this->currencies->requireEligible($user, $result['receipt']['currency']);
             $this->subscriptions->confirmPayment($user, $purchaseId, $result['receipt']);
         });
+        ReconcileCommercialFinance::dispatch('purchase', $purchaseId);
         $this->notice($user, 'Credit purchase confirmed', 'Your payment was confirmed and the purchased credits are available in your wallet.');
     }
 

@@ -1,4 +1,5 @@
 <x-owner.layout title="Commercial settings">
+    <p><a href="{{ route('owner.commercial.billing.index') }}">{{ __('Billing, taxes and reconciliation') }}</a></p>
     <nav class="owner-nav" aria-label="Commercial">
         <a href="#packages">Credit packages</a>
         <a href="#plans">Legacy access plans</a>
@@ -84,7 +85,9 @@
         </div>
         <p class="owner-muted">Enable a currency first, then add its prices to each active plan before making it the default. Prices are never converted automatically.</p>
         <div class="owner-grid">
-            @foreach (['tax_inclusive'=>'Prices include tax','grandfather_existing'=>'Keep existing prices by default','promotion_stacking'=>'Allow promotion stacking','public_api_enabled'=>'Publish catalogue API'] as $field => $label)
+            <input type="hidden" name="tax_inclusive" value="0">
+            <p>Credit package prices exclude tax. Configure tax rules under Billing.</p>
+            @foreach (['grandfather_existing'=>'Keep existing prices by default','promotion_stacking'=>'Allow promotion stacking','public_api_enabled'=>'Publish catalogue API'] as $field => $label)
                 <label>{{ $label }}
                     <select name="{{ $field }}"><option value="1" @selected($value($field))>Yes</option><option value="0" @selected(! $value($field))>No</option></select>
                 </label>

@@ -1,4 +1,5 @@
 <x-layouts.app :title="__('Subscription')">
+    <p><a href="{{ route('billing.index') }}">{{ __('Billing address and invoices') }}</a></p>
     @include('markets.guide-styles')
     <div class="dashboard-page">
         <header class="dashboard-hero">

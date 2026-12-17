@@ -21,4 +21,15 @@ interface PaymentProvider
 
     /** Authenticate the raw payload; never trust browser-supplied payment evidence. */
     public function verifyWebhook(string $environment, string $body, array $headers): array;
+
+    /** Read-only monetary authority. Includes completed/pending refunds, fees and disputes. */
+    public function inspectFinance(object $purchase, string $environment, string $reference, string $type): array;
+
+    /** Refunds always use a durable, provider-scoped idempotency key. */
+    public function refund(object $state, object $request): array;
+
+    public function inspectRefund(object $state, string $reference): array;
+
+    /** @return array{items:array,next:?string} */
+    public function transactions(string $environment, string $from, string $to, ?string $cursor): array;
 }

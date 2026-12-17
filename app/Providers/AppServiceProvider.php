@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use App\Domain\Commercial\Billing\InternalInvoiceProvider;
+use App\Domain\Commercial\Billing\InvoiceProvider;
+use App\Domain\Commercial\Billing\Taxes;
 use App\Domain\Commercial\CommercialEntitlements;
 use App\Domain\Intelligence\KnnModelStorage;
 use App\Domain\Intelligence\ProductionAlgorithm;
@@ -16,6 +19,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\View\View;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -24,6 +28,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->bind(InvoiceProvider::class, InternalInvoiceProvider::class);
         $this->app->bind(MarketSubscriptionEntitlement::class, CommercialEntitlements::class);
         $this->app->bind(ProductionAlgorithm::class, WeightedKnnAlgorithm::class);
         $this->app->bind(ProductionModelStorage::class, KnnModelStorage::class);
@@ -54,6 +59,11 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perMinute(30)->by('market-subscriptions-ip-minute:'.$request->ip()),
                 Limit::perHour(120)->by('market-subscriptions-ip-hour:'.$request->ip()),
             ];
+        });
+
+        \Illuminate\Support\Facades\View::composer('commercial.payment-form', function (View $view): void {
+            $data = $view->getData();
+            $view->with('taxQuote', app(Taxes::class)->quote(auth()->user(), (int) $data['paymentAmount'], $data['paymentCurrency']));
         });
 
         Event::listen(MarketSubscriptionCreated::class, EnsureCoinGeckoMarketMapping::class);

@@ -44,6 +44,9 @@ final class CommercialSettings
     /** @param array<string, mixed> $data */
     public function configure(string $actorId, array $data): void
     {
+        if ((bool) ($data['tax_inclusive'] ?? false)) {
+            throw ValidationException::withMessages(['tax_inclusive' => 'Credit package prices exclude tax. Configure effective tax rules in Billing.']);
+        }
         $this->change((int) $data['revision'], 'settings.updated', $actorId, function (object $settings) use ($data): array {
             if ($settings->mode !== $data['mode'] && ($data['confirm_mode'] ?? '') !== $data['mode']) {
                 throw ValidationException::withMessages(['confirm_mode' => 'Confirm the new commercial mode by typing its code.']);

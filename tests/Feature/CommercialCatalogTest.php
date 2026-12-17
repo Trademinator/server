@@ -93,7 +93,7 @@ it('lists enabled currencies and returns only plans with configured prices in th
     ]);
     $this->getJson('/api/v1/plans?currency=CAD')->assertOk()->assertJsonCount(1, 'plans')
         ->assertJsonPath('plans.0.slug', 'basic')->assertJsonPath('plans.0.pricing.currency', 'CAD')
-        ->assertJsonPath('plans.0.pricing.tax_inclusive', true)->assertJsonPath('plans.0.pricing.one_time', '75.00');
+        ->assertJsonPath('plans.0.pricing.tax_inclusive', false)->assertJsonPath('plans.0.pricing.one_time', '75.00');
     $this->getJson('/api/v1/plans/solo?currency=CAD')->assertNotFound();
     $this->getJson('/api/v1/plans?currency=EUR')->assertUnprocessable()->assertJsonValidationErrors('currency');
 });

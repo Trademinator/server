@@ -44,7 +44,7 @@ final class AuthenticateClientApiKey
             $request->setUserResolver(fn () => $key->user);
             $request->attributes->set('client_api_key_id', $key->getKey());
         }
-        if ($key->user === null || $key->user->suspended_at !== null || ! $key->user->hasVerifiedEmail()) {
+        if ($key->user === null || $key->user->suspended_at !== null || $key->user->commercial_closed_at !== null || ! $key->user->hasVerifiedEmail()) {
             return app(ClientCreditResponse::class)->append($request, $this->error('account_unavailable', 'The account is not available for Client API access.', 403));
         }
 

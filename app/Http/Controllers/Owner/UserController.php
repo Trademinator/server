@@ -61,6 +61,7 @@ class UserController extends Controller
                     $target->email = $data['email'];
                     break;
                 case 'suspend':
+                    DB::table('commercial_dispute_holds')->where('user_id', $target->getKey())->whereNull('resolved_at')->update(['prior_suspended_at' => now('UTC')]);
                     $target->suspended_at ??= now();
                     $target->remember_token = Str::random(60);
                     $target->api_key = null;
@@ -73,6 +74,8 @@ class UserController extends Controller
                         ->whereNull('lease_token')->update(['status' => 'idle', 'next_pull_at' => null]);
                     break;
                 case 'restore':
+                    abort_if($target->commercial_closed_at || DB::table('commercial_disputes')->where('user_id', $target->getKey())->where('status', 'active')->exists(), 422,
+                        'A permanent closure or unresolved payment dispute cannot be restored.');
                     $target->suspended_at = null;
                     break;
                 case 'revoke-api':
