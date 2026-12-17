@@ -218,14 +218,34 @@ final class MarketHours
         $subscriptions = $this->subscriptions($user)->where('s.active', true)->whereNull('r.id')->get();
         $identities = $subscriptions->map(fn (object $s): string => $this->identity($user, $s->exchange_class, $s->symbol))->all();
         $instances = DB::table('commercial_client_instances')->where('user_id', $user->getKey())->get()->keyBy('instance_id');
+        $due = $this->ordered($user, $fallback, true)->filter(fn (object $row): bool => $row->state === 'active'
+            && in_array($row->identity_hash, $identities, true)
+            && $this->presence->online($instances->get($row->instance_id), $now)
+            && ($row->paid_until === null || CarbonImmutable::parse($row->paid_until, 'UTC')->lte($now)))
+            ->take($balance);
+
+        $partialHour = ! $now->equalTo($now->startOfHour());
+        $fundedAt = null;
+        $earliestExpiry = $due->min('paid_until');
+        if ($partialHour && $earliestExpiry !== null) {
+            // One indexed lookup for the whole batch. A positive entry equal to the
+            // resulting balance is a transition from zero, not a regular top-up.
+            $transition = DB::table('commercial_credit_entries')
+                ->where('user_id', $user->getKey())
+                ->where('created_at', '>', $earliestExpiry)
+                ->where('delta', '>', 0)
+                ->whereColumn('balance_after', 'delta')
+                ->orderByDesc('created_at')->value('created_at');
+            $fundedAt = $transition === null ? null : CarbonImmutable::parse($transition, 'UTC');
+        }
+
         $charged = 0;
-        foreach ($this->ordered($user, $fallback, true) as $row) {
-            if ($row->state !== 'active' || ! in_array($row->identity_hash, $identities, true)
-                || ! $this->presence->online($instances->get($row->instance_id), $now)
-                || ($row->paid_until !== null && CarbonImmutable::parse($row->paid_until, 'UTC')->gt($now))) {
-                continue;
-            }
-            $bonus = $row->id === $activationId && ! $now->equalTo($now->startOfHour())
+        foreach ($due as $row) {
+            // A first paid term can follow a free claim. Later terms require
+            // funding after paid time actually expired, even if renewal ran late.
+            $fromFree = $row->paid_until === null
+                || ($fundedAt !== null && $fundedAt->gt(CarbonImmutable::parse($row->paid_until, 'UTC')));
+            $bonus = $partialHour && ($row->id === $activationId || $fromFree)
                 && ($row->last_bonus_at === null || CarbonImmutable::parse($row->last_bonus_at, 'UTC')
                     ->addSeconds((int) config('commercial.activation_bonus_window_seconds'))->lte($now));
             $end = $now->startOfHour()->addHours($bonus ? 2 : 1);
@@ -239,9 +259,7 @@ final class MarketHours
             DB::table('commercial_market_access')->where('id', $row->id)->update([
                 'paid_until' => $end, 'last_bonus_at' => $bonus ? $now : $row->last_bonus_at, 'updated_at' => $now,
             ]);
-            if (++$charged >= $balance) {
-                break;
-            }
+            $charged++;
         }
 
         return $charged;

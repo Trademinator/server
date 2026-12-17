@@ -298,3 +298,59 @@ it('does not bill inactive or pending subscriptions and never rewrites paid hist
     expect(fn () => DB::table('commercial_market_terms')->update(['activation_bonus' => true]))->toThrow(QueryException::class);
     expect(fn () => DB::table('commercial_market_terms')->delete())->toThrow(QueryException::class);
 });
+
+it('gives every already active free market its first partial hour on funding', function (string $time, string $until, bool $bonus): void {
+    $this->travelTo('2026-12-17 10:00:00 UTC');
+    $user = User::factory()->create();
+    $hours = app(MarketHours::class);
+    $instance = (string) Str::uuid7();
+    $fallback = marketHoursSubscription($user);
+    app(CommercialAccounts::class)->current($user);
+    DB::table('commercial_accounts')->where('user_id', $user->getKey())->update(['fallback_market_id' => $fallback->market_id]);
+    $hours->claim($user, $fallback->getKey(), $instance);
+    $hours->claim($user, marketHoursSubscription($user, 'BTC/USD')->getKey(), $instance);
+    $this->travelTo($time);
+    $reference = (string) Str::uuid7();
+    app(CreditLedger::class)->issue($user, $reference, 100, ['origin' => 'owner_grant', 'reference' => $reference], 'Acceptance test', $user->getKey());
+
+    $markets = $hours->heartbeat($user, $instance)['markets'];
+    expect(array_column($markets, 'paid_until'))->toBe([$until, $until]);
+    expect($hours->renew($user))->toBe(0);
+    expect(app(CreditLedger::class)->balance($user))->toBe(98);
+    expect(DB::table('commercial_market_terms')->where('activation_bonus', $bonus)->count())->toBe(2);
+})->with([
+    ['2026-12-17 10:20:01 UTC', '2026-12-17T12:00:00Z', true],
+    ['2026-12-17 11:00:00 UTC', '2026-12-17T12:00:00Z', false],
+]);
+
+it('uses the same rolling bonus clock when an expired market returns from free', function (string $time, string $until): void {
+    $this->travelTo('2026-12-16 10:20:00 UTC');
+    $user = User::factory()->create();
+    $hours = app(MarketHours::class);
+    $instance = (string) Str::uuid7();
+    marketHoursFund($user, 1);
+    $hours->claim($user, marketHoursSubscription($user)->getKey(), $instance);
+    $this->travelTo($time);
+    $hours->heartbeat($user, $instance);
+    marketHoursFund($user, 3);
+    expect($hours->renew($user))->toBe(1);
+    expect($hours->snapshot($user, $instance)['markets'][0]['paid_until'])->toBe($until);
+    expect(app(CreditLedger::class)->balance($user))->toBe(2);
+})->with([
+    ['2026-12-17 10:19:59 UTC', '2026-12-17T11:00:00Z'],
+    ['2026-12-17 10:20:00 UTC', '2026-12-17T12:00:00Z'],
+]);
+
+it('does not extend a delayed renewal when funding preceded paid expiry', function (int $initial): void {
+    $this->travelTo('2026-12-17 10:00:00 UTC');
+    $user = User::factory()->create();
+    $hours = app(MarketHours::class);
+    $instance = (string) Str::uuid7();
+    marketHoursFund($user, $initial);
+    $hours->claim($user, marketHoursSubscription($user)->getKey(), $instance);
+    $this->travelTo('2026-12-17 10:45:00 UTC');
+    marketHoursFund($user, 2);
+    $this->travelTo('2026-12-17 11:00:03 UTC');
+    expect($hours->heartbeat($user, $instance)['markets'][0]['paid_until'])->toBe('2026-12-17T12:00:00Z');
+    expect(DB::table('commercial_market_terms')->where('activation_bonus', true)->count())->toBe(0);
+})->with([1, 2]);
