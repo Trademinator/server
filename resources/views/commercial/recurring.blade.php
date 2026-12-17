@@ -7,6 +7,12 @@
     @endif
     @if ($recurringSubscription)
         <p>{{ ucfirst($recurringPrice->package_slug) }} · {{ ucfirst($recurringSubscription->status) }} · {{ $recurringSubscription->currency }} {{ \App\Domain\Commercial\CreditPackages::money($recurringSubscription->amount_minor) }} {{ __('per monthly purchase') }}</p>
+        @if ($paymentAgreement)
+            <p>{{ __('Payment provider') }}: {{ ucfirst($paymentAgreement->provider) }} · {{ $paymentAgreement->environment === 'sandbox' ? __('Test payments') : __('Real payments') }}</p>
+            @if ($recurringSubscription->status === 'active' && ! $paymentAuthorizationCurrent)
+                <p>{{ __('Recurring payments require a new authorization for the current payment provider mode. Your existing credits remain available.') }}</p>
+            @endif
+        @endif
         @if ($recurringSubscription->next_renewal_at)
             <p>{{ __('Next renewal') }}: <x-display-time :value="$recurringSubscription->next_renewal_at" /></p>
         @endif
@@ -63,5 +69,24 @@
             <li><a href="{{ route('commercial.subscribe', $preview['slug']) }}">{{ $preview['name'] }} · {{ number_format($preview['credits']) }} {{ __('credits') }}</a></li>
         @endforeach</ul>
     @endif
-    <p>{{ __('Checkout is not available yet.') }}</p>
+    @if ($pendingCreditPurchase && $latestPaymentCheckout?->purchase_id === $pendingCreditPurchase->id)
+        <a href="{{ route('payments.show', $latestPaymentCheckout->id) }}">{{ __('View pending payment') }}</a>
+    @elseif ($pendingCreditPurchase)
+        @foreach ($paymentChoices as $paymentProvider)
+            @if ($paymentProvider['recurring'])
+                @include('commercial.payment-form', ['paymentPackage' => $recurringPrice->package_slug,
+                    'paymentPriceId' => $pendingCreditPurchase->price_id, 'paymentAmount' => (int) $pendingCreditPurchase->amount_minor,
+                    'paymentCurrency' => $pendingCreditPurchase->currency, 'paymentKind' => $pendingCreditPurchase->kind])
+            @endif
+        @endforeach
+    @elseif ($recurringSubscription?->status === 'active' && ! $recurringChange)
+        <h3>{{ __('Change payment provider') }}</h3>
+        @foreach ($paymentChoices as $paymentProvider)
+            @if ($paymentProvider['recurring'])
+                @include('commercial.payment-form', ['paymentPackage' => $recurringPrice->package_slug,
+                    'paymentPriceId' => $recurringSubscription->price_id, 'paymentAmount' => (int) $recurringSubscription->amount_minor,
+                    'paymentCurrency' => $recurringSubscription->currency, 'paymentKind' => 'switch'])
+            @endif
+        @endforeach
+    @endif
 </section>

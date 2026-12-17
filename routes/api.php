@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\ClientRiskFactorController;
 use App\Http\Controllers\Api\V1\CommercialCatalogController;
 use App\Http\Controllers\Api\V1\PaperTradingController;
 use App\Http\Controllers\Api\V1\ReplayController;
+use App\Http\Controllers\CommercialPaymentController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->middleware('throttle:60,1,commercial-catalog')->group(function (): void {
@@ -41,3 +42,7 @@ Route::prefix('v1/client')->middleware(['client-auth', 'throttle:120,1,client-ap
     Route::get('markets/{subscription}/paper', [PaperTradingController::class, 'show'])->whereUuid('subscription');
     Route::post('markets/{subscription}/paper', [PaperTradingController::class, 'store'])->whereUuid('subscription')->middleware('throttle:60,1,client-paper');
 });
+
+Route::post('payments/webhooks/{provider}/{environment}', [CommercialPaymentController::class, 'webhook'])
+    ->whereIn('provider', ['stripe', 'paypal'])->whereIn('environment', ['sandbox', 'live'])
+    ->middleware('throttle:180,1,payment-webhook')->name('payments.webhook');

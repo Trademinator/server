@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Commercial\CommercialSettings;
+use App\Domain\Commercial\CreditPackages;
+use App\Domain\Commercial\Payments\ProviderSettings;
 use App\Domain\Commercial\PublicCatalog;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -19,6 +21,9 @@ final class CommercialPreviewController extends Controller
         $plan = $catalog->plans($settings, $currency, $language)[$slug] ?? null;
         abort_unless($plan !== null, 404);
 
-        return view('commercial.preview', compact('plan', 'language', 'currency'));
+        return view('commercial.preview', [...compact('plan', 'language', 'currency'),
+            'paymentProviders' => app(ProviderSettings::class)->choices($currency),
+            'creditPrice' => app(CreditPackages::class)->current($slug, false),
+        ]);
     }
 }

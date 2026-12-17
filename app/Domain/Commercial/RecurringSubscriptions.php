@@ -342,6 +342,8 @@ final class RecurringSubscriptions
     {
         DB::table('commercial_credit_purchases')->where('user_id', $user->getKey())->whereNotNull('subscription_id')
             ->where('status', 'pending')->update(['status' => 'cancelled', 'updated_at' => now('UTC')]);
+        DB::table('commercial_payment_checkouts')->where('user_id', $user->getKey())->whereNotNull('subscription_id')
+            ->whereIn('status', ['prepared', 'pending'])->update(['status' => 'cancelled', 'updated_at' => now('UTC')]);
     }
 
     /** @param array<string,mixed> $values */

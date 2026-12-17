@@ -12,6 +12,7 @@ use App\Domain\Commercial\MarketHours;
 use App\Domain\Commercial\MarketReadiness;
 use App\Domain\Commercial\MarketSlots;
 use App\Domain\Commercial\OnboardingAllowance;
+use App\Domain\Commercial\Payments\ProviderSettings;
 use App\Domain\Commercial\PublicCatalog;
 use App\Domain\Commercial\RecurringSubscriptions;
 use App\Domain\MarketData\MarketCatalog;
@@ -85,9 +86,20 @@ final class CommercialAccountController extends Controller
             ->whereNull('revoked_at')->whereNull('finished_at')->where('starts_at', '>', now())
             ->orderBy('starts_at')->get(['type', 'starts_at', 'ends_at']);
 
+        $pendingCreditPurchase = DB::table('commercial_credit_purchases')->where('user_id', $user->getKey())
+            ->whereNotNull('subscription_id')->where('status', 'pending')->where('expires_at', '>=', now('UTC'))->orderByDesc('id')->first();
+
+        $paymentAgreement = DB::table('commercial_payment_agreements')->where('user_id', $user->getKey())
+            ->first(['provider', 'environment', 'status', 'subscription_id']);
+
         return view('commercial.account', [
-            'pendingCreditPurchase' => DB::table('commercial_credit_purchases')->where('user_id', $user->getKey())
-                ->whereNotNull('subscription_id')->where('status', 'pending')->where('expires_at', '>=', now('UTC'))->orderByDesc('id')->first(),
+            'paymentAgreement' => $paymentAgreement,
+            'paymentAuthorizationCurrent' => $paymentAgreement && $paymentAgreement->subscription_id === $recurringSubscription?->id
+                && app(ProviderSettings::class)->mayCharge($paymentAgreement->provider, $paymentAgreement->environment, $recurringSubscription->currency),
+            'pendingCreditPurchase' => $pendingCreditPurchase,
+            'latestPaymentCheckout' => DB::table('commercial_payment_checkouts')->where('user_id', $user->getKey())
+                ->where('subscription_id', $recurringSubscription?->id)->whereNotNull('purchase_id')->orderByDesc('id')->first(),
+            'paymentChoices' => app(ProviderSettings::class)->choices($pendingCreditPurchase?->currency ?? $recurringSubscription?->currency ?? 'USD'),
             'packagePreviews' => $catalog->plans($configuration, 'USD', app()->getLocale()),
             'recurringSubscription' => $recurringSubscription, 'recurringPrice' => $recurringPrice,
             'recurringChange' => $recurringChange, 'currencyChoices' => $currencyChoices,

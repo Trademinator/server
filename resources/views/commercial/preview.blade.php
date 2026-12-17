@@ -22,7 +22,23 @@
             @endforeach
         </dl>
         <p class="text-sm">{{ $plan['pricing']['tax_inclusive'] ? $included : $excluded }}</p>
-        <p>{{ $notice }}</p>
+        @if ($plan['purchasable'] && $paymentProviders)
+            @auth
+                @foreach ($paymentProviders as $paymentProvider)
+                    @foreach (['one_time', 'initial'] as $paymentKind)
+                        @if ($paymentKind === 'one_time' || $paymentProvider['recurring'])
+                            @include('commercial.payment-form', ['paymentPackage' => $plan['slug'], 'paymentPriceId' => $creditPrice->id,
+                                'paymentAmount' => \App\Domain\Commercial\CreditPackages::minor($plan['pricing'][$paymentKind === 'one_time' ? 'one_time' : 'recurring']),
+                                'paymentCurrency' => $currency])
+                        @endif
+                    @endforeach
+                @endforeach
+            @else
+                <a href="{{ route('login') }}">{{ __('Sign in to purchase credits') }}</a>
+            @endauth
+        @else
+            <p>{{ $notice }}</p>
+        @endif
         @unless ($plan['purchasable'])<p>{{ __('Reference prices. Purchases are not enabled.') }}</p>@endunless
         @if ($currency !== 'USD')<p>{{ __('Currency eligibility depends on your verified billing country.') }}</p>@endif
         <a class="underline" href="{{ route('home') }}">{{ $back }}</a>

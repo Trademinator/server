@@ -32,7 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureServerOwner::class);
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        $exceptions->dontFlash(['credentials']);
+        $exceptions->dontFlash(['credentials', 'secret_key', 'webhook_secret', 'client_id', 'client_secret', 'webhook_id', 'merchant_id']);
         $exceptions->shouldRenderJsonWhen(fn (Request $request, Throwable $error): bool => $request->is('api/v1/client/*') || $request->expectsJson());
         $exceptions->respond(fn ($response, $error, $request) => app(ClientCreditResponse::class)->append($request, $response));
         $exceptions->report(function (Throwable $error): void {

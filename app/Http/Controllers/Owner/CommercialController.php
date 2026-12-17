@@ -27,6 +27,7 @@ final class CommercialController extends Controller
             });
 
         return view('owner.commercial.index', [
+            'paymentCheckoutEnabled' => DB::table('commercial_payment_providers')->where('enabled', true)->exists(),
             'packages' => DB::table('commercial_credit_packages')->orderBy('sort_order')->get(),
             'countryMappings' => DB::table('commercial_currencies')->where('enabled', true)->orderBy('code')->get(),
             'settings' => $settings, 'plans' => $plans, 'modes' => CommercialSettings::MODES,

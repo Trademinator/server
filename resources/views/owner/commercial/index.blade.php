@@ -3,6 +3,7 @@
         <a href="#packages">Credit packages</a>
         <a href="#plans">Legacy access plans</a>
         <a href="#settings">Settings</a>
+        <a href="{{ route('owner.commercial.providers.index') }}">Payment providers</a>
         @if (Route::has('owner.commercial.grants.index'))
             <a href="{{ route('owner.commercial.grants.index') }}">Complimentary access and allowances</a>
         @endif
@@ -12,7 +13,7 @@
         @endif
     </nav>
     <div class="owner-grid">
-        <div class="owner-stat"><span>Commercial mode</span><strong>{{ $modes[$settings->mode] }}</strong><span>Checkout disabled</span></div>
+        <div class="owner-stat"><span>Commercial mode</span><strong>{{ $modes[$settings->mode] }}</strong><span>{{ $paymentCheckoutEnabled ? 'Checkout enabled' : 'Checkout disabled' }}</span></div>
         <div class="owner-stat"><span>Credit packages</span><strong>{{ $packages->count() }}</strong><span>Public API {{ $settings->public_api_enabled ? 'enabled' : 'disabled' }}</span></div>
         <div class="owner-stat"><span>Default currency</span><strong>{{ $settings->default_currency }}</strong><span>{{ $settings->tax_inclusive ? 'Tax included' : 'Tax excluded' }}</span></div>
     </div>

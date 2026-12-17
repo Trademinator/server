@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\CommercialAccountController;
+use App\Http\Controllers\CommercialPaymentController;
 use App\Http\Controllers\CommercialPreviewController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Markets\CandleTrainingController;
@@ -22,6 +23,7 @@ use App\Http\Controllers\Owner\FailedJobController;
 use App\Http\Controllers\Owner\HistoryRecoveryController;
 use App\Http\Controllers\Owner\KnowledgeActionController;
 use App\Http\Controllers\Owner\MarketEventController;
+use App\Http\Controllers\Owner\PaymentProviderController;
 use App\Http\Controllers\Owner\QueueJobController;
 use App\Http\Controllers\Owner\ReportController;
 use App\Http\Controllers\Owner\StatusController;
@@ -47,6 +49,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post($action, [CommercialAccountController::class, $action])->name($action);
         }
     });
+
+    Route::post('payments', [CommercialPaymentController::class, 'store'])->middleware('throttle:10,1,payment-create')->name('payments.store');
+    Route::get('payments/{checkout}', [CommercialPaymentController::class, 'show'])->whereUuid('checkout')->name('payments.show');
+    Route::post('payments/{checkout}/refresh', [CommercialPaymentController::class, 'refresh'])->whereUuid('checkout')->middleware('throttle:10,1,payment-refresh')->name('payments.refresh');
 
     Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('dashboard/markets/{subscription}/chart', [DashboardController::class, 'chart'])
@@ -129,6 +135,8 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'verified', 'server-
     Route::prefix('commercial')->name('commercial.')->middleware('password.confirm')->group(function (): void {
         Route::get('/', [CommercialController::class, 'index'])->name('index');
         Route::put('/', [CommercialController::class, 'update'])->name('update');
+        Route::get('providers', [PaymentProviderController::class, 'index'])->name('providers.index');
+        Route::put('providers/{provider}/{environment}', [PaymentProviderController::class, 'update'])->whereIn('provider', ['stripe', 'paypal'])->whereIn('environment', ['sandbox', 'live'])->name('providers.update');
         Route::get('packages/{package}/edit', [CreditPackageController::class, 'edit'])->name('packages.edit');
         Route::put('packages/{package}', [CreditPackageController::class, 'update'])->name('packages.update');
         Route::get('grants', [CommercialGrantController::class, 'index'])->name('grants.index');
