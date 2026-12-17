@@ -117,7 +117,7 @@ it('shows yellow readiness consistently on market, dashboard, intelligence and o
     $this->actingAs($user);
 
     foreach (['/markets', '/dashboard', route('markets.intelligence', $subscription)] as $url) {
-        $this->get($url)->assertSee('aria-label="CoinGecko context: Ready"', false)
+        $this->get($url)->assertOk()->assertSee('aria-label="CoinGecko context: Ready · Informational"', false)
             ->assertSee('knn-readiness-coingecko', false);
     }
     expect($this->getJson('/dashboard?q=BTC')->json('html'))->toContain('CoinGecko context: Ready');
@@ -134,7 +134,7 @@ it('shows yellow readiness consistently on market, dashboard, intelligence and o
     config(['operations.owner_uuid' => $user->getKey()]);
     $this->withSession(['auth.password_confirmed_at' => time()]);
     foreach (['/owner/intelligence', '/owner/intelligence/'.$model] as $url) {
-        $this->get($url)->assertSee('aria-label="CoinGecko context: Ready"', false);
+        $this->get($url)->assertOk()->assertSee('aria-label="CoinGecko context: Ready · Informational"', false);
     }
     $this->get('/owner')->assertViewHas('modelTotals', ['total' => 1, 'outcome' => 0, 'action' => 0, 'coingecko' => 1])
         ->assertSee('CoinGecko context: 1 of 1 ready');

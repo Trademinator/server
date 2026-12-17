@@ -90,7 +90,7 @@ it('groups subscriptions in independent collapsible exchanges and links each pai
         'generation_key' => null, 'sha256' => str_repeat('0', 64), 'report' => json_encode([
             'model_id' => $modelId, 'dataset_id' => $datasetId, 'status' => 'ready',
             'keys' => FeatureSchema::keys('core'), 'training_data' => ['schema' => 'core'],
-            'validation_version' => IntelligenceTrainer::VERSION, 'trained_as_of_ms' => now()->getTimestampMs(),
+            'feature_version' => FeatureEngine::VERSION, 'validation_version' => IntelligenceTrainer::VERSION, 'trained_as_of_ms' => now()->getTimestampMs(),
             'rubix_ml_major' => \Rubix\ML\VERSION,
             'outcome' => ['status' => 'ready', 'reason' => 'validated'],
             'action' => ['status' => 'abstaining', 'reason' => 'action_model_unavailable'],
@@ -112,8 +112,8 @@ it('groups subscriptions in independent collapsible exchanges and links each pai
     expect(strpos($list, 'BTC/USD'))->toBeLessThan(strpos($list, 'Zeta Exchange'));
     expect(strpos($list, 'Zeta Exchange'))->toBeLessThan(strpos($list, 'ETH/USD'));
     expect($list)->toContain('BTC/USD · 15m');
-    expect(substr_count($list, 'aria-label="Outcome KNN: Ready"'))->toBe(1);
-    expect($list)->toMatch('/BTC\\/USD · 15m.*aria-label="Outcome KNN: Ready"/s');
+    expect(substr_count($list, 'aria-label="Outcome KNN: Ready · Informational"'))->toBe(1);
+    expect($list)->toMatch('/BTC\\/USD · 15m.*aria-label="Outcome KNN: Ready · Informational"/s');
     expect(substr_count($list, 'aria-label="Action KNN: Not ready'))->toBe(1);
     expect(substr_count($list, 'aria-label="Action: Not ready'))->toBe(2);
     expect(substr_count($list, 'aria-label="CoinGecko context: Not ready'))->toBe(3);

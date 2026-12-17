@@ -29,6 +29,7 @@ use Tests\Support\IntelligenceFixtures;
 beforeEach(function () {
     $path = sys_get_temp_dir().'/trademinator-m4-'.Str::uuid7();
     config(['research.path' => $path.'/research', 'intelligence.path' => $path.'/models',
+        'intelligence.schema' => 'core',
         'intelligence.knn.min_train_size' => 36, 'intelligence.knn.test_size' => 12,
         'intelligence.knn.min_validation_rows' => 5, 'intelligence.knn.min_directional_predictions' => 1,
         'intelligence.patterns.enabled' => false, 'intelligence.horizon' => 2, 'intelligence.lookback' => 3,

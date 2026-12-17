@@ -179,10 +179,11 @@ it('retains the published model after a rejected learner, failed training attemp
     expect(m457FileDigests())->toBe($originalFiles);
     $this->assertDatabaseCount('intelligence_models', 1);
 
-    config(['intelligence.targets.outcome.settings' => ['k_cap' => 3]]);
+    config(['intelligence.targets.action.settings' => ['k_cap' => 3]]);
     $failed = app(IntelligenceTrainer::class)->train($manifest['dataset_id']);
     expect($failed['status'])->toBe('abstaining')
-        ->and($failed['action']['algorithmic']['status'])->toBe('ready');
+        ->and($failed['action']['algorithmic']['status'])->toBe('abstaining')
+        ->and($failed['outcome']['algorithmic']['status'])->toBe('ready');
     expect((array) DB::table('intelligence_heads')->first())->toBe($originalHead);
     $this->assertDatabaseCount('intelligence_models', 2);
 

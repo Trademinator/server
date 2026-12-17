@@ -60,6 +60,7 @@ it('preserves legacy and current readiness totals across batches while excluding
                 'action' => ['algorithmic' => $targets['action']],
             ],
             3 => ['trained_as_of_ms' => now()->subDays(30)->getTimestampMs()],
+            // Invalid informational Outcome provenance does not invalidate Action.
             4 => ['outcome' => ['algorithmic' => array_replace_recursive($targets['outcome'], [
                 'provenance' => ['source_rows_sha256' => str_repeat('b', 64)],
             ])]],
@@ -69,7 +70,7 @@ it('preserves legacy and current readiness totals across batches while excluding
     ownerOverviewModelFixture('COIN1/USD', published: false);
 
     $this->actingAs($owner)->get(route('owner.overview'))->assertOk()
-        ->assertViewHas('modelTotals', ['total' => 105, 'outcome' => 42, 'action' => 42, 'coingecko' => 0]);
+        ->assertViewHas('modelTotals', ['total' => 105, 'outcome' => 42, 'action' => 63, 'coingecko' => 0]);
 });
 
 it('renders the owner overview within a bounded memory budget for large reports across batches', function () {

@@ -303,7 +303,7 @@ Implementation: [`SyncOHLCV.php`](../app/Console/Commands/SyncOHLCV.php).
 
 ## trademinator:backfill-ohlcv
 
-Signature: `trademinator:backfill-ohlcv {--exchange=} {--symbol=} {--period=} {--status} {--resume}`
+Signature: `trademinator:backfill-ohlcv {--exchange=} {--symbol=} {--period=} {--status} {--resume} {--recover-boundaries}`
 
 Description: Queue resumable older OHLCV history for subscribed markets, or inspect and resume paused backfills
 
@@ -318,6 +318,7 @@ Queue resumable older-history passes for active shared feeds. Normal mode also s
 | `--period` | All matching selected periods | Filter by the shared feed's selected, case-sensitive candle timeframe. |
 | `--status` | Off | Print saved progress/reasons/revisions as JSON without dispatching work. Available even when backfill is disabled. |
 | `--resume` | Off | Resume a paused cursor. Requires all three filters and cannot be combined with `--status`. |
+| `--recover-boundaries` | Off | Rewind paused boundary backfills to their oldest recorded candle, then dispatch recovery. Requires `--exchange`; cannot be combined with `--status` or `--resume`. |
 
 ```bash
 php artisan trademinator:backfill-ohlcv
@@ -826,11 +827,11 @@ Read-only registry inspection. The table lists each registered learner, target c
 
 ## trademinator:tournament-cohort
 
-Signature: `trademinator:tournament-cohort {dataset? : Frozen source dataset UUID} {--max-rows=2400 : Maximum sampled rows (100 to 4000)} {--inspect= : Verify and inspect an existing cohort SHA-256 without writing}`
+Signature: `trademinator:tournament-cohort {dataset? : Frozen source dataset UUID} {--max-rows=2400 : Maximum scoring rows (100 to 4000). Training uses all eligible history} {--inspect= : Verify and inspect an existing cohort SHA-256 without writing}`
 
 Description: Freeze or inspect immutable research comparison inputs without training or promotion
 
-Freeze an immutable, verified research comparison without training. The command prints the content SHA-256, source identity, sample count, label exclusions, target membership counts and chronological split digests (not the full row data). Repeated freezing of an identical source/sample reuses the same stored cohort.
+Freeze an immutable, verified research comparison without training. The command prints the content SHA-256, source identity, sample count, label exclusions, target membership counts and chronological split digests (not the full row data). Repeated freezing of an identical source/sample reuses the same stored cohort. `--max-rows` caps scoring observations; training uses all eligible history.
 
     php -d memory_limit=128M artisan trademinator:tournament-cohort DATASET_UUID --max-rows=2400
     php -d memory_limit=128M artisan trademinator:tournament-cohort --inspect=COHORT_SHA256
@@ -855,7 +856,7 @@ The actual incumbent is compared separately when its saved evidence, label defin
 
 ## trademinator:tournament-dispatch
 
-Signature: `trademinator:tournament-dispatch {cohort? : Frozen cohort SHA-256} {--eligible : Prepare a bounded batch of currently eligible subscribed market heads} {--limit=4 : Maximum markets for --eligible, 1 to 8} {--max-rows=2400 : Sample cap for --eligible}`
+Signature: `trademinator:tournament-dispatch {cohort? : Frozen cohort SHA-256} {--eligible : Prepare a bounded batch of currently eligible subscribed market heads} {--dry-run : Preview --eligible without saving cohorts, starting runs or dispatching jobs} {--limit=4 : Maximum markets for --eligible, 1 to 8} {--max-rows=2400 : Scoring sample cap for --eligible. Training uses all eligible history}`
 
 Description: Create durable fair research tournament work on the existing tournament queue
 
@@ -863,8 +864,26 @@ Create durable fair evaluation work without fitting in the dispatcher. Supply a 
 
     php -d memory_limit=512M artisan trademinator:tournament-dispatch COHORT_SHA256
     php -d memory_limit=512M artisan trademinator:tournament-dispatch --eligible --limit=4 --max-rows=2400
+    php -d memory_limit=512M artisan trademinator:tournament-dispatch --eligible --dry-run
+
+`--dry-run` previews eligible work without saving cohorts, starting runs or dispatching jobs. It requires `--eligible`. `--max-rows` limits scoring, while training uses all eligible history.
 
 Update the Server and all tournament workers before starting new relative-policy runs. Updated workers can finish previous `durable-steps-v1` runs. An active identical cohort is reused. Another active cohort for the same market is refused. The eligible batch skips active markets and datasets already completed under the current relative policy. Datasets evaluated only under the old policy can be evaluated again without changing historical reports. Use an explicit cohort to request another attempt. At most eight market runs are active. Dispatch does not select a production algorithm or publish a shadow.
+
+## trademinator:tournament-weekly
+
+Signature: `trademinator:tournament-weekly {--limit=4 : Batch size per phase, 1 to 20} {--dry-run : Display status and eligible sources without scheduling, closing or switching}`
+
+Description: Advance weekly Action comparisons and switch verified winners on Saturdays from 06:00 Toronto time
+
+Advance durable weekly comparisons in batches of 1–20 per phase. The scheduler runs this command every five minutes. Winner activation is restricted to Saturdays from 06:00 in America/Toronto; the weekly rebuild runs at 06:30 and new tournament intake opens at 08:00. Normal execution can queue work and activate verified winners. `--dry-run` only displays the window, recent cycles and eligible sources, without scheduling work or changing production.
+
+```bash
+php artisan trademinator:tournament-weekly --dry-run
+php artisan trademinator:tournament-weekly --limit=4
+```
+
+Implementation: [`WeeklyTournamentCommand.php`](../app/Console/Commands/WeeklyTournamentCommand.php).
 
 ## trademinator:tournament-work
 
@@ -900,7 +919,7 @@ Read and checksum-verify the immutable run manifest; the optional report flag ve
 
 ## trademinator:tournament
 
-Signature: `trademinator:tournament {dataset? : Frozen research dataset UUID, omitted with --all} {--max-rows=2400 : Maximum candles within the latest 30 dataset days (100 to 4000)} {--all : Queue each currently published market dataset}`
+Signature: `trademinator:tournament {dataset? : Frozen research dataset UUID, omitted with --all} {--max-rows=2400 : Scoring sample within the last 30 days (100 to 4000). Training uses all eligible history} {--all : Queue each currently published market dataset}`
 
 Description: Queue research-only Rubix Outcome and Action tournaments on the dedicated tournament queue
 
@@ -921,7 +940,7 @@ Queue legacy research champion fitting using `trademinator:shadow publish --data
 
 ## trademinator:fair-shadow
 
-Signature: `trademinator:fair-shadow {mode : publish|inspect|stop|capture|score|labels} {id? : Fair run UUID for publish; session UUID for inspect or stop} {--target= : Independently confirmed outcome or action} {--candles=100 : Prospective observation grid size (1–2400, within 30 days and incumbent lifetime)} {--slippage-bps=5 : Hypothetical per-fill slippage, 0–1000 basis points} {--force : Confirm stopping a research session}`
+Signature: `trademinator:fair-shadow {mode : publish|inspect|stop|capture|score|labels} {id? : Fair run UUID for publish; session UUID for inspect or stop} {--target= : Independently confirmed outcome or action} {--candles= : Default five days of decisions, capped at 2400. The final fill must close within seven days.} {--slippage-bps=5 : Must match the five basis points used for tournament limits} {--force : Confirm stopping a research session}`
 
 Description: Publish exact evaluated research fits, dispatch prospective paired evidence, or inspect research-only qualification
 
@@ -931,7 +950,7 @@ Publish only a confirmed validation-selected target from a newly completed distr
     php -d memory_limit=128M artisan trademinator:fair-shadow inspect SESSION_UUID
     php artisan trademinator:fair-shadow stop SESSION_UUID --force
 
-Use outcome or action independently. The session pins the actual current published automatic incumbent and identical feature/label contract. Publication refuses old runs without retained fit bytes, nonconfirmed leaders, incompatible models, stale candle anchors or grids beyond the incumbent lifetime/30 days. A short candle count can be used for a technical acceptance test, not a production qualification claim. No automatic session publication, challenger promotion or Client order is enabled.
+Use outcome or action independently. The session pins the actual current published automatic incumbent and identical feature/label contract. Publication refuses old runs without retained fit bytes, nonconfirmed leaders, incompatible models, stale candle anchors or grids beyond the incumbent lifetime or seven-day session limit. The default grid covers five days of decisions, capped at 2400 candles; the final fill must close before day seven. Slippage must match the tournament limit of five basis points. A short candle count can be used for a technical acceptance test, not a production qualification claim. No automatic session publication, challenger promotion or Client order is enabled.
 
 The scheduler queues fair-shadow capture every minute, score and labels every 15 minutes. These commands enqueue deduplicated work; they do not fit or predict inline. An optional session UUID scopes a dispatch:
 
@@ -939,7 +958,7 @@ The scheduler queues fair-shadow capture every minute, score and labels every 15
     php artisan trademinator:fair-shadow score SESSION_UUID
     php artisan trademinator:fair-shadow labels SESSION_UUID
 
-Capture records all expected slots, including missed/unavailable ones, and never predicts after the following close. Independent finalized labels must mature after the actual recorded prediction. Action uses checksummed canonical label sets and requests bounded resumable refresh slices when pending (daily rebuild cadence); this may update shared derived label-set diagnostics but never production heads or signals. Scoring can be pending for an unfinished pivot. A session closes after all recorded evidence is accounted for or after a 30-day scoring grace; stopping a session preserves evidence. Cancelling an individual queued wakeup does not cancel the session.
+Capture records all expected slots, including missed/unavailable ones, and never predicts after the following close. Independent finalized labels must mature after the actual recorded prediction. Action uses checksummed canonical label sets and requests bounded resumable refresh slices when pending (daily rebuild cadence); this may update shared derived label-set diagnostics but never production heads or signals. Scoring can be pending for an unfinished pivot. A session closes after all recorded evidence is accounted for or at the seven-day deadline. Incomplete evidence keeps the incumbent; stopping a session preserves evidence. Cancelling an individual queued wakeup does not cancel the session.
 
 Action alone determines paper BUY, HOLD and SELL decisions. In an Outcome comparison, both arms use the same incumbent Action predictions. Compare the forecasts using the paired classification metrics. Earlier decision-matrix sessions retain their recorded paper actions. Their relative quality is unavailable under the new policy (`decision_policy_changed`).
 
@@ -1024,6 +1043,20 @@ Signature: `trademinator:commercial-reconcile`
 Description: Reconcile commercial expirations, complimentary grants and market reservations
 
 The existing scheduler runs this command every minute on a single node with overlap prevention. It locks accounts individually, applies expired terms and scheduled grants, checks pending Action model readiness, sends due notices, and releases expired reservations. It never initiates a charge or places an order. The command changes live state and is safe to repeat for a completed transition. A nonzero exit reports account failures for investigation. It needs no additional cron entry.
+
+## trademinator:commercial-renew-hours
+
+Signature: `trademinator:commercial-renew-hours`
+
+Description: Renew due market hours for active Client instances without charging missed hours
+
+Process active market access whose paid hour has expired, for verified accounts that are not suspended. Renewal uses the current Client presence and commercial eligibility rules, spends available credits, and does not back-charge missed hours. The command reports purchased market hours and account failures; any account failure returns a nonzero exit code.
+
+```bash
+php artisan trademinator:commercial-renew-hours
+```
+
+Implementation: [`RenewCommercialMarketHours.php`](../app/Console/Commands/RenewCommercialMarketHours.php).
 
 ## trademinator:queue-work
 

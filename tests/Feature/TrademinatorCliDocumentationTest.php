@@ -15,7 +15,8 @@ it('keeps the CLI reference complete and all trademinator commands lowercase', f
         foreach ($command->getAliases() as $alias) {
             expect($alias)->toMatch('/^[a-z0-9]+(?::[a-z0-9]+)?(?:-[a-z0-9]+)*$/');
         }
-        $signature = (new ReflectionClass($command))->getDefaultProperties()['signature'] ?? null;
+        // Laravel initializes attribute-based signatures on the command instance.
+        $signature = (new ReflectionProperty($command, 'signature'))->getValue($command);
         expect($signature)->not->toBeNull();
         $signature = preg_replace('/\s+/', ' ', trim($signature));
         expect($documentation)->toContain('Signature: `'.$signature.'`')

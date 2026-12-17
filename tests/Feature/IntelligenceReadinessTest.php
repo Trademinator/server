@@ -21,7 +21,8 @@ use Tests\Support\IntelligenceFixtures;
 beforeEach(function () {
     $path = sys_get_temp_dir().'/trademinator-readiness-'.Str::uuid7();
     config(['research.path' => $path.'/research', 'intelligence.path' => $path.'/models',
-        'queue.default' => 'database', 'intelligence.patterns.enabled' => false]);
+        'queue.default' => 'database', 'intelligence.patterns.enabled' => false,
+        'intelligence.schema' => 'core']);
 });
 
 afterEach(function () {

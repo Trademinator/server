@@ -34,6 +34,7 @@ use Tests\Support\IntelligenceFixtures;
 beforeEach(function () {
     $this->travelTo('2024-01-01 04:10:00 UTC');
     config(['exchange_fees.taker_overrides.kraken.rate' => 0.001,
+        'intelligence.schema' => 'core',
         'intelligence.lookback' => 3, 'intelligence.min_horizon_distance_observations' => 1,
         'research.checkpoint_rows' => 7, 'archive.enabled' => false,
         'research.path' => sys_get_temp_dir().'/build-checkpoint-'.Str::uuid7()]);

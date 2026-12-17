@@ -128,11 +128,14 @@ it('uses a temporary market through an intelligence outage and releases a confir
     $this->readyMarkets = [$a->getKey(), $b->getKey()];
     assignSlot($user, $a);
     app(CommercialAccounts::class)->setFallback($user, $a->getKey());
+    $fallbackChangedAt = DB::table('commercial_accounts')->where('user_id', $user->getKey())->value('fallback_changed_at');
+    expect($fallbackChangedAt)->not->toBeNull();
     expect(fn () => $slots->temporary($user, $a->getKey(), $b->getKey()))->toThrow(InvalidArgumentException::class);
     $this->readyMarkets = [$b->getKey()];
     $slots->temporary($user, $a->getKey(), $b->getKey());
     expect($slots->active($user))->toBe([$b->getKey()]);
-    $this->assertDatabaseHas('commercial_accounts', ['user_id' => $user->getKey(), 'fallback_market_id' => null]);
+    $this->assertDatabaseHas('commercial_accounts', ['user_id' => $user->getKey(),
+        'fallback_market_id' => $a->getKey(), 'fallback_changed_at' => $fallbackChangedAt]);
     $this->assertDatabaseCount('commercial_onboarding', 0);
     $this->readyMarkets = [$a->getKey(), $b->getKey()];
     $slots->reconcile($user);
@@ -170,7 +173,7 @@ it('removes suspended demand and keeps a second customer’s reservation running
     assignSlot($b, $market);
     $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
         ->put(route('owner.users.update', $a), ['operation' => 'suspend'])->assertSessionHasNoErrors();
-    $this->assertDatabaseMissing('commercial_reservations',['user_id' => $a->getKey()]);
-    $this->assertDatabaseHas('commercial_reservations',['user_id' => $b->getKey()]);
+    $this->assertDatabaseMissing('commercial_reservations', ['user_id' => $a->getKey()]);
+    $this->assertDatabaseHas('commercial_reservations', ['user_id' => $b->getKey()]);
     expect($market->feed()->value('status'))->not->toBe('idle');
 });

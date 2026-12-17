@@ -93,8 +93,13 @@ it('finishes frozen labels and builds a snapshot while newer live candles are co
     $snapshot = app(DatasetSnapshotBuilder::class)->build('kraken', 'BTC/USD', '1m', new SemanticLabels(2, 3), asOfMs: $asOf);
     [, $rows] = app(DatasetStore::class)->load($snapshot['dataset_id']);
     expect($snapshot['rows'])->toBeGreaterThan(0);
+    expect($snapshot['skipped']['action_without_outcome'])->toBeGreaterThan(0);
+    expect(array_filter($rows, fn (array $row): bool => $row['label'] !== null))->not->toBeEmpty();
     foreach ($rows as $row) {
-        expect($row['label'])->toBe($reference['outcome_labels'][$row['microtimestamp']]['label']);
+        $timestamp = $row['microtimestamp'];
+        expect($row['label'])->toBe($reference['outcome_labels'][$timestamp]['label'] ?? null);
+        expect($row['action_label'])->toBe($reference['action_labels'][$timestamp] ?? null);
+        expect($row['action_label_available_at_ms'])->toBe($reference['action_available_at_ms'][$timestamp] ?? null);
     }
     $this->assertDatabaseCount('algorithmic_label_sets', 2);
 });

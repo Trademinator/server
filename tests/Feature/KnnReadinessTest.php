@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Features\FeatureEngine;
 use App\Domain\Intelligence\IntelligenceTrainer;
 use App\Domain\Research\FeatureSchema;
 
@@ -12,7 +13,7 @@ it('shows Outcome and Action KNN readiness independently of the combined build s
         'status' => 'ready',
         'keys' => FeatureSchema::keys('core'),
         'training_data' => ['schema' => 'core'],
-        'validation_version' => IntelligenceTrainer::VERSION,
+        'feature_version' => FeatureEngine::VERSION, 'validation_version' => IntelligenceTrainer::VERSION,
         'rubix_ml_major' => \Rubix\ML\VERSION,
         'trained_as_of_ms' => now()->getTimestampMs(),
         'outcome' => ['status' => 'ready', 'reason' => 'validated'],
@@ -22,8 +23,8 @@ it('shows Outcome and Action KNN readiness independently of the combined build s
     $view = $this->blade('<x-knn-readiness :report="$report" />', ['report' => $report]);
 
     $knownLegacy = ($report['validation_version'] ?? null) === IntelligenceTrainer::VERSION;
-    $view->assertSee('aria-label="Outcome'.($knownLegacy && !empty($report['outcome']) ? ' KNN' : '').': '.($outcome ? 'Ready' : 'Not ready'), false)
-        ->assertSee('aria-label="Action'.($knownLegacy && !empty($report['action']) ? ' KNN' : '').': '.($action ? 'Ready' : 'Not ready'), false);
+    $view->assertSee('aria-label="Outcome'.($knownLegacy && ! empty($report['outcome']) ? ' KNN' : '').': '.($outcome ? 'Ready' : 'Not ready'), false)
+        ->assertSee('aria-label="Action'.($knownLegacy && ! empty($report['action']) ? ' KNN' : '').': '.($action ? 'Ready' : 'Not ready'), false);
     expect(substr_count((string) $view, '>✓</span>'))->toBe((int) $outcome + (int) $action);
 })->with([
     'both models ready' => [[], true, true],
@@ -42,6 +43,8 @@ it('shows Outcome and Action KNN readiness independently of the combined build s
     ],
     'expired build' => [['trained_as_of_ms' => 0], false, false],
     'obsolete build version' => [['validation_version' => 'old'], false, false],
+    'missing feature version' => [['feature_version' => null], false, false],
+    'obsolete feature version' => [['feature_version' => 'old'], false, false],
 ]);
 
 it('keeps both labelled placeholders when no model has been built', function () {
@@ -65,7 +68,7 @@ it('escapes diagnostic reasons in readiness tooltips', function () {
         'status' => 'abstaining',
         'keys' => FeatureSchema::keys('core'),
         'training_data' => ['schema' => 'core'],
-        'validation_version' => IntelligenceTrainer::VERSION,
+        'feature_version' => FeatureEngine::VERSION, 'validation_version' => IntelligenceTrainer::VERSION,
         'rubix_ml_major' => \Rubix\ML\VERSION,
         'trained_as_of_ms' => now()->getTimestampMs(),
         'outcome' => ['status' => 'abstaining', 'reason' => '<script>alert(1)</script>'],
@@ -83,7 +86,7 @@ it('identifies a validated human fallback without treating the failed automatic 
         'status' => 'abstaining',
         'keys' => FeatureSchema::keys('core'),
         'training_data' => ['schema' => 'core'],
-        'validation_version' => IntelligenceTrainer::VERSION,
+        'feature_version' => FeatureEngine::VERSION, 'validation_version' => IntelligenceTrainer::VERSION,
         'rubix_ml_major' => \Rubix\ML\VERSION,
         'trained_as_of_ms' => now()->getTimestampMs(),
         'outcome' => ['status' => 'abstaining', 'reason' => 'no_eligible_k'],
@@ -106,7 +109,7 @@ it('keeps the automatic readiness label when human guidance also validates', fun
         'status' => 'ready',
         'keys' => FeatureSchema::keys('core'),
         'training_data' => ['schema' => 'core'],
-        'validation_version' => IntelligenceTrainer::VERSION,
+        'feature_version' => FeatureEngine::VERSION, 'validation_version' => IntelligenceTrainer::VERSION,
         'rubix_ml_major' => \Rubix\ML\VERSION,
         'trained_as_of_ms' => now()->getTimestampMs(),
         'outcome' => ['status' => 'ready', 'reason' => 'validated'],
