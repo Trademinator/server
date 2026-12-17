@@ -1,0 +1,269 @@
+<?php
+
+namespace App\Domain\Commercial;
+
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Closure;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\JoinClause;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+/** Server authority for paid time. Neither a paid term nor a claim authorizes an exchange order. */
+final class MarketHours
+{
+    public function __construct(private readonly CreditLedger $ledger, private readonly ClientPresence $presence) {}
+
+    /** @return array<string, mixed> */
+    public function claim(User $user, string $subscriptionId, string $instanceId): array
+    {
+        $this->presence->validate($instanceId);
+
+        return $this->locked($user, function () use ($user, $subscriptionId, $instanceId): array {
+            $subscription = $this->subscriptions($user)->where('s.market_subscription_id', $subscriptionId)->first();
+            abort_if($subscription === null, 404);
+            if (! $subscription->active || $subscription->pending_target) {
+                throw ValidationException::withMessages(['subscription_id' => 'Activate this subscription before claiming intelligence.']);
+            }
+            $now = CarbonImmutable::now('UTC');
+            $identity = $this->identity($user, $subscription->exchange_class, $subscription->symbol);
+            $row = DB::table('commercial_market_access')->where('identity_hash', $identity)->lockForUpdate()->first();
+            if ($row !== null && $row->instance_id !== null && $row->instance_id !== $instanceId) {
+                throw new MarketOwnershipConflict;
+            }
+            $instance = DB::table('commercial_client_instances')->where('user_id', $user->getKey())->where('instance_id', $instanceId)->first();
+            $activation = $row === null || $row->state !== 'active' || ! $this->presence->online($instance, $now);
+            $this->presence->start($user, $instanceId);
+            if ($row === null) {
+                $id = (string) Str::uuid7();
+                DB::table('commercial_market_access')->insert([
+                    'id' => $id, 'user_id' => $user->getKey(), 'identity_hash' => $identity,
+                    'exchange_class' => $subscription->exchange_class, 'symbol' => $subscription->symbol,
+                    'instance_id' => $instanceId, 'state' => 'active', 'activated_at' => $now,
+                    'created_at' => $now, 'updated_at' => $now,
+                ]);
+            } else {
+                $id = $row->id;
+                DB::table('commercial_market_access')->where('id', $id)->update([
+                    'instance_id' => $instanceId, 'state' => 'active', 'updated_at' => $now,
+                ]);
+            }
+            $this->renewLocked($user, $now, $activation ? $id : null);
+
+            return $this->snapshot($user, $instanceId);
+        });
+    }
+
+    /** @return array<string, mixed> */
+    public function heartbeat(User $user, string $instanceId): array
+    {
+        $this->presence->validate($instanceId);
+
+        return $this->locked($user, function () use ($user, $instanceId): array {
+            abort_unless(DB::table('commercial_client_instances')->where('user_id', $user->getKey())
+                ->where('instance_id', $instanceId)->exists(), 404, 'Claim a market before sending heartbeats.');
+            $this->presence->touch($user, $instanceId);
+            $this->renewLocked($user, CarbonImmutable::now('UTC'));
+
+            return $this->snapshot($user, $instanceId);
+        });
+    }
+
+    /** @return array<string, mixed> */
+    public function stop(User $user, string $accessId, string $instanceId, string $state, bool $outstandingOrders): array
+    {
+        $this->presence->validate($instanceId);
+        if (! in_array($state, ['stopping', 'stopped', 'monitoring'], true) || ($state === 'stopped' && $outstandingOrders)) {
+            throw ValidationException::withMessages(['state' => 'Retain stopping or monitoring ownership while orders are outstanding.']);
+        }
+
+        return $this->locked($user, function () use ($user, $accessId, $instanceId, $state): array {
+            $row = DB::table('commercial_market_access')->where('user_id', $user->getKey())->where('id', $accessId)->lockForUpdate()->first();
+            abort_if($row === null, 404);
+            if ($row->instance_id !== null && $row->instance_id !== $instanceId) {
+                throw new MarketOwnershipConflict;
+            }
+            if ($row->instance_id === null && $state !== 'stopped') {
+                throw ValidationException::withMessages(['state' => 'Claim this market before changing its state.']);
+            }
+            DB::table('commercial_market_access')->where('id', $accessId)->update([
+                'state' => $state, 'instance_id' => $state === 'stopped' ? null : $instanceId, 'updated_at' => now('UTC'),
+            ]);
+
+            return $this->snapshot($user, $instanceId);
+        });
+    }
+
+    /** @param list<string> $outstandingMarketIds
+     * @return array<string, mixed>
+     */
+    public function shutdown(User $user, string $instanceId, array $outstandingMarketIds): array
+    {
+        $this->presence->validate($instanceId);
+
+        return $this->locked($user, function () use ($user, $instanceId, $outstandingMarketIds): array {
+            $query = DB::table('commercial_market_access')->where('user_id', $user->getKey())->where('instance_id', $instanceId);
+            $rows = $query->lockForUpdate()->get();
+            if (array_diff($outstandingMarketIds, $rows->pluck('id')->all())) {
+                throw ValidationException::withMessages(['outstanding_market_ids' => 'Only markets controlled by this instance may be retained.']);
+            }
+            foreach ($rows as $row) {
+                $retain = in_array($row->id, $outstandingMarketIds, true);
+                DB::table('commercial_market_access')->where('id', $row->id)->update([
+                    'state' => $retain ? 'stopping' : 'stopped', 'instance_id' => $retain ? $instanceId : null, 'updated_at' => now('UTC'),
+                ]);
+            }
+            DB::table('commercial_client_instances')->where('user_id', $user->getKey())->where('instance_id', $instanceId)
+                ->update(['stopped_at' => now('UTC')]);
+
+            return $this->snapshot($user, $instanceId);
+        });
+    }
+
+    /** @param list<string> $accessIds */
+    public function prioritize(User $user, array $accessIds): void
+    {
+        $this->locked($user, function () use ($user, $accessIds): void {
+            $query = DB::table('commercial_market_access')->where('user_id', $user->getKey());
+            $owned = $query->lockForUpdate()->pluck('id')->all();
+            if (! array_is_list($accessIds) || count(array_unique($accessIds)) !== count($accessIds) || array_diff($accessIds, $owned)) {
+                throw ValidationException::withMessages(['market_ids' => 'Choose each of your claimed markets at most once.']);
+            }
+            $query->update(['priority' => null, 'updated_at' => now('UTC')]);
+            foreach ($accessIds as $priority => $id) {
+                DB::table('commercial_market_access')->where('id', $id)->update(['priority' => $priority]);
+            }
+        });
+    }
+
+    public function renew(User $user): int
+    {
+        return $this->locked($user, fn (): int => $this->renewLocked($user, CarbonImmutable::now('UTC')));
+    }
+
+    /** @return array<string, mixed> */
+    public function snapshot(User $user, string $instanceId): array
+    {
+        $this->presence->validate($instanceId);
+        $now = CarbonImmutable::now('UTC');
+        $subscriptions = $this->subscriptions($user)->where('s.active', true)->whereNull('r.id')->get();
+        $fallback = $this->fallbackIdentity($user);
+        $balance = $this->ledger->balance($user);
+        $instances = DB::table('commercial_client_instances')->where('user_id', $user->getKey())->get()->keyBy('instance_id');
+        $rows = $this->ordered($user, $fallback);
+        $enabled = $user->suspended_at === null && $user->hasVerifiedEmail();
+
+        return [
+            'protocol_version' => 1, 'checked_at' => $now->toIso8601ZuluString(),
+            'heartbeat_seconds' => (int) config('commercial.heartbeat_seconds'),
+            'offline_grace_seconds' => (int) config('commercial.offline_grace_seconds'),
+            'markets' => $rows->map(function (object $row) use ($user, $instanceId, $now, $subscriptions, $fallback, $balance, $instances, $enabled): array {
+                $sub = $subscriptions->first(fn (object $s): bool => $this->identity($user, $s->exchange_class, $s->symbol) === $row->identity_hash);
+                $paid = $row->paid_until !== null && CarbonImmutable::parse($row->paid_until, 'UTC')->gt($now);
+                $owned = $row->instance_id === $instanceId;
+                $active = $enabled && $sub !== null && $row->state === 'active' && $owned;
+                $free = ! $paid && $balance === 0 && $row->identity_hash === $fallback;
+                $online = $this->presence->online($instances->get($row->instance_id), $now);
+
+                return [
+                    'id' => $row->id, 'subscription_id' => $sub?->market_subscription_id,
+                    'exchange' => $row->exchange_class, 'symbol' => $row->symbol, 'state' => $row->state,
+                    'owned_by_this_instance' => $owned, 'priority' => $row->priority === null ? null : (int) $row->priority,
+                    'paid_until' => $row->paid_until === null ? null : CarbonImmutable::parse($row->paid_until, 'UTC')->toIso8601ZuluString(),
+                    'paid' => $paid, 'free_fallback' => $free, 'online' => $online,
+                    'renewal_enabled' => $active && $online,
+                    'permissions' => [
+                        'intelligence' => $active && ($paid || $free),
+                        'paper_trading' => $active && ($paid || $free),
+                        'live_trading' => $active && $paid,
+                    ],
+                ];
+            })->values()->all(),
+        ];
+    }
+
+    /** Caller holds the same user lock as CreditLedger. Never backfill elapsed hours. */
+    private function renewLocked(User $user, CarbonImmutable $now, ?string $activationId = null): int
+    {
+        $balance = $this->ledger->balance($user);
+        if ($balance === 0) {
+            return 0;
+        }
+        $subscriptions = $this->subscriptions($user)->where('s.active', true)->whereNull('r.id')->get();
+        $identities = $subscriptions->map(fn (object $s): string => $this->identity($user, $s->exchange_class, $s->symbol))->all();
+        $instances = DB::table('commercial_client_instances')->where('user_id', $user->getKey())->get()->keyBy('instance_id');
+        $charged = 0;
+        foreach ($this->ordered($user, $this->fallbackIdentity($user), true) as $row) {
+            if ($row->state !== 'active' || ! in_array($row->identity_hash, $identities, true)
+                || ! $this->presence->online($instances->get($row->instance_id), $now)
+                || ($row->paid_until !== null && CarbonImmutable::parse($row->paid_until, 'UTC')->gt($now))) {
+                continue;
+            }
+            $bonus = $row->id === $activationId && ! $now->equalTo($now->startOfHour())
+                && ($row->last_bonus_at === null || CarbonImmutable::parse($row->last_bonus_at, 'UTC')
+                    ->addSeconds((int) config('commercial.activation_bonus_window_seconds'))->lte($now));
+            $end = $now->startOfHour()->addHours($bonus ? 2 : 1);
+            $entry = $this->ledger->debit($user, 'market-hour:'.$row->id.':'.$end->getTimestamp(), 1,
+                'Intelligence '.$row->exchange_class.' '.$row->symbol.' through '.$end->toIso8601ZuluString());
+            DB::table('commercial_market_terms')->insert([
+                'id' => (string) Str::uuid7(), 'access_id' => $row->id, 'entry_id' => $entry->id,
+                'starts_at' => $now, 'paid_hour_starts_at' => $bonus ? $end->subHour() : $now,
+                'ends_at' => $end, 'activation_bonus' => $bonus, 'created_at' => $now,
+            ]);
+            DB::table('commercial_market_access')->where('id', $row->id)->update([
+                'paid_until' => $end, 'last_bonus_at' => $bonus ? $now : $row->last_bonus_at, 'updated_at' => $now,
+            ]);
+            if (++$charged >= $balance) {
+                break;
+            }
+        }
+
+        return $charged;
+    }
+
+    /** @return Collection<int, object> */
+    private function ordered(User $user, ?string $fallback, bool $lock = false): Collection
+    {
+        return DB::table('commercial_market_access')->where('user_id', $user->getKey())
+            ->orderByRaw('CASE WHEN priority IS NULL THEN 1 ELSE 0 END')->orderBy('priority')
+            ->orderByRaw('CASE WHEN identity_hash = ? THEN 0 ELSE 1 END', [$fallback ?? ''])
+            ->orderBy('activated_at')->orderBy('id')->when($lock, fn (Builder $query): Builder => $query->lockForUpdate())->get();
+    }
+
+    private function fallbackIdentity(User $user): ?string
+    {
+        $market = DB::table('commercial_accounts as a')->join('markets as m', 'm.market_id', '=', 'a.fallback_market_id')
+            ->join('exchanges as e', 'e.exchange_id', '=', 'm.exchange_id')->where('a.user_id', $user->getKey())
+            ->first(['e.class', 'm.symbol']);
+
+        return $market === null ? null : $this->identity($user, $market->class, $market->symbol);
+    }
+
+    private function subscriptions(User $user): Builder
+    {
+        return DB::table('market_subscriptions as s')->join('markets as m', 'm.market_id', '=', 's.market_id')
+            ->join('exchanges as e', 'e.exchange_id', '=', 'm.exchange_id')->where('s.user_id', $user->getKey())
+            ->leftJoin('commercial_reservations as r', function (JoinClause $join): void {
+                $join->on('r.user_id', '=', 's.user_id')->on('r.target_market_id', '=', 's.market_id');
+            })
+            ->select('s.market_subscription_id', 's.active', 'r.id as pending_target', 'e.class as exchange_class', 'm.symbol');
+    }
+
+    private function identity(User $user, string $exchange, string $symbol): string
+    {
+        return hash('sha256', json_encode([$user->getKey(), strtolower(trim($exchange)), strtoupper(trim($symbol))], JSON_THROW_ON_ERROR));
+    }
+
+    private function locked(User $user, Closure $callback): mixed
+    {
+        return DB::transaction(function () use ($user, $callback): mixed {
+            $person = DB::table('users')->where('user_id', $user->getKey())->lockForUpdate()->firstOrFail(['suspended_at', 'email_verified_at']);
+            abort_if($person->suspended_at !== null || $person->email_verified_at === null, 403, 'Commercial access is unavailable.');
+
+            return $callback();
+        }, 5);
+    }
+}

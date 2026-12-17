@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Commercial\ClientCreditResponse;
 use App\Domain\Operations\ActionLog;
 use App\Http\Middleware\AuthenticateClientApiKey;
 use App\Http\Middleware\EnsureAccountActive;
@@ -8,6 +9,7 @@ use App\Http\Middleware\ObserveRequest;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 
@@ -31,6 +33,8 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions) {
         $exceptions->dontFlash(['credentials']);
+        $exceptions->shouldRenderJsonWhen(fn (Request $request, Throwable $error): bool => $request->is('api/v1/client/*') || $request->expectsJson());
+        $exceptions->respond(fn ($response, $error, $request) => app(ClientCreditResponse::class)->append($request, $response));
         $exceptions->report(function (Throwable $error): void {
             $log = app(ActionLog::class);
             $log->write('exception.reported', ['outcome' => 'failed', ...$log->exception($error)]);

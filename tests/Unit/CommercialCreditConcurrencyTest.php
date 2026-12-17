@@ -4,6 +4,8 @@ namespace Tests\Unit;
 
 use App\Domain\Commercial\CreditLedger;
 use App\Models\User;
+use Illuminate\Container\Container;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +18,7 @@ use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
 use Tests\Support\CreditLedgerDatabase;
+use Tests\Support\MarketHoursDatabase;
 
 /** Real process/row-lock test, deliberately independent of the application's SQLite test bootstrap. */
 final class CommercialCreditConcurrencyTest extends TestCase
@@ -32,6 +35,8 @@ final class CommercialCreditConcurrencyTest extends TestCase
         mkdir($root, 0700);
         $socket = $root.'/mysql.sock';
         $previous = Facade::getFacadeApplication();
+        $previousContainer = Container::getInstance();
+        $previousResolver = Model::getConnectionResolver();
         $server = null;
         $database = null;
         try {
@@ -113,6 +118,50 @@ final class CommercialCreditConcurrencyTest extends TestCase
             $this->assertSame(5, (new CreditLedger)->balance($snapshotUser));
             $this->assertSame(9, DB::table('commercial_credit_entries')->count());
 
+            MarketHoursDatabase::configure($database);
+            MarketHoursDatabase::schema();
+            DB::table('users')->where('user_id', $fresh->getKey())->update(['email_verified_at' => now('UTC')]);
+            $exchangeId = (string) Str::uuid7();
+            $marketId = (string) Str::uuid7();
+            $subscriptionId = (string) Str::uuid7();
+            DB::table('exchanges')->insert(['exchange_id' => $exchangeId, 'class' => 'bitso']);
+            DB::table('markets')->insert(['market_id' => $marketId, 'exchange_id' => $exchangeId, 'symbol' => 'XRP/USD']);
+            DB::table('market_subscriptions')->insert(['market_subscription_id' => $subscriptionId, 'user_id' => $fresh->getKey(), 'market_id' => $marketId, 'active' => true]);
+            (new CreditLedger)->issue($fresh, 'claim-funding', 3, ['origin' => 'promotion', 'reference' => 'claim-funding'], 'Campaign');
+            $instances = array_map(fn (): string => (string) Str::uuid7(), range(1, 10));
+            $claims = $this->race($socket, $fresh->getKey(), 'market_claim', $instances, $subscriptionId);
+            $this->assertCount(1, array_column($claims, 'markets'));
+            $this->assertCount(9, array_column($claims, 'error'));
+            $this->assertSame(['MARKET_ALREADY_IN_USE'], array_values(array_unique(array_column($claims, 'error'))));
+            $this->assertSame(2, (new CreditLedger)->balance($fresh));
+            $this->assertSame(1, DB::table('commercial_market_terms')->count());
+            $winningInstance = DB::table('commercial_market_access')->value('instance_id');
+            $duplicates = $this->race($socket, $fresh->getKey(), 'market_claim', array_fill(0, 10, $winningInstance), $subscriptionId);
+            $this->assertCount(10, array_column($duplicates, 'markets'));
+            $this->assertSame(2, (new CreditLedger)->balance($fresh));
+            $this->assertSame(1, DB::table('commercial_market_terms')->count());
+
+            // A second market is charged exactly once under concurrent renewal sweeps.
+            $renewalId = (string) Str::uuid7();
+            DB::table('commercial_market_access')->insert([
+                'id' => $renewalId, 'user_id' => $fresh->getKey(), 'identity_hash' => hash('sha256', json_encode([$fresh->getKey(), 'bitso', 'BTC/USD'])),
+                'exchange_class' => 'bitso', 'symbol' => 'BTC/USD', 'instance_id' => $winningInstance,
+                'state' => 'active', 'activated_at' => now('UTC'), 'created_at' => now('UTC'), 'updated_at' => now('UTC'),
+            ]);
+            $secondMarket = (string) Str::uuid7();
+            DB::table('markets')->insert(['market_id' => $secondMarket, 'exchange_id' => $exchangeId, 'symbol' => 'BTC/USD']);
+            DB::table('market_subscriptions')->insert(['market_subscription_id' => (string) Str::uuid7(), 'user_id' => $fresh->getKey(), 'market_id' => $secondMarket, 'active' => true]);
+            $renewals = $this->race($socket, $fresh->getKey(), 'market_renew', array_fill(0, 10, 'sweep'));
+            $this->assertSame(1, array_sum(array_column($renewals, 'charged')));
+            $this->assertSame(1, (new CreditLedger)->balance($fresh));
+            $this->assertSame(2, DB::table('commercial_market_terms')->count());
+            try {
+                DB::table('commercial_market_terms')->update(['activation_bonus' => false]);
+                $this->fail('MariaDB accepted a paid term rewrite.');
+            } catch (QueryException $exception) {
+                $this->assertStringContainsString('Paid market history is immutable', $exception->getMessage());
+            }
+
             try {
                 DB::table('commercial_credit_entries')->update(['reason' => 'Rewritten']);
                 $this->fail('MariaDB accepted a credit history rewrite.');
@@ -129,6 +178,12 @@ final class CommercialCreditConcurrencyTest extends TestCase
             $database?->getDatabaseManager()->disconnect();
             Facade::clearResolvedInstances();
             Facade::setFacadeApplication($previous);
+            Container::setInstance($previousContainer);
+            if ($previousResolver !== null) {
+                Model::setConnectionResolver($previousResolver);
+            } else {
+                Model::unsetConnectionResolver();
+            }
             $server?->stop(5);
             $this->removeDirectory($root);
         }
