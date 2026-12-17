@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "c8e5eb424419a1e8d0093a597b83f6f4",
+    "content-hash": "9967e0884d6d18dbf879d2cdfe7b0f0c",
     "packages": [
         {
             "name": "amphp/amp",
@@ -9614,23 +9614,22 @@
         },
         {
             "name": "trademinator/profit",
-            "version": "dev-main",
+            "version": "v1.0.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Trademinator/profit.git",
-                "reference": "9ab396a4565a4591235f4bfb3b45f65ea55ae54a"
+                "reference": "a5b82f888776ec1cd61ffafd55b3946b7aef90a6"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Trademinator/profit/zipball/9ab396a4565a4591235f4bfb3b45f65ea55ae54a",
-                "reference": "9ab396a4565a4591235f4bfb3b45f65ea55ae54a",
+                "url": "https://api.github.com/repos/Trademinator/profit/zipball/a5b82f888776ec1cd61ffafd55b3946b7aef90a6",
+                "reference": "a5b82f888776ec1cd61ffafd55b3946b7aef90a6",
                 "shasum": ""
             },
             "require": {
                 "ext-bcmath": "*",
                 "php": "^8.3"
             },
-            "default-branch": true,
             "type": "library",
             "autoload": {
                 "psr-4": {
@@ -9647,6 +9646,9 @@
                 ],
                 "test:historical-sources": [
                     "@php tools/compare-historical.php"
+                ],
+                "test:integrations": [
+                    "@php tools/compare-integrations.php"
                 ]
             },
             "license": [
@@ -9654,10 +9656,10 @@
             ],
             "description": "Pure strict LIFO inventory, cost-basis and profit calculations for Trademinator.",
             "support": {
-                "source": "https://github.com/Trademinator/profit/tree/main",
+                "source": "https://github.com/Trademinator/profit/tree/v1.0.0",
                 "issues": "https://github.com/Trademinator/profit/issues"
             },
-            "time": "2026-12-16T23:16:41+00:00"
+            "time": "2026-12-17T02:49:56+00:00"
         },
         {
             "name": "vlucas/phpdotenv",
@@ -13708,8 +13710,7 @@
     ],
     "minimum-stability": "stable",
     "stability-flags": {
-        "ccxt/ccxt": 20,
-        "trademinator/profit": 20
+        "ccxt/ccxt": 20
     },
     "prefer-stable": true,
     "prefer-lowest": false,
