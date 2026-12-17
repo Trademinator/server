@@ -1,4 +1,5 @@
 <x-owner.layout title="Commercial settings">
+    <p><a href="{{ route('owner.commercial.credits') }}">Reports, campaigns and credit grants</a></p>
     <p><a href="{{ route('owner.commercial.billing.index') }}">{{ __('Billing, taxes and reconciliation') }}</a></p>
     <nav class="owner-nav" aria-label="Commercial">
         <a href="#packages">Credit packages</a>

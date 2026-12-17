@@ -1,4 +1,5 @@
 <x-layouts.app :title="__('Billing and invoices')">
+    <p><a href="{{ route('credits.statement') }}">Credit statement and promotion codes</a></p>
     <h1>{{ __('Billing and invoices') }}</h1>
     @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
     @foreach($errors->all() as $error)<p role="alert">{{ $error }}</p>@endforeach

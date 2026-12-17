@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\CreditCampaignController;
+use App\Http\Controllers\CreditReportController;
 use App\Http\Controllers\CommercialAccountController;
 use App\Http\Controllers\CommercialBillingController;
 use App\Http\Controllers\CommercialPaymentController;
@@ -54,6 +56,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::post('payments', [CommercialPaymentController::class, 'store'])->middleware('throttle:10,1,payment-create')->name('payments.store');
     Route::get('payments/{checkout}', [CommercialPaymentController::class, 'show'])->whereUuid('checkout')->name('payments.show');
+    Route::get('billing/statement', [CreditReportController::class, 'statement'])->name('credits.statement');
+    Route::post('billing/redeem', [CreditCampaignController::class, 'redeem'])->middleware('throttle:6,1,redeem')->name('credits.redeem');
     Route::get('billing', [CommercialBillingController::class, 'index'])->name('billing.index');
     Route::put('billing', [CommercialBillingController::class, 'update'])->name('billing.update');
     Route::post('billing/documents', [CommercialBillingController::class, 'bulk'])->middleware('throttle:10,1')->name('billing.bulk');
@@ -139,6 +143,10 @@ Route::prefix('human-training')->name('human-training.')->middleware(['auth', 'v
 
 Route::prefix('owner')->name('owner.')->middleware(['auth', 'verified', 'server-owner', 'throttle:60,1'])->group(function () {
     Route::prefix('commercial')->name('commercial.')->middleware('password.confirm')->group(function (): void {
+        Route::get('credits', [CreditReportController::class, 'owner'])->name('credits');
+        Route::post('credits/grant', [CreditCampaignController::class, 'grant'])->name('credits.grant');
+        Route::post('credits/campaigns', [CreditCampaignController::class, 'create'])->name('credits.create');
+        Route::post('credits/campaigns/{campaign}/disable', [CreditCampaignController::class, 'disable'])->whereUuid('campaign')->name('credits.disable');
         Route::get('/', [CommercialController::class, 'index'])->name('index');
         Route::put('/', [CommercialController::class, 'update'])->name('update');
         Route::get('billing', [BillingController::class, 'index'])->name('billing.index');

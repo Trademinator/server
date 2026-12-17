@@ -304,6 +304,8 @@ it('keeps owner finance administration protected and excludes sandbox documents 
     $this->get(route('owner.commercial.billing.index'))->assertRedirect(route('password.confirm'));
     $this->withSession(['auth.password_confirmed_at' => time()])->get(route('owner.commercial.billing.index'))->assertOk()->assertDontSee('TEST-INV-');
     $this->get(route('owner.commercial.billing.index', ['environment' => 'sandbox']))->assertOk()->assertSee('TEST-INV-');
+    $this->get(route('owner.commercial.credits'))->assertOk()->assertDontSee('Net sales before fees');
+    $this->get(route('owner.commercial.credits', ['environment' => 'sandbox']))->assertOk()->assertSee('Net sales before fees')->assertSee('USD');
 });
 
 it('requires tax confirmation and live readiness before preparing a provider payment', function (): void {

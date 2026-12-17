@@ -159,7 +159,7 @@ final class MarketHours
         return [
             'fallback_market_id' => DB::table('commercial_accounts')->where('user_id', $user->getKey())->value('fallback_market_id'),
             'ever_funded' => DB::table('commercial_credit_entries')->where('user_id', $user->getKey())->where('delta', '>', 0)->exists(),
-            'recent_activity' => DB::table('commercial_credit_entries')->where('user_id', $user->getKey())->orderByDesc('sequence')->limit(20)->get(['kind', 'delta', 'balance_after', 'reason', 'created_at'])->all(),
+            'recent_activity' => DB::table('commercial_credit_entries')->where('user_id', $user->getKey())->orderByDesc('sequence')->limit(20)->get(['kind', 'delta', 'balance_after', DB::raw("CASE WHEN actor_id IS NULL THEN reason ELSE 'Credit adjustment' END AS reason"), 'created_at'])->all(),
             'protocol_version' => 1, 'checked_at' => $now->toIso8601ZuluString(),
             'heartbeat_seconds' => (int) config('commercial.heartbeat_seconds'),
             'offline_grace_seconds' => (int) config('commercial.offline_grace_seconds'),

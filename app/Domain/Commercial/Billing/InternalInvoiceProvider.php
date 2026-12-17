@@ -50,6 +50,11 @@ final class InternalInvoiceProvider implements InvoiceProvider
                 $pages[] = $chunk;
             }
         }
+        return $this->renderPages($pages);
+    }
+
+    public function renderPages(array $pages): string
+    {
         $objects = [1 => '<< /Type /Catalog /Pages 2 0 R >>', 2 => '',
             3 => '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'];
         $kids = [];
