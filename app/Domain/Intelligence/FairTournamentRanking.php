@@ -84,6 +84,16 @@ final class FairTournamentRanking
 
     public static function order(array $variants): array
     {
+        $reference = null;
+        foreach ($variants as $variant) {
+            $balance = $variant['validation']['balance'] ?? null;
+            if (($balance['status'] ?? null) === 'evaluated') {
+                if ($reference !== null) {
+                    TournamentProfit::assertComparable($reference, $balance);
+                }
+                $reference = $balance;
+            }
+        }
         uksort($variants, static function (string $left, string $right) use ($variants): int {
             $a = $variants[$left]['validation'];
             $b = $variants[$right]['validation'];
@@ -149,6 +159,16 @@ final class FairTournamentRanking
     /** Recompute the recorded order before presenting or publishing a daily result. */
     public static function selectedLeader(array $task, string $target, array $manifest): ?string
     {
+        $policy = $manifest['thresholds']['action']['balance'] ?? null;
+        if ($target === 'action' && $policy !== null) {
+            foreach ($task['candidates'] ?? [] as $candidate) {
+                foreach (['validation', 'holdout'] as $phase) {
+                    if (($candidate[$phase]['balance']['status'] ?? null) === 'evaluated') {
+                        TournamentProfit::assertResultPolicy($candidate[$phase]['balance'], $policy);
+                    }
+                }
+            }
+        }
         if ($target !== 'action' || ($manifest['comparison_version'] ?? null) !== DailyTournamentWindows::VERSION) {
             return $task['validation_leader'] ?? null;
         }
@@ -192,6 +212,8 @@ final class FairTournamentRanking
             }
             if (($holdout['balance']['status'] ?? null) !== 'evaluated') {
                 $reasons[] = 'holdout_balance_unavailable';
+            } else {
+                TournamentProfit::assertResultPolicy($holdout['balance'], $thresholds['balance']);
             }
         }
 

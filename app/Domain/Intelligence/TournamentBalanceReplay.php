@@ -3,6 +3,7 @@
 namespace App\Domain\Intelligence;
 
 use RuntimeException;
+use Trademinator\Profit\Calculator;
 
 /**
  * One independent spot account per Action learner. Mirrors Client M5
@@ -24,6 +25,8 @@ final class TournamentBalanceReplay
 
     private array $lots = [];
 
+    private array $profitStops = [];
+
     private ?string $side = null;
 
     private string $campaignCost = '0';
@@ -36,11 +39,25 @@ final class TournamentBalanceReplay
 
     private int $backups = 0;
 
-    private function __construct(private readonly array $rules) {}
+    private readonly Calculator $profit;
+
+    private function __construct(private readonly array $rules, private readonly string $baseCurrency,
+        private readonly string $quoteCurrency)
+    {
+        $this->profit = TournamentProfit::calculator();
+    }
+
+    private function inventory(): array
+    {
+        return ['lots' => $this->lots, 'scope_id' => 'replay',
+            'base_currency' => $this->baseCurrency, 'quote_currency' => $this->quoteCurrency];
+    }
 
     /** Compare at accounting precision. The returned sign is positive when left wins. */
     public static function compare(array $left, array $right): int
     {
+        TournamentProfit::assertComparable($left, $right);
+
         return bccomp($left['realized_profit'], $right['realized_profit'], self::SCALE)
             ?: bccomp($left['base'], $right['base'], self::SCALE);
     }
@@ -48,10 +65,21 @@ final class TournamentBalanceReplay
     /** Each split supplies an ordered list of candles and one action code per decision. */
     public static function run(array $policy, array $results, bool $trackDrawdown = false): array
     {
+        TournamentProfit::assertPolicy($policy);
+        foreach ($results as $result) {
+            if (($result['balance']['status'] ?? null) === 'evaluated') {
+                TournamentProfit::assertResultPolicy($result['balance'], $policy);
+            }
+        }
+        if (! TournamentProfit::isShared($policy)) {
+            return LegacyTournamentBalanceReplay::run($policy, $results, $trackDrawdown);
+        }
         if (($policy['status'] ?? null) !== 'ready') {
             return ['status' => 'unavailable', 'reason' => $policy['reason'] ?? 'market_rules_unavailable'];
         }
-        $account = new self($policy['rules']);
+        $account = new self($policy['rules'], $policy['base_asset'], $policy['quote_asset']);
+        $inputFrames = [];
+        $inputActions = '';
         $last = null;
         $count = 0;
         $windows = [];
@@ -65,7 +93,9 @@ final class TournamentBalanceReplay
                 || strlen($actions) !== count($frames) || strspn($actions, 'BSH-') !== count($frames)) {
                 return ['status' => 'unavailable', 'reason' => $policy['missing'][$key] ?? 'incomplete_balance_path'];
             }
+            $inputActions .= $actions;
             foreach ($frames as $index => $bar) {
+                $inputFrames[] = $bar;
                 if ($last !== null && $bar['at'] <= $last['at']) {
                     throw new RuntimeException('Overlapping balance windows.');
                 }
@@ -90,7 +120,12 @@ final class TournamentBalanceReplay
 
         $value = $account->equity($last['close']);
 
-        return ['status' => 'evaluated', 'initial_quote' => self::INITIAL, 'quote' => $account->cash, 'base' => $account->base,
+        return ['status' => 'evaluated', 'profit' => $policy['profit'],
+            'profit_contract_sha256' => ComparisonDigest::hash(TournamentProfit::contract($policy)),
+            'profit_window_sha256' => ComparisonDigest::hash($inputFrames),
+            'profit_inputs' => ['policy' => TournamentProfit::contract($policy), 'frames' => $inputFrames, 'actions' => $inputActions],
+            'profit_stops' => $account->profitStops, 'remaining_lots' => $account->lots,
+            'initial_quote' => self::INITIAL, 'quote' => $account->cash, 'base' => $account->base,
             'cash_change' => bcsub($account->cash, self::INITIAL, self::SCALE), 'realized_profit' => $account->realized,
             'equity' => $value, 'net_profit' => bcsub($value, self::INITIAL, self::SCALE), 'fees_quote' => $account->fees,
             'buys' => $account->buys, 'sells' => $account->sells, 'backup_fills' => $account->backups,
@@ -187,26 +222,23 @@ final class TournamentBalanceReplay
             || ($buy ? bccomp($price, $bar['low'], self::SCALE) < 0 : bccomp($price, $bar['high'], self::SCALE) > 0)) {
             return null;
         }
-        $inBase = match ($r['fee_side']) {
-            'base' => true,'quote' => false,'get' => $buy,'give' => ! $buy,
-        };
+        $mode = $this->profit->feeMode(['side' => $side, 'fee_mode' => $r['fee_side']])['fee_mode'];
+        $inBase = $mode === 'base';
         $fee = $r['fee'];
-        $unit = $inBase ? bcadd('1', $fee, self::SCALE) : '1';
-        $net = $inBase ? $price : bcmul($price, bcsub('1', $fee, self::SCALE), 48);
         if ($buy) {
             $unitPrice = $inBase ? $price : bcmul($price, bcadd('1', $fee, self::SCALE), 48);
             $budget = bcmul($this->cash, $r['risk_factor'], self::SCALE);
             $quantity = self::min(bcdiv($budget, $unitPrice, self::SCALE), $bar['buy_limit']);
         } else {
-            $eligible = '0';
-            for ($i = count($this->lots) - 1; $i >= 0; $i--) {
-                $lot = $this->lots[$i];
-                if (bccomp(bcmul($net, $lot['acquired'], 96), bcmul($lot['cost'], $unit, 96), 96) <= 0) {
-                    break;
-                }
-                $eligible = bcadd($eligible, $lot['left'], self::SCALE);
+            $capacity = $this->profit->capacity($this->inventory() + [
+                'price' => $price, 'fee_rate' => $fee, 'fee_mode' => $mode, 'minimum_profit' => '0',
+                'reserved_base' => '0', 'competing_spend' => false,
+            ]);
+            $quantity = $capacity['sell_quantity'];
+            if ($capacity['blocking_lot_id'] !== null) {
+                $this->profitStops[] = ['at' => $bar['at'], 'price' => $price,
+                    'reason' => $capacity['stop_reason'], 'lot_id' => $capacity['blocking_lot_id']];
             }
-            $quantity = bcdiv($eligible, $unit, self::SCALE);
         }
         if (isset($r['max_amount'])) {
             $quantity = self::min($quantity, $r['max_amount']);
@@ -221,25 +253,45 @@ final class TournamentBalanceReplay
             return null;
         }
 
-        $baseFee = $inBase ? bcmul($quantity, $fee, self::SCALE) : '0';
-        $quoteFee = $inBase ? '0' : bcmul($cost, $fee, self::SCALE);
         if ($buy) {
-            $debit = bcadd($cost, $quoteFee, self::SCALE);
-            $credit = bcsub($quantity, $baseFee, self::SCALE);
+            $baseFee = $inBase ? bcmul($quantity, $fee, self::SCALE) : '0';
+            $quoteFee = $inBase ? '0' : bcmul($cost, $fee, self::SCALE);
+            $acquisition = $this->profit->acquisition([
+                'gross_base' => $quantity, 'gross_quote_cost' => $cost, 'base_fee' => $baseFee,
+                'quote_fee' => $quoteFee, 'other_fee_quote_cost' => '0',
+            ]);
+            if (! $acquisition['creates_lot']) {
+                return null;
+            }
+            $debit = $acquisition['acquisition_cost'];
+            $credit = $acquisition['acquisition_quantity'];
+            $id = sprintf('%020d', $this->buys + 1);
             $this->cash = bcsub($this->cash, $debit, self::SCALE);
             $this->base = bcadd($this->base, $credit, self::SCALE);
-            $this->lots[] = ['acquired' => $credit, 'left' => $credit, 'cost' => $debit];
+            $this->lots[] = ['lot_id' => $id, 'scope_id' => 'replay',
+                'base_currency' => $this->baseCurrency, 'quote_currency' => $this->quoteCurrency,
+                'acquired_at' => gmdate('Y-m-d\\TH:i:s', intdiv($bar['at'], 1000)).sprintf('.%06dZ', ($bar['at'] % 1000) * 1000),
+                'lifo_key' => $id, 'basis_id' => $id, 'acquisition_quantity' => $credit, 'acquisition_cost' => $debit,
+                'remaining_quantity' => $credit, 'remaining_cost' => $debit];
             $this->buys++;
         } else {
-            $debit = bcadd($quantity, $baseFee, self::SCALE);
-            $credit = bcsub($cost, $quoteFee, self::SCALE);
-            $basis = $this->consume($debit);
-            if (bccomp($credit, $basis, self::SCALE) <= 0) {
-                throw new RuntimeException('Sell fails net profitability.');
+            $fill = $this->profit->syntheticSale($this->inventory() + [
+                'sold_base' => $quantity, 'price' => $price, 'fee_rate' => $fee,
+                'fee_mode' => $mode, 'minimum_profit' => '0',
+            ]);
+            if (! $fill['filled']) {
+                $this->profitStops[] = ['at' => $bar['at'], 'price' => $price,
+                    'reason' => $fill['stop_reason'], 'quantity' => $quantity];
+
+                return null;
             }
-            $this->cash = bcadd($this->cash, $credit, self::SCALE);
-            $this->base = bcsub($this->base, $debit, self::SCALE);
-            $this->realized = bcadd($this->realized, bcsub($credit, $basis, self::SCALE), self::SCALE);
+            $sale = $fill['sale'];
+            $this->lots = $fill['remaining_lots'];
+            $this->cash = bcadd($this->cash, $sale['net_quote_proceeds'], self::SCALE);
+            $this->base = bcsub($this->base, $sale['base_debit'], self::SCALE);
+            $this->realized = bcadd($this->realized, $sale['realized_profit'], self::SCALE);
+            $baseFee = $sale['base_fee'];
+            $quoteFee = $sale['quote_fee'];
             $this->sells++;
         }
         if (bccomp($this->cash, '0', self::SCALE) < 0 || bccomp($this->base, '0', self::SCALE) < 0) {
@@ -254,23 +306,5 @@ final class TournamentBalanceReplay
         $this->fees = bcadd($this->fees, $inBase ? bcmul($baseFee, $price, self::SCALE) : $quoteFee, self::SCALE);
 
         return $quantity;
-    }
-
-    private function consume(string $remaining): string
-    {
-        $basis = '0';
-        while (bccomp($remaining, '0', self::SCALE) > 0) {
-            $index = array_key_last($this->lots);
-            $lot = $this->lots[$index] ?? throw new RuntimeException('Missing acquisition lot.');
-            $part = self::min($lot['left'], $remaining);
-            $basis = bcadd($basis, bcdiv(bcmul($part, $lot['cost'], 48), $lot['acquired'], self::SCALE), self::SCALE);
-            $remaining = bcsub($remaining, $part, self::SCALE);
-            $this->lots[$index]['left'] = bcsub($lot['left'], $part, self::SCALE);
-            if (bccomp($this->lots[$index]['left'], '0', self::SCALE) === 0) {
-                array_pop($this->lots);
-            }
-        }
-
-        return $basis;
     }
 }

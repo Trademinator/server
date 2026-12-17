@@ -329,7 +329,7 @@ final class FairShadowSession
         }
         $m = json_decode($session->manifest, true, flags: JSON_THROW_ON_ERROR);
         $version = $m['version'] ?? null;
-        $balances = ($m['paper']['execution'] ?? null) === FairShadowPaper::EXECUTION;
+        $balances = FairShadowPaper::isBalanceExecution($m['paper']['execution'] ?? null);
         if (! in_array($version, [self::VERSION, self::LEGACY_VERSION], true)
             || ($version === self::VERSION) !== $balances
             || ($m['run_id'] ?? null) !== $session->run_id

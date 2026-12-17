@@ -7,6 +7,7 @@ use App\Domain\Intelligence\DistributedTournament;
 use App\Domain\Intelligence\TournamentBalanceComparison;
 use App\Domain\Intelligence\TournamentComparison;
 use App\Domain\Intelligence\TournamentDispatchCandidates;
+use App\Domain\Intelligence\TournamentProfit;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -58,6 +59,7 @@ final class DispatchFairTournament extends Command
                 }
                 $started++;
             } else {
+                $profit = TournamentProfit::identity();
                 foreach ($candidates->eligibleHeads() as $head) {
                     $period = json_decode($head->report, true, flags: JSON_THROW_ON_ERROR)['period'];
                     if (DB::table('tournament_distributed_runs')->where('active_market_key', $head->market_key)->exists()
@@ -66,6 +68,10 @@ final class DispatchFairTournament extends Command
                             ->where('r.manifest->selection_policy', $period === '1d' ? DailyTournamentWindows::SELECTION : TournamentBalanceComparison::SELECTION)
                             ->where('r.manifest->training_policy', TournamentComparison::TRAINING_POLICY)
                             ->where('r.manifest->thresholds->action->balance->status', 'ready')
+                            ->where('r.manifest->thresholds->action->balance->version', TournamentBalanceComparison::VERSION)
+                            ->where('r.manifest->thresholds->action->balance->profit->algorithm', $profit['algorithm'])
+                            ->where('r.manifest->thresholds->action->balance->profit->package->reference', $profit['package']['reference'])
+                            ->where('r.manifest->thresholds->action->balance->profit->package->version', $profit['package']['version'])
                             // MariaDB's JSON_VALUE only returns scalars. The empty list is a JSON array.
                             ->whereRaw("JSON_EXTRACT(r.manifest, '$.thresholds.action.balance.missing') = ?", ['[]'])->exists()) {
                         continue;

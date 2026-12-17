@@ -25,7 +25,8 @@
         "symfony/http-client": "^7.3",
         "symfony/mailgun-mailer": "^7.3",
         "trademinator/bcmath": "0.1.0",
-        "trademinator/indicators": "0.1.0"
+        "trademinator/indicators": "0.1.0",
+        "trademinator/profit": "dev-main"
     },
     "require-dev": {
         "ext-pdo_sqlite": "*",
@@ -101,5 +102,9 @@
         "name": "ccxt-trademinator",
         "type": "vcs",
         "url": "https://github.com/daniel-lucio/ccxt.git"
+    }, {
+        "name": "trademinator-profit",
+        "type": "vcs",
+        "url": "https://github.com/Trademinator/profit.git"
     }]
 }

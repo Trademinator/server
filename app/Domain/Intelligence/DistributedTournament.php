@@ -388,8 +388,11 @@ final class DistributedTournament
                     !== (DailyTournamentWindows::applies($cohort) ? DailyTournamentWindows::SELECTION : null))
                 || (($target === 'action' && $balance) !== isset($manifest['thresholds'][$target]['balance']))
                 || ($target === 'action' && $balance && ! in_array($manifest['thresholds'][$target]['balance']['version'] ?? null,
-                    [TournamentBalanceComparison::LEGACY_VERSION, TournamentBalanceComparison::VERSION], true))) {
+                    [TournamentBalanceComparison::LEGACY_VERSION, TournamentBalanceComparison::PREVIOUS_VERSION, TournamentBalanceComparison::VERSION], true))) {
                 throw new RuntimeException('Distributed run ranking policy is incompatible.');
+            }
+            if ($target === 'action' && $balance) {
+                TournamentProfit::assertPolicy($manifest['thresholds'][$target]['balance']);
             }
         }
 

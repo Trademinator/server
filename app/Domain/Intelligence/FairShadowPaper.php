@@ -9,17 +9,25 @@ use RuntimeException;
 /** Identical, long-only hypothetical portfolios; no Client accounts or orders. */
 final class FairShadowPaper
 {
-    public const EXECUTION = 'fair-shadow-tournament-balance-v1';
+    public const EXECUTION = 'fair-shadow-tournament-balance-v2';
+
+    public const LEGACY_EXECUTION = 'fair-shadow-tournament-balance-v1';
 
     private const SCALE = 18;
 
     public function __construct(private PaperExecutionModel $execution) {}
 
+    public static function isBalanceExecution(?string $execution): bool
+    {
+        return in_array($execution, [self::EXECUTION, self::LEGACY_EXECUTION], true);
+    }
+
     /** Freeze the tournament contract without importing any historical candles or balances. */
     public static function policy(array $balance, string $symbol, string $slippage): array
     {
+        TournamentProfit::assertPolicy($balance);
         $rules = $balance['rules'] ?? [];
-        if (! in_array($balance['version'] ?? null, [TournamentBalanceComparison::VERSION, TournamentBalanceComparison::LEGACY_VERSION], true)
+        if (! in_array($balance['version'] ?? null, [TournamentBalanceComparison::VERSION, TournamentBalanceComparison::PREVIOUS_VERSION, TournamentBalanceComparison::LEGACY_VERSION], true)
             || ($balance['status'] ?? null) !== 'ready'
             || ($balance['initial_quote'] ?? null) !== TournamentBalanceReplay::INITIAL
             || ($balance['base_asset'] ?? '').'/'.($balance['quote_asset'] ?? '') !== $symbol
@@ -41,16 +49,25 @@ final class FairShadowPaper
 
         return [
             ...array_intersect_key($balance, array_flip(['version', 'status', 'policy', 'initial_quote', 'base_asset', 'quote_asset',
-                'minimum_profit', 'volume_participation', 'slippage_bps', 'rules'])),
-            'execution' => self::EXECUTION, 'decision_policy' => SignalDecisionMatrix::VERSION,
+                'minimum_profit', 'volume_participation', 'slippage_bps', 'rules', 'profit'])),
+            'execution' => TournamentProfit::isShared($balance) ? self::EXECUTION : self::LEGACY_EXECUTION,
+            'decision_policy' => SignalDecisionMatrix::VERSION,
             'fee_bps' => bcmul($rules['fee'], '10000', self::SCALE),
         ];
     }
 
     public function replay(array $observations, array $bars, array $policy): array
     {
-        if (($policy['execution'] ?? null) !== self::EXECUTION) {
+        if (! self::isBalanceExecution($policy['execution'] ?? null)) {
+            if (isset($policy['execution']) || array_key_exists('profit', $policy)) {
+                throw new RuntimeException('Unknown shadow profit execution contract.');
+            }
+
             return $this->legacyReplay($observations, $bars, $policy);
+        }
+        TournamentProfit::assertPolicy($policy);
+        if (TournamentProfit::isShared($policy) !== ($policy['execution'] === self::EXECUTION)) {
+            throw new RuntimeException('Shadow execution and profit algorithm differ.');
         }
 
         $frames = [];
@@ -97,7 +114,7 @@ final class FairShadowPaper
         }
 
         return [
-            'basis' => self::EXECUTION, 'status' => $accounts && $gap === null ? 'marked_prefix' : 'incomplete',
+            'basis' => $policy['execution'], 'status' => $accounts && $gap === null ? 'marked_prefix' : 'incomplete',
             'marked_candles' => count($frames), 'first_unmarked_decision_ms' => $gap,
             'assumptions' => $policy, 'accounts' => $accounts ?: null,
             'realized_profit_delta' => $accounts ? bcsub($accounts['challenger']['realized_profit'], $accounts['incumbent']['realized_profit'], 24) : null,

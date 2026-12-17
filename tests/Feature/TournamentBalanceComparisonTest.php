@@ -7,6 +7,7 @@ use App\Domain\Intelligence\ResearchAlgorithmParameters;
 use App\Domain\Intelligence\TournamentBalanceComparison;
 use App\Domain\Intelligence\TournamentBalanceReplay;
 use App\Domain\Intelligence\TournamentComparison;
+use App\Domain\Intelligence\TournamentProfit;
 use App\Domain\MarketData\CandleTimeframe;
 use App\Domain\MarketData\MarketCatalog;
 use App\Repositories\ExchangeRepository;
@@ -81,7 +82,9 @@ it('chooses higher eligible earnings over precision, carries inventory across fo
     }
     $cohort = ['rows' => $rows, 'targets' => ['action' => ['folds' => $folds, 'target_sha256' => 'a', 'holdout' => ['split_sha256' => 'future'], 'excluded' => [], 'legacy_action_times' => 0]]];
     $plans = ['precise' => ['p' => ['settings' => []]], 'profitable' => ['q' => ['settings' => []]]];
-    $policy = ['version' => TournamentBalanceComparison::VERSION, 'status' => 'ready', 'windows' => $windows, 'rules' => ['fee_side' => 'get', 'fee' => '0', 'risk_factor' => '0.25', 'amount_step' => '1', 'tick_size' => '1', 'min_cost' => '1', 'min_price' => '0', 'min_amount' => '1']];
+    $policy = ['version' => TournamentBalanceComparison::VERSION, 'profit' => TournamentProfit::identity(),
+        'base_asset' => 'XRP', 'quote_asset' => 'USD', 'minimum_profit' => '0',
+        'status' => 'ready', 'windows' => $windows, 'rules' => ['fee_side' => 'get', 'fee' => '0', 'risk_factor' => '0.25', 'amount_step' => '1', 'tick_size' => '1', 'min_cost' => '1', 'min_price' => '0', 'min_amount' => '1']];
     $thresholds = ResearchAlgorithmParameters::relativeThresholds('action') + ['balance' => $policy];
     $simulate = function (bool $tie, array $thresholds) use ($cohort, $plans, $classes) {
         $evaluate = function ($algorithm, $variant, $plan, $split) use ($tie, $classes) {

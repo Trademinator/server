@@ -515,6 +515,20 @@ it('starts only subscribed ready selected-period heads with present source artif
     $balance = $manifest['thresholds']['action']['balance'];
     expect($balance['status'])->toBe('ready')->and($balance['windows'])->toHaveCount(4)
         ->and($manifest['training_policy'])->toBe(TournamentComparison::TRAINING_POLICY);
+    $legacyProfit = $manifest;
+    $legacyProfit['thresholds']['action']['balance']['version'] = TournamentBalanceComparison::PREVIOUS_VERSION;
+    unset($legacyProfit['thresholds']['action']['balance']['profit']);
+    $differentRevision = $manifest;
+    $differentRevision['thresholds']['action']['balance']['profit']['package']['reference'] = str_repeat('f', 40);
+    foreach ([$legacyProfit, $differentRevision] as $historicalManifest) {
+        $bytes = ComparisonDigest::encode($historicalManifest);
+        DB::table('intelligence_tournament_runs')->where('run_id', $run->run_id)->update([
+            'manifest' => $bytes, 'manifest_sha256' => hash('sha256', $bytes),
+        ]);
+        $this->artisan('trademinator:tournament-dispatch', ['--eligible' => true, '--dry-run' => true])
+            ->expectsOutputToContain('Ready: kraken BTC/USD 1m')->assertSuccessful();
+        $this->assertDatabaseCount('tournament_distributed_runs', 1);
+    }
     $shortHistory = $manifest;
     unset($shortHistory['training_policy'], $shortHistory['comparison_version']);
     $bytes = ComparisonDigest::encode($shortHistory);
@@ -590,6 +604,7 @@ it('continues a frozen distributed run under its original selection policy', fun
     $manifest['distributed_policy']['version'] = $version;
     if ($version === TournamentBalanceComparison::DISTRIBUTED) {
         $manifest['thresholds']['action']['balance']['version'] = TournamentBalanceComparison::LEGACY_VERSION;
+        unset($manifest['thresholds']['action']['balance']['profit']);
     } else {
         unset($manifest['thresholds']['action']['balance']);
         $manifest['selection_policy'] = RelativePrimaryQuality::SELECTION_POLICY;
@@ -609,3 +624,25 @@ it('continues a frozen distributed run under its original selection policy', fun
         ->and(savedStep($job->stepId)->attempts)->toBe(1);
     expect(DB::table('intelligence_tournament_runs')->where('run_id', $id)->value('manifest'))->toBe($bytes);
 })->with(['durable-steps-v1', 'durable-steps-relative-v2', TournamentBalanceComparison::DISTRIBUTED]);
+
+it('keeps a worker with a different profit revision from committing a tournament result', function () {
+    $service = app(DistributedTournament::class);
+    $id = $service->start(distributedCohort());
+    $row = DB::table('intelligence_tournament_runs')->where('run_id', $id)->first();
+    $manifest = json_decode($row->manifest, true, flags: JSON_THROW_ON_ERROR);
+    $manifest['thresholds']['action']['balance']['profit']['package']['reference'] = str_repeat('f', 40);
+    $bytes = ComparisonDigest::encode($manifest);
+    DB::table('intelligence_tournament_runs')->where('run_id', $id)->update([
+        'manifest' => $bytes, 'manifest_sha256' => hash('sha256', $bytes),
+    ]);
+    $service->dispatch(1);
+    $job = stepMessages()[0];
+
+    $job->handle($service);
+
+    expect(savedStep($job->stepId)->status)->toBe('pending');
+    expect(savedStep($job->stepId)->last_error)->toContain('package revision');
+    expect(savedStep($job->stepId)->result)->toBeNull();
+    expect(DB::table('intelligence_tournament_runs')->where('run_id', $id)->value('manifest'))->toBe($bytes);
+    $this->assertDatabaseEmpty('intelligence_heads');
+});

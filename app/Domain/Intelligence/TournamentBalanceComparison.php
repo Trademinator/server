@@ -14,7 +14,9 @@ use Throwable;
 
 final class TournamentBalanceComparison
 {
-    public const VERSION = 'action-client-balances-v2';
+    public const VERSION = 'action-client-balances-v3';
+
+    public const PREVIOUS_VERSION = 'action-client-balances-v2';
 
     public const LEGACY_VERSION = 'action-client-balances-v1';
 
@@ -120,11 +122,12 @@ final class TournamentBalanceComparison
         }
     }
 
-    /** Keep the frozen manifest format and its historical reason codes unchanged. */
+    /** Freeze the installed accounting revision alongside the execution inputs. */
     private function snapshot(array $cohort, array $market): array
     {
         [$base,$quote] = explode('/', $cohort['symbol']);
-        $meta = ['version' => self::VERSION, 'initial_quote' => TournamentBalanceReplay::INITIAL, 'base_asset' => $base,
+        $meta = ['version' => self::VERSION, 'profit' => TournamentProfit::identity(),
+            'initial_quote' => TournamentBalanceReplay::INITIAL, 'base_asset' => $base,
             'quote_asset' => $quote, 'policy' => 'two_order', 'slippage_bps' => '5', 'minimum_profit' => '0', 'volume_participation' => '0.01'];
         if (! isset($market['rules'])) {
             return $meta + ['status' => 'unavailable', 'reason' => 'market_rules_unavailable'];

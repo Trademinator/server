@@ -17,6 +17,7 @@ use App\Domain\Intelligence\SignalDecisionMatrix;
 use App\Domain\Intelligence\TournamentBalanceComparison;
 use App\Domain\Intelligence\TournamentBalanceReplay;
 use App\Domain\Intelligence\TournamentComparison;
+use App\Domain\Intelligence\TournamentProfit;
 use App\Domain\MarketData\MarketPurge;
 use App\Domain\Research\DatasetStore;
 use App\Domain\Research\SemanticLabels;
@@ -409,6 +410,7 @@ it('releases incomplete sessions at seven days without discarding evidence or ch
 it('compares independent shadow wallets by realized sales using the tournament order and fee rules', function () {
     $policy = FairShadowPaper::policy([
         'status' => 'ready', 'version' => TournamentBalanceComparison::VERSION, 'initial_quote' => '1000',
+        'profit' => TournamentProfit::identity(),
         'policy' => 'two_order', 'base_asset' => 'XRP', 'quote_asset' => 'USD', 'slippage_bps' => '5',
         'minimum_profit' => '0', 'volume_participation' => '0.01',
         'rules' => ['fee' => '0.01', 'fee_side' => 'get', 'tick_size' => '1', 'amount_step' => '1',

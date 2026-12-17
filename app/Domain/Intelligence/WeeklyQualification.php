@@ -16,7 +16,7 @@ final class WeeklyQualification
         if ($session['status'] !== 'closed' || $m['version'] !== FairShadowSession::VERSION
             || $m['target'] !== 'action' || $m['decision_policy'] !== SignalDecisionMatrix::VERSION
             || ! $session['complete_paired_evidence'] || ! $session['history_integrity_current']
-            || ! $session['incumbent_still_current'] || $session['paper']['basis'] !== FairShadowPaper::EXECUTION
+            || ! $session['incumbent_still_current'] || ! FairShadowPaper::isBalanceExecution($session['paper']['basis'])
             || ! isset($session['paper']['accounts']['challenger'], $session['paper']['accounts']['incumbent'])) {
             return 'incomplete_or_invalid_evidence';
         }

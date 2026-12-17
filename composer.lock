@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "80138538803b1141733c8a9423b4870a",
+    "content-hash": "c8e5eb424419a1e8d0093a597b83f6f4",
     "packages": [
         {
             "name": "amphp/amp",
@@ -9613,6 +9613,53 @@
             "time": "2026-10-04T12:36:52+00:00"
         },
         {
+            "name": "trademinator/profit",
+            "version": "dev-main",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/Trademinator/profit.git",
+                "reference": "9ab396a4565a4591235f4bfb3b45f65ea55ae54a"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/Trademinator/profit/zipball/9ab396a4565a4591235f4bfb3b45f65ea55ae54a",
+                "reference": "9ab396a4565a4591235f4bfb3b45f65ea55ae54a",
+                "shasum": ""
+            },
+            "require": {
+                "ext-bcmath": "*",
+                "php": "^8.3"
+            },
+            "default-branch": true,
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Trademinator\\Profit\\": "src/"
+                }
+            },
+            "scripts": {
+                "test": [
+                    "@php tests/run.php",
+                    "@php tests/historical.php"
+                ],
+                "test:historical": [
+                    "@php tests/historical.php"
+                ],
+                "test:historical-sources": [
+                    "@php tools/compare-historical.php"
+                ]
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "Pure strict LIFO inventory, cost-basis and profit calculations for Trademinator.",
+            "support": {
+                "source": "https://github.com/Trademinator/profit/tree/main",
+                "issues": "https://github.com/Trademinator/profit/issues"
+            },
+            "time": "2026-12-16T23:16:41+00:00"
+        },
+        {
             "name": "vlucas/phpdotenv",
             "version": "v5.8.1",
             "source": {
@@ -13661,7 +13708,8 @@
     ],
     "minimum-stability": "stable",
     "stability-flags": {
-        "ccxt/ccxt": 20
+        "ccxt/ccxt": 20,
+        "trademinator/profit": 20
     },
     "prefer-stable": true,
     "prefer-lowest": false,
@@ -13674,5 +13722,5 @@
     "platform-dev": {
         "ext-pdo_sqlite": "*"
     },
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }

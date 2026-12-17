@@ -3,6 +3,7 @@
 use App\Domain\Intelligence\FairTournamentRanking;
 use App\Domain\Intelligence\TournamentBalanceComparison;
 use App\Domain\Intelligence\TournamentBalanceReplay;
+use App\Domain\Intelligence\TournamentProfit;
 
 function simulateActionBalances(string $actions, array $prices, array $rules = [], array $overrides = []): array
 {
@@ -12,9 +13,11 @@ function simulateActionBalances(string $actions, array $prices, array $rules = [
             'low' => (string) $price, 'high' => (string) $price, 'volume' => '10000', 'buy_limit' => '1000', 'delta' => '0'];
     }
 
-    return TournamentBalanceReplay::run(['status' => 'ready', 'rules' => $rules + [
-        'fee' => '0', 'fee_side' => 'get', 'tick_size' => '1', 'amount_step' => '1', 'min_amount' => '1', 'min_cost' => '1', 'min_price' => '0', 'risk_factor' => '0.25',
-    ], 'windows' => ['split' => $windows]], [['split_sha256' => 'split', 'status' => 'evaluated', 'balance_actions' => $actions]]);
+    return TournamentBalanceReplay::run(['status' => 'ready', 'version' => TournamentBalanceComparison::VERSION,
+        'profit' => TournamentProfit::identity(), 'base_asset' => 'XRP', 'quote_asset' => 'USD',
+        'minimum_profit' => '0', 'rules' => $rules + [
+            'fee' => '0', 'fee_side' => 'get', 'tick_size' => '1', 'amount_step' => '1', 'min_amount' => '1', 'min_cost' => '1', 'min_price' => '0', 'risk_factor' => '0.25',
+        ], 'windows' => ['split' => $windows]], [['split_sha256' => 'split', 'status' => 'evaluated', 'balance_actions' => $actions]]);
 }
 
 it('counts only the realized portion of completed sales and leaves open inventory untouched', function () {

@@ -68,8 +68,39 @@ It also uses and works alongside other Trademinator projects:
 - [Trademinator Client](https://github.com/Trademinator/client) — separate client-side execution component.
 - [Trademinator BCMath](https://github.com/Trademinator/bcmath) — shared arbitrary-precision mathematical helpers.
 - [Trademinator Indicators](https://github.com/Trademinator/indicators) — shared technical-indicator implementation.
+- [Trademinator Profit](https://github.com/Trademinator/profit) — shared strict LIFO eligibility, acquisition basis and realized profit.
 
 Public exchange connectivity is provided through [CCXT](https://github.com/ccxt/ccxt).
+
+### Shared profit accounting (P4)
+
+New tournament balance manifests use `action-client-balances-v3` and pin the
+`strict-lifo-v1` package identity from Composer. Tournament, daily, weekly and
+paired shadow replays use that engine. The Server still owns order sizing,
+exchange limits, slippage, liquidity and Main/Backup sequencing. New results retain
+the exact package revision, replay inputs, blocking reasons and remaining lot costs.
+The last consumption of a lot allocates its complete remaining cost.
+
+The lock file pins Profit to commit `9ab396a4565a4591235f4bfb3b45f65ea55ae54a`.
+Deploy with `composer install`, then restart queue workers on every Server worker
+host. No database migration or historical recalculation is needed. Workers reject
+a frozen shared-profit manifest when their installed package revision differs.
+Existing v1/v2 balance manifests and their shadows retain the pre-P4 arithmetic;
+saved results are not relabelled. Mixed accounting contracts cannot be ranked
+together. A completed legacy run does not suppress a new P4 run under `--eligible`.
+Client integration is P5; the older paper execution API is outside this integration.
+
+P6 removes the redundant local SELL fee calculation; the accepted shared synthetic
+sale supplies those fees. For cross-application validation, run
+`composer test:integrations -- /path/to/client /path/to/server` in the Profit
+checkout after applying P4/P5/P6 and installing both application lockfiles.
+The test checks wallets, realized profit, remaining basis and package identity.
+
+Focused validation:
+
+```bash
+php artisan test --compact tests/Unit/TournamentProfitTest.php tests/Unit/TournamentBalanceReplayTest.php tests/Feature/TournamentBalanceComparisonTest.php tests/Feature/DistributedTournamentTest.php tests/Feature/FairResearchTournamentTest.php tests/Feature/DailyTournamentTest.php tests/Feature/FairShadowSessionTest.php tests/Feature/WeeklyTournamentTest.php
+```
 
 ## Knowledge is not included
 
