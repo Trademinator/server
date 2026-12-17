@@ -9,6 +9,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\RecordNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use JsonException;
 use PDOException;
@@ -119,6 +120,14 @@ final class CommercialEntitlements implements MarketSubscriptionEntitlement
             return [];
         }
         try {
+            $instance = request()->header('X-Trademinator-Instance');
+            if ($instance !== null) {
+                abort_unless(Str::isUuid($instance), 422, 'A valid Client instance UUID is required.');
+                $snapshot = app(MarketHours::class)->snapshot($user, $instance);
+                $subscriptions = array_column(array_filter($snapshot['markets'], fn (array $market): bool => $market['permissions'][$paper ? 'paper_trading' : 'intelligence']), 'subscription_id');
+
+                return $user->subscriptions()->whereIn('market_subscription_id', $subscriptions)->pluck('market_id')->all();
+            }
             [$account, $access] = $this->effective($user);
             if ($paper && ! $access['paper']) {
                 return [];

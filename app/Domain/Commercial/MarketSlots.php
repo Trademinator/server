@@ -181,8 +181,7 @@ final class MarketSlots
     private function deactivate(User $user, string $marketId): void
     {
         $user->subscriptions()->where('market_id', $marketId)->where('active', true)->update(['active' => false]);
-        DB::table('commercial_accounts')->where('user_id', $user->getKey())->where('fallback_market_id', $marketId)
-            ->update(['fallback_market_id' => null, 'updated_at' => now()]);
+        // Preserve the explicit fallback selection and its rolling cooldown.
         $this->idleIfUnused($marketId);
     }
 
@@ -330,10 +329,6 @@ final class MarketSlots
                 $this->deactivate($user, $marketId);
                 $this->accounts->event($user, 'market.delisted', ['market_id' => $marketId]);
                 $user->notify(new CommercialNotice('Market delisted', $this->label($marketId).' is no longer listed. You can select another market.'));
-            }
-            if ($account->fallback_market_id && ! $this->readiness->ready($account->fallback_market_id)) {
-                DB::table('commercial_accounts')->where('user_id', $user->getKey())->update(['fallback_market_id' => null, 'updated_at' => now()]);
-                $this->accounts->event($user, 'fallback.cleared', ['market_id' => $account->fallback_market_id]);
             }
             $pending = $this->reservations($user)->orderBy('target_market_id')->get();
             foreach ($pending as $slot) {

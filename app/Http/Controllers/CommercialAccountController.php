@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Domain\Commercial\CommercialAccounts;
 use App\Domain\Commercial\CommercialEntitlements;
 use App\Domain\Commercial\CommercialSettings;
+use App\Domain\Commercial\CreditLedger;
+use App\Domain\Commercial\MarketHours;
 use App\Domain\Commercial\MarketReadiness;
 use App\Domain\Commercial\MarketSlots;
 use App\Domain\Commercial\OnboardingAllowance;
@@ -63,6 +65,8 @@ final class CommercialAccountController extends Controller
             ->orderBy('starts_at')->get(['type', 'starts_at', 'ends_at']);
 
         return view('commercial.account', [
+            'creditBalance' => app(CreditLedger::class)->balance($user),
+            'commercialMarkets' => DB::table('commercial_market_access')->where('user_id', $user->getKey())->orderBy('activated_at')->get(),
             'upcoming' => $upcoming,
             'scheduledGrant' => $upcoming->contains('type', 'scheduled'),
             'recoverUntil' => json_decode($account->recovery ?? 'null', true, flags: JSON_THROW_ON_ERROR)['until'] ?? null,
@@ -91,9 +95,22 @@ final class CommercialAccountController extends Controller
 
     public function fallback(Request $request): RedirectResponse
     {
-        $data = $request->validate(['market_id' => ['present', 'nullable', 'uuid']]);
+        $data = $request->validate(['market_id' => ['required', 'uuid']]);
 
         return $this->submit(fn () => $this->accounts->setFallback($request->user(), $data['market_id']), __('Fallback preference saved.'));
+    }
+
+    public function priority(Request $request, MarketHours $hours): RedirectResponse
+    {
+        $data = $request->validate(['ranks' => ['present', 'array', 'max:10000'], 'ranks.*' => ['nullable', 'integer', 'min:1', 'max:10000']]);
+        $ranks = array_filter($data['ranks'], fn ($rank): bool => $rank !== null);
+        if (count(array_unique($ranks)) !== count($ranks)) {
+            return to_route('subscription.index')->withErrors(['ranks' => __('Use a different priority number for each market.')]);
+        }
+        asort($ranks, SORT_NUMERIC);
+        $hours->prioritize($request->user(), array_keys($ranks));
+
+        return to_route('subscription.index')->with('status', __('Credit priority saved.'));
     }
 
     public function retain(Request $request): RedirectResponse

@@ -106,11 +106,25 @@ final class CommercialAccounts
     public function setFallback(User $user, ?string $marketId): void
     {
         $this->locked($user, function (object $account) use ($user, $marketId): void {
-            if ($marketId !== null && (! in_array($marketId, app(MarketSlots::class)->active($user), true)
-                || ! app(MarketReadiness::class)->ready($marketId))) {
+            if ($marketId === null) {
+                throw new InvalidArgumentException('Choose a replacement fallback; it cannot be cleared.');
+            }
+            if ($account->fallback_market_id === $marketId) {
+                return;
+            }
+            $delisted = $account->fallback_market_id !== null && DB::table('market_feeds')
+                ->where('market_id', $account->fallback_market_id)->where('status', 'delisted')->exists();
+            if (! $delisted && $account->fallback_changed_at !== null
+                && app(CreditLedger::class)->balance($user) === 0
+                && CarbonImmutable::parse($account->fallback_changed_at, 'UTC')
+                    ->addSeconds((int) config('commercial.fallback_switch_seconds'))->isFuture()) {
+                throw new InvalidArgumentException('Free fallback can be changed once every 24 hours.');
+            }
+            if (! in_array($marketId, app(MarketSlots::class)->active($user), true)
+                || ! app(MarketReadiness::class)->ready($marketId)) {
                 throw new InvalidArgumentException('Choose an active, production-ready fallback market.');
             }
-            DB::table('commercial_accounts')->where('user_id', $account->user_id)->update(['fallback_market_id' => $marketId, 'updated_at' => now()]);
+            DB::table('commercial_accounts')->where('user_id', $account->user_id)->update(['fallback_market_id' => $marketId, 'fallback_changed_at' => now('UTC'), 'updated_at' => now()]);
             $this->event($user, 'fallback.selected', ['market_id' => $marketId], $user->getKey());
         });
     }

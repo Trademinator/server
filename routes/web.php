@@ -42,7 +42,7 @@ Route::get('/', function () {
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::prefix('subscription')->name('subscription.')->middleware('throttle:45,1,commercial-account')->group(function (): void {
         Route::get('/', [CommercialAccountController::class, 'index'])->name('index');
-        foreach (['fallback', 'retain', 'replace', 'confirm', 'dismiss', 'schedule', 'cancel', 'resume', 'read', 'temporary'] as $action) {
+        foreach (['priority', 'fallback', 'retain', 'replace', 'confirm', 'dismiss', 'schedule', 'cancel', 'resume', 'read', 'temporary'] as $action) {
             Route::post($action, [CommercialAccountController::class, $action])->name($action);
         }
     });

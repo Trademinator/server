@@ -157,6 +157,9 @@ final class MarketHours
         $enabled = $user->suspended_at === null && $user->hasVerifiedEmail();
 
         return [
+            'fallback_market_id' => DB::table('commercial_accounts')->where('user_id', $user->getKey())->value('fallback_market_id'),
+            'ever_funded' => DB::table('commercial_credit_entries')->where('user_id', $user->getKey())->where('delta', '>', 0)->exists(),
+            'recent_activity' => DB::table('commercial_credit_entries')->where('user_id', $user->getKey())->orderByDesc('sequence')->limit(20)->get(['kind', 'delta', 'balance_after', 'reason', 'created_at'])->all(),
             'protocol_version' => 1, 'checked_at' => $now->toIso8601ZuluString(),
             'heartbeat_seconds' => (int) config('commercial.heartbeat_seconds'),
             'offline_grace_seconds' => (int) config('commercial.offline_grace_seconds'),
@@ -174,7 +177,7 @@ final class MarketHours
                     'owned_by_this_instance' => $owned, 'priority' => $row->priority === null ? null : (int) $row->priority,
                     'paid_until' => $row->paid_until === null ? null : CarbonImmutable::parse($row->paid_until, 'UTC')->toIso8601ZuluString(),
                     'paid' => $paid, 'free_fallback' => $free, 'online' => $online,
-                    'renewal_enabled' => $active && $online,
+                    'renewal_enabled' => $enabled && $sub !== null && $row->state === 'active' && $online,
                     'permissions' => [
                         'intelligence' => $active && ($paid || $free),
                         'paper_trading' => $active && ($paid || $free),

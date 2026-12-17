@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Domain\Commercial\CommercialAccounts;
 use App\Domain\Commercial\MarketHours;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 final class ClientCommercialController extends Controller
 {
@@ -50,6 +52,18 @@ final class ClientCommercialController extends Controller
         ]);
 
         return response()->json($hours->shutdown($request->user(), $data['instance_id'], $data['outstanding_market_ids']));
+    }
+
+    public function fallback(Request $request): JsonResponse
+    {
+        $data = $request->validate(['market_id' => ['required', 'uuid']]);
+        try {
+            app(CommercialAccounts::class)->setFallback($request->user(), $data['market_id']);
+        } catch (\InvalidArgumentException $error) {
+            throw ValidationException::withMessages(['market_id' => $error->getMessage()]);
+        }
+
+        return response()->json(['saved' => true]);
     }
 
     public function priority(Request $request, MarketHours $hours): JsonResponse

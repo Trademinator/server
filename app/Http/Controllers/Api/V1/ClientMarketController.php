@@ -19,8 +19,9 @@ final class ClientMarketController extends Controller
         $ids = app(CommercialEntitlements::class)->marketIds($request->user());
         $items = $access->subscriptions($request->user())
             ->orderByDesc('active')->orderBy('created_at')->get()->map(fn ($subscription): array => [
+                'market_id' => $subscription->market_id,
                 'subscription_id' => $subscription->getKey(),
-                'active' => $subscription->active && $this->visible($subscription, $ids),
+                'active' => $subscription->active && ($request->hasHeader('X-Trademinator-Instance') ? ! $subscription->pending_target : $this->visible($subscription, $ids)),
                 'exchange' => ['class' => $subscription->market->exchange->class, 'name' => $subscription->market->exchange->name],
                 'symbol' => $subscription->market->symbol,
                 'period' => $subscription->market->feed?->selected_period,
@@ -37,7 +38,7 @@ final class ClientMarketController extends Controller
         $visible = $this->visible($item, app(CommercialEntitlements::class)->marketIds($request->user()));
 
         return response()->json(['api_version' => 1, 'market' => [
-            'subscription_id' => $item->getKey(), 'active' => $item->active && $visible,
+            'subscription_id' => $item->getKey(), 'active' => $item->active && ($request->hasHeader('X-Trademinator-Instance') ? ! $item->pending_target : $visible),
             'exchange' => ['class' => $item->market->exchange->class, 'name' => $item->market->exchange->name],
             'symbol' => $item->market->symbol, 'tick_size' => $item->market->tick_size,
             'period' => $item->market->feed?->selected_period,

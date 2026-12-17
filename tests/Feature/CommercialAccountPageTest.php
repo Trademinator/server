@@ -96,8 +96,8 @@ it('saves a fallback from active eligible markets and allows a return to automat
 
     $this->actingAs($user)->post(route('subscription.fallback'), ['market_id' => $market])->assertRedirectToRoute('subscription.index');
     $this->assertDatabaseHas('commercial_accounts', ['user_id' => $user->getKey(), 'fallback_market_id' => $market]);
-    $this->post(route('subscription.fallback'), ['market_id' => null])->assertRedirectToRoute('subscription.index');
-    $this->assertDatabaseHas('commercial_accounts', ['user_id' => $user->getKey(), 'fallback_market_id' => null]);
+    $this->post(route('subscription.fallback'), ['market_id' => null])->assertSessionHasErrors('market_id');
+    $this->assertDatabaseHas('commercial_accounts', ['user_id' => $user->getKey(), 'fallback_market_id' => $market]);
 });
 
 it('records a downgrade selection and lets the customer cancel and resume future renewal without taking payment', function (): void {

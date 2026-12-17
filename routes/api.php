@@ -22,6 +22,7 @@ Route::prefix('v1/client')->middleware(['client-auth', 'throttle:120,1,client-ap
     Route::get('commercial', [ClientCommercialController::class, 'index']);
     Route::post('commercial/heartbeat', [ClientCommercialController::class, 'heartbeat']);
     Route::post('commercial/shutdown', [ClientCommercialController::class, 'shutdown']);
+    Route::put('commercial/fallback', [ClientCommercialController::class, 'fallback']);
     Route::put('commercial/priority', [ClientCommercialController::class, 'priority']);
     Route::post('commercial/markets/{subscription}/claim', [ClientCommercialController::class, 'claim'])->whereUuid('subscription');
     Route::put('commercial/markets/{market}/state', [ClientCommercialController::class, 'stop'])->whereUuid('market');
