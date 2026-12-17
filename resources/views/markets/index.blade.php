@@ -189,6 +189,9 @@
                             @endif
                         </span>
                         {{ $group['name'] }}
+                        @if (! $group['available'])
+                            <span class="market-badge">{{ $catalogueError ? 'Availability unverified' : 'Exchange unavailable' }}</span>
+                        @endif
                         <span class="market-group-count">{{ $group['subscriptions']->count() }} {{ $group['subscriptions']->count() === 1 ? 'market' : 'markets' }}</span>
                         <span class="market-group-chevron" aria-hidden="true"></span>
                         </button>

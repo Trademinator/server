@@ -39,7 +39,7 @@ final class CcxtAdapterInspector
             'logo' => $description['urls']['logo'] ?? null,
             'required_credentials' => array_keys(array_filter($description['requiredCredentials'] ?? [])),
             'source_files' => $files,
-            'source_fingerprint' => self::fingerprint($files),
+            'source_fingerprint' => AccessFingerprint::of(new ReflectionClass($client)),
         ];
     }
 

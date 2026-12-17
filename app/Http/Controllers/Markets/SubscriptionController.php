@@ -69,6 +69,7 @@ final class SubscriptionController extends Controller
                 return [
                     'exchange_id' => $exchange->exchange_id,
                     'name' => $choice['label'] ?? $exchange->name,
+                    'available' => $choice !== null,
                     'logo_url' => $choice['logo_url'] ?? null,
                     'subscriptions' => $items->sort(fn (MarketSubscription $a, MarketSubscription $b): int => strcasecmp($a->market->symbol, $b->market->symbol)
                         ?: strcasecmp($a->market->feed->selected_period ?? '', $b->market->feed->selected_period ?? '')

@@ -127,6 +127,7 @@ it('fetches one normalized history page with adapter bounds without saving befor
     'generic' => ['kraken', []],
     'Bitso end in milliseconds' => ['bitso', ['end' => 1_700_005_400_000]],
     'Coinbase until in milliseconds' => ['coinbase', ['until' => 1_700_005_400_000]],
+    'ZebPay until in milliseconds' => ['zebpay', ['until' => 1_700_005_400_000]],
     'NDAX overlap and explicit ToDate' => ['ndax', ['FromDate' => '2023-11-14 22:12:20', 'ToDate' => '2023-11-14 23:43:20']],
 ]);
 
@@ -182,6 +183,7 @@ it('reads generic reconstruction evidence as decimal strings with bounded adapte
 })->with([
     'generic' => ['kraken', []],
     'Coinbase until' => ['coinbase', ['until' => 1704069900000]],
+    'ZebPay until' => ['zebpay', ['until' => 1704069900000]],
     'NDAX overlap and ToDate' => ['ndax', ['FromDate' => '2024-01-01 00:25:00', 'ToDate' => '2024-01-01 00:45:00']],
 ]);
 

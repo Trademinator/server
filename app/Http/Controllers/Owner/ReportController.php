@@ -6,6 +6,7 @@ use App\Domain\Features\FeatureEngine;
 use App\Domain\Intelligence\CoinGeckoReadiness;
 use App\Domain\Intelligence\KnowledgeWaterfall;
 use App\Domain\Intelligence\ModelStore;
+use App\Domain\MarketData\ExchangeAvailability;
 use App\Domain\Operations\FailedJobMarketContext;
 use App\Domain\Operations\GeoLocation;
 use App\Domain\Operations\QueueBacklog;
@@ -27,7 +28,7 @@ use Throwable;
 
 class ReportController extends Controller
 {
-    public function index(GeoLocation $geo, CoinGeckoReadiness $contextReadiness): View
+    public function index(GeoLocation $geo, CoinGeckoReadiness $contextReadiness, ExchangeAvailability $availability): View
     {
         $users = User::query()->toBase()->selectRaw('COUNT(*) AS total, COUNT(email_verified_at) AS verified, COUNT(suspended_at) AS suspended')->first();
         $subscriptions = MarketSubscription::query()->where('active', true)->count();
@@ -57,7 +58,9 @@ class ReportController extends Controller
         $latestModel = DB::table('intelligence_models')->max('created_at');
         $geoStatus = $geo->status();
 
-        return view('owner.overview', compact('users', 'subscriptions', 'feeds', 'overdue', 'modelTotals',
+        $exchangeAvailability = $availability->report();
+
+        return view('owner.overview', compact('exchangeAvailability', 'users', 'subscriptions', 'feeds', 'overdue', 'modelTotals',
             'traffic', 'latestPull', 'latestModel', 'geoStatus'));
     }
 

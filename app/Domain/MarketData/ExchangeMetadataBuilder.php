@@ -10,7 +10,7 @@ use Symfony\Component\Process\Process;
 /** Refreshes facts automatically; only matching source reviews confer trust. */
 class ExchangeMetadataBuilder
 {
-    public const SCHEMA = 2;
+    public const SCHEMA = 3;
 
     public function build(string $project): array
     {
@@ -65,6 +65,12 @@ class ExchangeMetadataBuilder
         if (! in_array($markets, $states, true) || ! in_array($candles, $states, true)
             || empty($review['evidence']) || empty($review['note'])) {
             return self::unknown('invalid_review');
+        }
+        if (($review['unsupported'] ?? false) === true) {
+            return self::unknown('integration_unsupported') + ['detail' => $review['note']];
+        }
+        if (($entry['spot'] ?? true) === false) {
+            return self::unknown('spot_unsupported');
         }
         // Unsupported unified methods do not establish a public OHLCV service.
         $state = match (true) {
@@ -123,7 +129,7 @@ class ExchangeMetadataBuilder
             if (isset($old[$id]) && ($old[$id]['source_fingerprint'] ?? null) !== ($entry['source_fingerprint'] ?? null)) {
                 $changed[] = $id;
             }
-            if ($entry['access']['state'] === 'unknown' && $entry['access']['reason'] !== 'ohlcv_not_supported') {
+            if ($entry['access']['state'] === 'unknown' && ! in_array($entry['access']['reason'], ['ohlcv_not_supported', 'spot_unsupported', 'integration_unsupported'], true)) {
                 $pending[] = $id;
             }
         }

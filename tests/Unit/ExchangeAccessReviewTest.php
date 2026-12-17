@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\MarketData\AccessFingerprint;
 use App\Domain\MarketData\CcxtAdapterInspector;
 use App\Domain\MarketData\ExchangeMetadataBuilder;
 use ccxt\Exchange;
@@ -78,5 +79,37 @@ it('publishes an explicit unknown result when an adapter inspection fails', func
         unlink($project.'/scripts/build-exchange-metadata.php');
         rmdir($project.'/scripts');
         rmdir($project);
+    }
+});
+
+it('preserves unrelated edits but invalidates inherited signing, discovery, endpoint and candle changes', function () {
+    $class = 'OfflineAdapter'.bin2hex(random_bytes(6));
+    $path = tempnam(sys_get_temp_dir(), 'access-review');
+    $source = str_replace('OfflineAdapter', $class, <<<'SOURCE'
+<?php
+class OfflineAdapterBase {
+    public function sign() { return $this->credentials(); }
+    public function credentials() { return 'unsigned'; }
+    public function fetch_markets() { return 'symbols'; }
+    public function withdraw() { return 'unrelated'; }
+}
+class OfflineAdapter extends OfflineAdapterBase {
+    public function fetch_ohlcv() { return $this->publicBars('candles'); }
+    public function publicBars($path) { return 'endpoint'; }
+}
+SOURCE);
+    try {
+        file_put_contents($path, $source);
+        require $path;
+        $fingerprint = fn () => AccessFingerprint::of(new ReflectionClass($class));
+        $before = $fingerprint();
+        file_put_contents($path, str_replace('unrelated', 'another operation', $source));
+        expect($fingerprint())->toBe($before);
+        foreach (['unsigned', 'symbols', 'candles', 'endpoint'] as $target) {
+            file_put_contents($path, str_replace($target, 'changed', $source));
+            expect($fingerprint())->not->toBe($before);
+        }
+    } finally {
+        unlink($path);
     }
 });

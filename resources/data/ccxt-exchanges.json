@@ -1,8 +1,8 @@
 {
-    "schema": 2,
+    "schema": 3,
     "ccxt_version": "dev-trademinator-4.5.94-composer",
     "ccxt_reference": "3b6820067fccdfd1fe8a47dc7f269b0e117d234a",
-    "reviews_sha256": "34c078fedcf2215c31298ebbd4af3295fd203910e4e034dfbd1c0014e37b2372",
+    "reviews_sha256": "c014e54605c4e5ac928d827f18a59477c5376612e13368c439795a10854968fd",
     "exchanges": {
         "alpaca": {
             "name": "Alpaca",
@@ -38,7 +38,7 @@
                 "php/abstract/alpaca.php": "c7f44d34783208675eb9ef118868cb09801cc72a80b94aa7bf7eabf0887a619f",
                 "php/alpaca.php": "3abc5b0602bb19edecce0dc49eab1429018256f34a025ba7c9ef059fad9a280f"
             },
-            "source_fingerprint": "5ceca5a6c7ba50a53e7cd7242e19e314ea567648e60864c1c8e09ec58fc6e010",
+            "source_fingerprint": "38d59efffcedd7069c6d4bad238d44a2073e191362881ea2f1ebebc422b53080",
             "access": {
                 "state": "authentication_required",
                 "markets": "authentication_required",
@@ -76,12 +76,12 @@
                 "php/abstract/apex.php": "75e4b98c7d63e48ed577d0d19cbfa84f8212fc0b96939a58f301f5fa7a11ae17",
                 "php/apex.php": "440aa16911746342b732956f0f4d15a4801beac47e1a580800abafa8a0afc429"
             },
-            "source_fingerprint": "53cac4e4a641715cca9043cfd436419bda0b0247278a8749651759ef9301d8ee",
+            "source_fingerprint": "3357c950ce9ab3ddf7241383925a0bf364ebc0fed390a579be49961dd209c8ce",
             "access": {
-                "state": "public",
-                "markets": "public",
-                "candles": "public",
-                "reason": "source_reviewed"
+                "state": "unknown",
+                "markets": "unknown",
+                "candles": "unknown",
+                "reason": "spot_unsupported"
             }
         },
         "aster": {
@@ -117,12 +117,12 @@
                 "php/abstract/aster.php": "ad6e297756b01c46f479883a2b9fcd7e04cd68ee1d507616563c03386526f9ac",
                 "php/aster.php": "036af8ef8d1ab9883752e2895cec2001bcda84536a6df9dceb00dba3c02bcd88"
             },
-            "source_fingerprint": "be23ff21ca0b5a3ac7931c71998d14cfb77220bda90690125e318c1fae4cac9d",
+            "source_fingerprint": "549b4c6682d9b67b702a879782e5cd9856a856d0dbda446648535bcd463164df",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "backpack": {
@@ -159,12 +159,12 @@
                 "php/abstract/backpack.php": "90fba7b0279bd750ee3792b19ee7ae124762db7e2b548678cd229c5c51eca8d8",
                 "php/backpack.php": "cdf3a3e1720f9259cd1246f662bdef227bd36600e46baab76acd8963cf373e82"
             },
-            "source_fingerprint": "5bc2c1f41893c9032d08ca8526f7772beb9d6408ca551dc91e23442bac8b2a6e",
+            "source_fingerprint": "880cce8439ce3e7a3505583af5fd7eb237a754159928e75e5dfe978481a6f0d8",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "bequant": {
@@ -198,12 +198,12 @@
                 "php/bequant.php": "1c47e7cf048642c752d78e68e28721247bdb98bee4a0d28b6796f939c543aade",
                 "php/hitbtc.php": "b1ed5ace6dc3fc0c70012466471298e2784f0378df98065bef43f7110f392a59"
             },
-            "source_fingerprint": "bbcee552dbe92b2cbd46b040e0b916064aab2066eb3494ca13513ff0a711fdb9",
+            "source_fingerprint": "795edd71c1b4a7d355d994f58633120413e7fc4a4c20c151807bc66ee8adc7b3",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "bigone": {
@@ -237,12 +237,12 @@
                 "php/abstract/bigone.php": "b44d17e152dac13bf8daa9358ddd1c7b11793c3b8549484adaf5b18b9e9935f0",
                 "php/bigone.php": "8973742cb3b6b1243a3c6f4fbed89297443a1632395519d3863ff4f68ce64f22"
             },
-            "source_fingerprint": "1aac1795b94b5d4908ca80329164923618e741e4982affc8269aea778488a645",
+            "source_fingerprint": "29d425c2a785d07d83c753bb0e9137f8b42c52d6553484dc8a19914ea9128472",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "binance": {
@@ -278,7 +278,7 @@
                 "php/abstract/binance.php": "cdca41019d6531cd187824785f8da75c4a61b76556664e41e950f73db61f4b89",
                 "php/binance.php": "6a2477b3ab32841eb34e56648b53d88716a52b7ba595f80d51c59bb9b190f3c9"
             },
-            "source_fingerprint": "be666009871133f505b29442e7033583bd0945a9ed390c8bbe69e4b3ae801823",
+            "source_fingerprint": "c6a8cc8b7b8759102966e64ae70bd9bfba4959ebe552bd2694a2b05e7d5e6f9c",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -321,12 +321,12 @@
                 "php/binance.php": "6a2477b3ab32841eb34e56648b53d88716a52b7ba595f80d51c59bb9b190f3c9",
                 "php/binancecoinm.php": "9a46d96433003a11777923eba0fb998a513b69316223fcf7c5ede8876033d97e"
             },
-            "source_fingerprint": "3911b9dced1c77b6e24010ae0600cabd40fed574af72bccabb45cff35aaf4700",
+            "source_fingerprint": "06a5d76bd5f76ec758fc9e958aecfdff02075f9d685e60b6d93f1942988fe82b",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "spot_unsupported"
             }
         },
         "binanceus": {
@@ -366,12 +366,12 @@
                 "php/binance.php": "6a2477b3ab32841eb34e56648b53d88716a52b7ba595f80d51c59bb9b190f3c9",
                 "php/binanceus.php": "99d64d2e95b9889d7c2f068eab189927611656b1c22a1eff6b70a8d67b7420ed"
             },
-            "source_fingerprint": "05cb3adc721943ebee3e8e87d66b49cbf408654ba88fb0dfbb17364cd2b6b709",
+            "source_fingerprint": "2eb5b0e987a99c2faabe9e37750fd62bff9ef20aca7d9346fc8e8201e1bacc9e",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "binanceusdm": {
@@ -409,12 +409,12 @@
                 "php/binance.php": "6a2477b3ab32841eb34e56648b53d88716a52b7ba595f80d51c59bb9b190f3c9",
                 "php/binanceusdm.php": "1967fc216b8ae959b5ac51f4f83cde052c36acd04bf0375eac56427b31a533f7"
             },
-            "source_fingerprint": "7759bb033f42719aee14ac22c4c8e36d7a7470258bc764c4483fb7a315931fe8",
+            "source_fingerprint": "102e3192fc743fa1547adabf68e763b68cad2d009285c6a54f51e0359e299460",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "spot_unsupported"
             }
         },
         "bingx": {
@@ -450,12 +450,12 @@
                 "php/abstract/bingx.php": "595adcc57ac1977e43ae97fdf38fc1962ecd0555dedaf370e53753123b5ce408",
                 "php/bingx.php": "c74a9404f08247fd12da32a45559db9f87eab51c3c25391745b05f4d633a2885"
             },
-            "source_fingerprint": "57fb67e76480b5987b95d61e7a37d27176e1dc1fdb482ca5dc94c9bb0ff72be8",
+            "source_fingerprint": "298ab4f22370a4b7e996ec4ab4d1d3d5c9cd854d5376ac65c94b0ec5241649f7",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "bit2c": {
@@ -476,12 +476,12 @@
                 "php/abstract/bit2c.php": "dc60810c74241155b71d9876ec03892a2f5a4ee00e9a0b529a087a69bb2e2198",
                 "php/bit2c.php": "7793f406d4fb9cb900c5e5f21047fd7eecef642d6a3521daabc9537e7e77711e"
             },
-            "source_fingerprint": "37e29027b4141ab60f61f0695cbd124975f2137962a89f2201a9410ec79550bf",
+            "source_fingerprint": "34fdedfcf89f7269137d33f88259b18316a9c18997a7e404287c50338c26e956",
             "access": {
                 "state": "unknown",
-                "markets": "unknown",
+                "markets": "public",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "ohlcv_not_supported"
             }
         },
         "bit2me": {
@@ -510,12 +510,12 @@
                 "php/abstract/bit2me.php": "0ad34844d9857b199fa273db4c95bbfd419655f26766caf6ad52d7940e28d58c",
                 "php/bit2me.php": "ac981f20a637d316a4155f55718ee9c4c9f90a90a01ba1d2c9867043eec542b1"
             },
-            "source_fingerprint": "006f0da60ed440b48dd39015e086454798d050a70c87ef07a91159a8301dacb5",
+            "source_fingerprint": "d585f758f49ae72bb8e7837b5be3f8be7acde675adb05b9e6f76e8b8a53778b7",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "not_reviewed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "bitbank": {
@@ -547,12 +547,12 @@
                 "php/abstract/bitbank.php": "fb5a197d281a122b175dfe713977d97a9c0c5bc5f9d0ac610b9c9925b07ba2b1",
                 "php/bitbank.php": "a44ec4018cd4e0005c45a85b8ab510885ab3f4d096dc0e1b122d53d52872a60e"
             },
-            "source_fingerprint": "12743efac9813e7584175b87a3abf4cc36ddd8d24308c086ef1dbd51c77c8e0d",
+            "source_fingerprint": "5f9bc5f927ffe616bad51a1b63a9c9b995fd34cd19093287133cb11e9f47ed18",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "bitbns": {
@@ -573,12 +573,12 @@
                 "php/abstract/bitbns.php": "4939670dd42ff7b91baf162b4e3c3c256594039e7270299e15ac95a0bcd10fdc",
                 "php/bitbns.php": "cb050bb4d7aa96d5892b35a760d647b210e72618574891feebfba54db87fefaf"
             },
-            "source_fingerprint": "7c5d02d1217f0fe19b46089adc16528b37d00151f7c5660b84d9f9b5cd7af794",
+            "source_fingerprint": "6410cfcf2cf4be19c2f295613844e6c28c2f841c23dd7de3e811a05554160a52",
             "access": {
                 "state": "unknown",
-                "markets": "unknown",
+                "markets": "public",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "ohlcv_not_supported"
             }
         },
         "bitfinex": {
@@ -613,12 +613,12 @@
                 "php/abstract/bitfinex.php": "ffd43d1f6d0961f9f52cc44c52691d515c75b16dbb2ef0064d69533f903e53e4",
                 "php/bitfinex.php": "781be620da4709693e68ed86fb75a79dd445826d05cbce1f54a77e2c38e96ab0"
             },
-            "source_fingerprint": "799aab4ebb14dfd1990abbc9847aff0af34577303e82934ec8e90912ff28b3da",
+            "source_fingerprint": "98d02237a62b74147edd1cb24f50afb437b25791d385271b6c4e380138e68578",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "bitflyer": {
@@ -639,12 +639,12 @@
                 "php/abstract/bitflyer.php": "a0b2f05cb0c7877ae5393a0fc74a02a9aed044cf2062467764cf0ea6e552e581",
                 "php/bitflyer.php": "d3747d38be7df5eab4e08fa933873ea1daf5be33934ff3a1c4a1e19fb2114450"
             },
-            "source_fingerprint": "09035e4117f09304136ba48a1b6b374f3a540c5d375ce0441b2fd7604a415f21",
+            "source_fingerprint": "0f80bd5d0ce5c4f8d85860692e404e8a374173482fe566bf81caf36da533f56b",
             "access": {
                 "state": "unknown",
-                "markets": "unknown",
+                "markets": "public",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "ohlcv_not_supported"
             }
         },
         "bitget": {
@@ -681,12 +681,12 @@
                 "php/abstract/bitget.php": "dc30fd0a2d9d44d78e236d2f7a846c094d8a7472b1e9dbac0fc5138991a6f608",
                 "php/bitget.php": "00bd6930e53570c3cdc0dee60c16a0f1033b1416e3d43e1ea3b29d0f601ce846"
             },
-            "source_fingerprint": "ddcdac912606e54cfad669a2733764905b1e1e3b7ff29cef5ddfe415e158eca4",
+            "source_fingerprint": "55bcca11231acb1bb3fda26ef6af35d39d07410a12c1479aa8af44eab7e91840",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "bithumb": {
@@ -719,12 +719,12 @@
                 "php/abstract/bithumb.php": "6e7c37b1d7d015053c621ce6178fbc1660fc937b9fa1c66d3788fdcc18973deb",
                 "php/bithumb.php": "f0ee930b70dbf9c18fa752e528dff6f2da758b3e482e5a0e2692e13984c3982b"
             },
-            "source_fingerprint": "195a09706cff52b90b55d90a2571c9874e57d0e1aff4ae8e087701cff0502c04",
+            "source_fingerprint": "9ed0c516fde34191d530a11d6ad21d2b8f5f1e7ed1d375e1211d2dc613313029",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "bitopro": {
@@ -757,12 +757,12 @@
                 "php/abstract/bitopro.php": "66286fa21c067fa4468d443da929c66f72f222c98ed911ba2eca2ff3d1ea9f60",
                 "php/bitopro.php": "185dcc72d4359f00e8a9865ab2be8335d1250747cf9a380c292e0b422554f03c"
             },
-            "source_fingerprint": "e9ff99182c550aa5209c6f08777aa0c0420b2ce8e334e8e873460c4f0db872cd",
+            "source_fingerprint": "8e4279536d0388a925782f416013b672eb6400ac7a2c582e5c78735eef1e4bb2",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "bitrue": {
@@ -793,12 +793,12 @@
                 "php/abstract/bitrue.php": "887d4d236ef30104708cec0892ba0702b107e22b1aa18b778c8b2a8435a06003",
                 "php/bitrue.php": "bd2d20b179cd73d444d10f0a918f2a76bf4f82785941a04341fa9e150af9c853"
             },
-            "source_fingerprint": "3d3e3677d81496ff089051e788441e387f9dd01bc1eb182b168965ed3d116b04",
+            "source_fingerprint": "58dfe9e542f49cb1ffe04f58ce6a4e1f5aa09345f8307f5dbdad4f5d82183fa8",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "bitso": {
@@ -829,7 +829,7 @@
                 "php/abstract/bitso.php": "d67d1540ca9841016174bff990f4838f44c3d54529825831417d0a000ec9b856",
                 "php/bitso.php": "bcaabd790a36df5a8d1662b3c12f8d41fd26970ba56a3f43a3f1a3d6ae7fa32f"
             },
-            "source_fingerprint": "d893205e783031eccaf384aca17c3e887347734c3995089e44c29a00f7648d9b",
+            "source_fingerprint": "7e79bb0f2f367ae639abfa696a86a509acc48625c7d5a9c11c8851eb6f3b625c",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -868,12 +868,12 @@
                 "php/abstract/bitstamp.php": "7820fa7bd99322dda4e27bbc47e3aefae174b67a855a3cca0d6222431787c7f7",
                 "php/bitstamp.php": "b5201764112018da77aaf2d93ccec320027544f4a6ccafee1da9d5ee7ed872a3"
             },
-            "source_fingerprint": "cb279cdcb1d36db9ed81880a7fb06e3a47a554f7d3dae2968054e2aebe38c5d3",
+            "source_fingerprint": "5ec6f442896d3bfb57912f13e1340c5b179da5cf78c43a94307819281b2a9c6d",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "bitteam": {
@@ -900,12 +900,12 @@
                 "php/abstract/bitteam.php": "f755ebd98f8988b854ea414bdd094b7917b40bea65d797bf59ca3f4ed415f456",
                 "php/bitteam.php": "ec2c0559d47e139a311fae685423132008128863e8704f0caeafd8f4db224c10"
             },
-            "source_fingerprint": "f30d7f88dfc5ed1bf4820bce5653a34e0493f7434622221d3697dadeb7b026f3",
+            "source_fingerprint": "5421b7980f1d5c6468e40dfee0fdd2f48d82e23f9964ffbabffbe8303c252d35",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "bittrade": {
@@ -937,12 +937,12 @@
                 "php/abstract/bittrade.php": "432befba8c2db5e1a0847cd49803d7596a6ba98519bda69ec5b38ab67c1cc613",
                 "php/bittrade.php": "8743be1beecf9b769bfedfbc05fcb2e7db15812a1a2ddeb362c63de5fa03930b"
             },
-            "source_fingerprint": "cea6d9f6b4c70d3d4e26e08141d4a75ad82cdceb2905c94a6a73962f76d695e7",
+            "source_fingerprint": "a3f5ecd728c9efe1614eaa07d830982bf19c0bd4c9d2d5fb91484399facd8062",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "bitvavo": {
@@ -975,12 +975,12 @@
                 "php/abstract/bitvavo.php": "f18573378072e9449b5c6a11d0b52468d9d872e2b3684db038557194f444918d",
                 "php/bitvavo.php": "cfd01d3d799e026d3a5f882c7df685d693ab3da547f69b4ac0c8585864d840f4"
             },
-            "source_fingerprint": "f750dd542ae86975cc51321563c87e9435a50e837d15b8477b1f71bdea0107b0",
+            "source_fingerprint": "7f42993ea9eae518b950e36507e7033594e6dc831124212c0865cd9d1ea88677",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "blockchaincom": {
@@ -1000,12 +1000,12 @@
                 "php/abstract/blockchaincom.php": "6f8db8a612d5cd35f42ab4a965e419cf480811fd29644a37f27b2177d43fd5e4",
                 "php/blockchaincom.php": "9c7e9782c6664a18a2570cfc064011a965692767da7d44d2a903f3053aaaa8aa"
             },
-            "source_fingerprint": "28815212070122998730da6f96bde3b7573b518274cb8d61af11f8559d8680fd",
+            "source_fingerprint": "324da62d8b204a6e1f95f24660ab7c1b0175d9c82baaa8607906442ce19f6185",
             "access": {
                 "state": "unknown",
-                "markets": "unknown",
+                "markets": "public",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "ohlcv_not_supported"
             }
         },
         "blofin": {
@@ -1043,12 +1043,12 @@
                 "php/abstract/blofin.php": "71b6cad69a8a3049c1018ad607596edc50f0c597903c26298ed88e00b3f3707a",
                 "php/blofin.php": "bb36339d4326898bdd1f38e8bd1d124f2c80f17f62432285352ca374c38180ba"
             },
-            "source_fingerprint": "09642b59b9c2d9a24c99cf0be94936df2b6c8f4e5bec05bb166bc269d716ea5e",
+            "source_fingerprint": "37102df6b275402aa9eec6ef9eaa5e40e27429d5d5daf1fef300a40dfe407f28",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "spot_unsupported"
             }
         },
         "btcbox": {
@@ -1069,12 +1069,12 @@
                 "php/abstract/btcbox.php": "2d5388b282ccd6bd4d5e6469058ae9c7172e814b584c936ec54b41a35b0d686c",
                 "php/btcbox.php": "dd2e19a670ad3f4d7c0295e301df2c13150a714b1f4d538423740d60d76c7307"
             },
-            "source_fingerprint": "a0219937f84b4cba039b4837404fbe36316b865f751c650c8940c80d836da37a",
+            "source_fingerprint": "30214e25872eeb03eb18dac2cc729f81bd1d84f2aaece981bca3dbad9af8382a",
             "access": {
                 "state": "unknown",
-                "markets": "unknown",
+                "markets": "public",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "ohlcv_not_supported"
             }
         },
         "btcmarkets": {
@@ -1099,12 +1099,12 @@
                 "php/abstract/btcmarkets.php": "678f594bac35a14df129eb833d812bf821afd970e62107b84d4279c74137f0fd",
                 "php/btcmarkets.php": "55c202ece76265a527f163fe9cd227b8bb0490b2092df595942b76b1812b8efc"
             },
-            "source_fingerprint": "f2a0f0af679f4e93c2260f62dbc80ffaa2f90e2db44bb6de631502360c8e2bfe",
+            "source_fingerprint": "01d3f75fcf6c9e4e46d71c9333539e172226b051601695e83422d17679949437",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "btcturk": {
@@ -1134,12 +1134,12 @@
                 "php/abstract/btcturk.php": "e62342d837d70cec03f3777d18dc6cd42a33ee87f6a230c8ac6a7feabdd990cd",
                 "php/btcturk.php": "ed8afdcaf645c3e96941b6d3b3e73ea76f1e6d4934c7b60d079f45d5184ba797"
             },
-            "source_fingerprint": "3362fc7f5545a3ff7ed9a44d3321c8b9527cc743072215513bf3cc3269dd7bce",
+            "source_fingerprint": "4fbe2b43daa4bf570bc6a33e13378a017c1607ee06bd2014aa4f55740cde5266",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "btse": {
@@ -1171,12 +1171,12 @@
                 "php/abstract/btse.php": "06bd6340cb629784742613541a754afc2de1f9d8105a87baed2a9a27f8422ab8",
                 "php/btse.php": "3f990e185cfab8ac547c24f85711e2f44219064b5ee6e447c1cc893c00bd74b1"
             },
-            "source_fingerprint": "ccf982ddf82bd4894badcaeb0cbbfffb886a54857adfc8392e220b6e1ee1a8d5",
+            "source_fingerprint": "9cbd04afc354732c6ac4f766c5d3f36654d0a8596321c62c2c4f55683ad69e04",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "not_reviewed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "bullish": {
@@ -1205,12 +1205,12 @@
                 "php/abstract/bullish.php": "8ca6033e1078519221240bfd5c5c671365fb3dc36b2ebfe2a773ebcd8e0ac6d8",
                 "php/bullish.php": "afedc9df58f7ccf477839b4190596eefd010f7de645944f6912e8d098a3c2864"
             },
-            "source_fingerprint": "a3d470560a64db8badeb2b512cdedf53f9c7dc3c91c66a21db15048ac6e1a0eb",
+            "source_fingerprint": "62679f07333cf49b85ac7dcd161032829551e438755081c7cb27b5b455736173",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "bybit": {
@@ -1245,12 +1245,12 @@
                 "php/abstract/bybit.php": "87e50a538873a292477de7eac10088a7671b4225d0e42cf0766109e27bc8b82a",
                 "php/bybit.php": "7e689685dfe7c2d4d4fb5b1f310ea30024fbca7207436773bbd56cc29c78da99"
             },
-            "source_fingerprint": "91999a8831d9a99f6ce253d323e04a868fbe67e43d1526689b4602e50e7e3bc0",
+            "source_fingerprint": "21b3acf3c8b7782b3afe5f67ada803b80b5f7e5a20f347b76a124cb9c4781016",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "bybiteu": {
@@ -1287,12 +1287,12 @@
                 "php/bybit.php": "7e689685dfe7c2d4d4fb5b1f310ea30024fbca7207436773bbd56cc29c78da99",
                 "php/bybiteu.php": "49a3a090608ebd574309e0b21850859a0e621c152e37c12388dcbd5db4691f68"
             },
-            "source_fingerprint": "6fa884b7237c50791642d2261715eacd1b7a89c145c6d73ca48b4db7b3d14252",
+            "source_fingerprint": "12bf47e722293adcff91afdfd9f4ec8085133c919f18d0da8f7e7de22054912f",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "bybitid": {
@@ -1329,12 +1329,12 @@
                 "php/bybit.php": "7e689685dfe7c2d4d4fb5b1f310ea30024fbca7207436773bbd56cc29c78da99",
                 "php/bybitid.php": "9227d0d15de81aac2a5d61ead012161cc5bc9b7687c931bfa20cc71a71ef459f"
             },
-            "source_fingerprint": "2157ea82a89c4e3fb5ac214d4a70446a657782d252d7e8d7325029c4aec4185b",
+            "source_fingerprint": "69d4bdf25ec0a7d455f58d7cbf4379aed6ea06605a32429e6c94fbbae86808bd",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "not_reviewed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "cex": {
@@ -1367,12 +1367,13 @@
                 "php/abstract/cex.php": "fb9d09c4af0ed6ba63aee7ced6f11f7c8b3c5e8afb850edaf0ddf5089ee7e5eb",
                 "php/cex.php": "5343f75b3dc1cf53e6e03cdbda1ccb23343a14103117ca5e1471785d08b99ae4"
             },
-            "source_fingerprint": "099c870755c93bc2fefedd34796035fdb063bfa9d42c6d26f3e8c0f8903d3d1c",
+            "source_fingerprint": "496b4a3f5c7bcd7ee8048ca8a30c53d4f5030e63ad2bba6be6253e95bea89c84",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "integration_unsupported",
+                "detail": "Requires a bid or ask series instead of trade candles."
             }
         },
         "coinbase": {
@@ -1402,7 +1403,7 @@
                 "php/abstract/coinbase.php": "9edcf047dd726da664783db9b3a4479295bd2f1fccdf641a08f52e18550cf4a7",
                 "php/coinbase.php": "9eb394f3f32187a9f8b97af2f2c22bfa6bf024652fc5481413d46a14d7632c4a"
             },
-            "source_fingerprint": "d6600860c5a744f1b0ecaab4b5837cbbbee301e2e39323b531f21bf42c85ee8a",
+            "source_fingerprint": "d9114b2111a1f1b1a3b7b99bfa4974536092b783d7567c96d2846d34b7fff7a9",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -1436,12 +1437,12 @@
                 "php/abstract/coinbaseexchange.php": "33f270c21386f12ac2547bccccc05128f10f38215e7311b5d1b66f7e1363fdc7",
                 "php/coinbaseexchange.php": "0add5c8b35032fd2542c62d98db2a96ced3cd3479bfd6c21ea14c7b4c6dad80b"
             },
-            "source_fingerprint": "f0c6adc95c996bb15a557345fcdebc2ab571590788954abc426e41f69d6726e0",
+            "source_fingerprint": "da7e8b7f0fc3d4ee425ef27626d7adf4d55852b415b567ccc4f4434a7e39ab6f",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "coinbaseinternational": {
@@ -1471,12 +1472,12 @@
                 "php/abstract/coinbaseinternational.php": "73a7df6a391c91856bec761116cd353009ab2a1fa29a0eb58e0495e8b73e79f8",
                 "php/coinbaseinternational.php": "b9cf36f7f81f299bb1b14f6d58e84b1a07352ba1aef52b9a429a8c115a063ac2"
             },
-            "source_fingerprint": "6f51e0a06f56b5a7ed131b7b2ad3ed93925c1057b6a4a0c8fe7861dfd736e222",
+            "source_fingerprint": "c2fec9b50dc8e4d435bc7bc6e970d1256f64e278dcdd5b5d12b48d73f13d1338",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "coincheck": {
@@ -1498,12 +1499,12 @@
                 "php/abstract/coincheck.php": "826b527176c11cf3507dfbbacd7f59e83de81f8511078c8b72a36766a38f83d3",
                 "php/coincheck.php": "e6c5c719b20276ce301cb28db42256193680cbf29503f8659948648dae02640d"
             },
-            "source_fingerprint": "d933a3b8edfe6aebacdb510b393b30e9d695bcc8eb9edcdf3e45fb07ad9ec6cc",
+            "source_fingerprint": "8f74b76627ee224f1dd6a2d9bc9c5f4ca3079819fde3e4d8796460b137a902d1",
             "access": {
                 "state": "unknown",
-                "markets": "unknown",
+                "markets": "public",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "ohlcv_not_supported"
             }
         },
         "coinmate": {
@@ -1527,12 +1528,12 @@
                 "php/abstract/coinmate.php": "de5ef2fe258e3200c39601b64e7849414fad55798e4ac211a4c60e417ce830a3",
                 "php/coinmate.php": "e16ab3fe770688db30176113a5a03a884103a356db1221e9d5dcc407f3e601fa"
             },
-            "source_fingerprint": "f675f1aea1f8c39df06932d2919abdf1b26f92fc8f91c4618f42e6104c607c8b",
+            "source_fingerprint": "d96ac170848aef7215ee9a92f1514c6a2f34b2976f275bf0f700e8c548b422a9",
             "access": {
                 "state": "unknown",
-                "markets": "unknown",
+                "markets": "public",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "ohlcv_not_supported"
             }
         },
         "coinone": {
@@ -1553,12 +1554,12 @@
                 "php/abstract/coinone.php": "bd9c699c113a393e12051d6005cf15e72e69dc275e2fd990fb2d11b26a10fd1e",
                 "php/coinone.php": "f2a5896bcca88f5ef51cec1f8796dd7293da90aa4f4dd2ae8296e8cde9500ae9"
             },
-            "source_fingerprint": "7b5f3dddd307ace6e07a03edde69f77e37716ce540aa9405e215af9d60c1f895",
+            "source_fingerprint": "207ef227d54cdd1360e2c336087cb06654d0affdcb81021f849567daa7c42220",
             "access": {
                 "state": "unknown",
-                "markets": "unknown",
+                "markets": "public",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "ohlcv_not_supported"
             }
         },
         "coinsph": {
@@ -1595,12 +1596,12 @@
                 "php/abstract/coinsph.php": "61348a25c3b639edfde1044983e470a2f5f3c0a19707643b2851df94b14f78e3",
                 "php/coinsph.php": "8caa017a7862964b26b4b1d66e5aa1819924b9cd6b736336b8b8200975e3c81f"
             },
-            "source_fingerprint": "a2198816917e1c57ba7cba7e5058c2838e9c317f575232dd15313d8fffdac2fa",
+            "source_fingerprint": "24881e4f36542a8596a7752c1374fb5518161e4eef0de29ed31525253da087e9",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "coinspot": {
@@ -1621,12 +1622,12 @@
                 "php/abstract/coinspot.php": "b475eefd8285b425bc66298be4d5844af5b1983dd4fcf4e99f3cc73fd28212f4",
                 "php/coinspot.php": "32d2d548e7393f8346d9e39706c0cfb491948383379bf7273228743722cd161d"
             },
-            "source_fingerprint": "3164d000eceec0388dac97c467eb1c0634bd24344df17a11a3e661bd214b99da",
+            "source_fingerprint": "d991e30aa190f6ea1cfdb543f57c0fdb99a7947b162cdea0e118586a97ad2af1",
             "access": {
                 "state": "unknown",
-                "markets": "unknown",
+                "markets": "public",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "ohlcv_not_supported"
             }
         },
         "cryptocom": {
@@ -1660,7 +1661,7 @@
                 "php/abstract/cryptocom.php": "c0d70b19ea8bcaa4d6bd89b1914fcee0d7f3ea74227bf903883c9121c9569670",
                 "php/cryptocom.php": "95cc84ff181c2e95de3c10be5341aa3e67282f21be698f4befde4de21d21c36d"
             },
-            "source_fingerprint": "245bc216bb2378ef9a11e75264e65e7e3524df32f4c61f29647e931b93f7b422",
+            "source_fingerprint": "be417db05a5a23ad0cab70a0a61313ba226e2ddc398d0fad529428a7ceec4d1c",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -1686,12 +1687,12 @@
                 "php/abstract/cryptomus.php": "9091c3f5f591bbede91271cb512756b58d325ec3d2270cb74a63b8857de5588f",
                 "php/cryptomus.php": "35404891152a108ba6847485bb442454dc4ebaafaced4d59268f233706b1bad3"
             },
-            "source_fingerprint": "0e366423dc6a41d4fb47afbc0665d30c6076a22cb277b3c6d8ad600468021eaf",
+            "source_fingerprint": "1d1cb0b58909303c355dcec677c3233781f40018772dccb33e9b2e69f1214821",
             "access": {
                 "state": "unknown",
-                "markets": "unknown",
+                "markets": "public",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "ohlcv_not_supported"
             }
         },
         "deepcoin": {
@@ -1725,12 +1726,12 @@
                 "php/abstract/deepcoin.php": "a2902925760793201166254fe3b18e06b9216466e38b444fe20047fcd62c3dfb",
                 "php/deepcoin.php": "95e51b2becf54033e774db14a31eb8af5d1ab77c94add874592e9e8345ee71bf"
             },
-            "source_fingerprint": "af5bdf7ccc45d5e20061f7e4686b450fc558ddf78e05170bf5b9c8a8fdd42578",
+            "source_fingerprint": "7b7cc9193c1819674d629bb0d527667a285bbe2df27fe40d0408b5f704354bae",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "delta": {
@@ -1766,12 +1767,12 @@
                 "php/abstract/delta.php": "f337e46f223a4c0572a4da7533dd9193664e28a8eeb8db01dc2e06af265033fc",
                 "php/delta.php": "5a118c1350bbda8056588589be797e6c7002272710fa0abcb20d7b94a87358c1"
             },
-            "source_fingerprint": "fea96dd7ef12efe43c33a6ef89d9c5099ee00483fbba8057589fc873b81a13df",
+            "source_fingerprint": "37557e165b60925fa444a028dcf486b7285c153e5c63ae408a032e6d05368a06",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "deribit": {
@@ -1805,12 +1806,12 @@
                 "php/abstract/deribit.php": "a8a42c31870728a6cf5765be37ccb3dcb7881a520839827df509ec21e35a8698",
                 "php/deribit.php": "a665fa910de156158379f97c73c73938ad148ece2bbf80e0f36d8c8cb1e6f64b"
             },
-            "source_fingerprint": "82a16e870508077da6328a63c9e7117c252d54fdd01176e5e2d31d8d2979fe61",
+            "source_fingerprint": "057c2c71097c7ffbc2de1183175f930153f201d51c1791b85e90411804d42f02",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "derive": {
@@ -1839,12 +1840,12 @@
                 "php/abstract/derive.php": "b47cf77766970cfb4da8ade25ea74ed16adf246f3e6e58b4d54b6e06486e5d2c",
                 "php/derive.php": "a0fe4e9e7443da42917b77ffbff50dd05a00cfb04cd77af0e5a0ba48cdc7fe39"
             },
-            "source_fingerprint": "d0ab0c0ddd4ae8425ff67b57c1d50b5f17002dde1258f3bc7c6c2d4559404f36",
+            "source_fingerprint": "55c3e53327055293b624619919695513193e444ab126e6eb52426eb4b2bae219",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "digifinex": {
@@ -1875,12 +1876,12 @@
                 "php/abstract/digifinex.php": "01f1b150e0410eb1db7a51fa69101fba6b23109cbe95c775aa3426deadeb7a36",
                 "php/digifinex.php": "36b816bb15adfec4b80e375328bd5180efcfb0fa753f2c7600379972947da21d"
             },
-            "source_fingerprint": "7d1e782e0a683c759381b95c8bed041353f0d7e8c1a31e31a1d43ecf6e35ee63",
+            "source_fingerprint": "54a68fbb34eb41f7ec55a0c5f55da8eb51223d27a2722d5a3a8cb3b5b2e62feb",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "dydx": {
@@ -1906,12 +1907,12 @@
                 "php/abstract/dydx.php": "1a9e17c4b17857f68d481f4639c02b993c24596ce65ffdf9369b7cfce4c062b9",
                 "php/dydx.php": "a1a13ad5f9e5e29e70cdc53de23284a3cb3fd689363dd6961a873a1b33a779df"
             },
-            "source_fingerprint": "388c1eb0dae934e2137cd3921e4ad069ff109fbc882a06bead04d9cb0f962c04",
+            "source_fingerprint": "e3b51213ab59002894b93010aaafa09f92130a1307433d51cfa5ca98369bec31",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "spot_unsupported"
             }
         },
         "extended": {
@@ -1945,12 +1946,12 @@
                 "php/abstract/extended.php": "1285cfec34b9c86270325801207f3f9618cbf71dd0f128135e95716cfe492400",
                 "php/extended.php": "bc8e018a4b01af4d24b4262c317a288a4cef9105565bcf6c44ff5b4cb1b79f3c"
             },
-            "source_fingerprint": "498835ca810d7f2e0d98194e199e5564fceb21ef0d2899267d9ad7d58a5bbab3",
+            "source_fingerprint": "388d0e8b909f0aee2b47538c098240c6c3a076a9765ad352de601bfb55cb6afd",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "spot_unsupported"
             }
         },
         "fmfwio": {
@@ -1984,12 +1985,12 @@
                 "php/fmfwio.php": "77d567bd3ea2209f5a174f56156ac1bb93eb3d338a327b303d1a9cb4e37989b4",
                 "php/hitbtc.php": "b1ed5ace6dc3fc0c70012466471298e2784f0378df98065bef43f7110f392a59"
             },
-            "source_fingerprint": "2a8896a2739925cc59c2a6ad7ae920463653a38d7bd495d527fabc1d4dcfdffb",
+            "source_fingerprint": "0b606b0b76c643f6bfbe6e190a148d3252deae15bdf62a1cbd5fd752170b2c5e",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "foxbit": {
@@ -2024,12 +2025,12 @@
                 "php/abstract/foxbit.php": "9b78d8024f4995cea90a9512f910c436c6773a8259197957fb7b0f8784321811",
                 "php/foxbit.php": "4860e09f9c9a4af48f73bd2c6475599843e1155d8841d8d46916cfa238376fe3"
             },
-            "source_fingerprint": "733543960ba611a1fe6596d3d52ba6796d12313e67b87f105ad0cc722bcce71f",
+            "source_fingerprint": "00bb68b093034170c15a844137d2caf19b5f07c293eff485660cc85c8dacdaf5",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "gate": {
@@ -2063,12 +2064,12 @@
                 "php/abstract/gate.php": "7574056f8c8c44fd66d3bad3fe08ec2d57f140af0194c9d2a952db3cf3de4f32",
                 "php/gate.php": "e3bfc3b2f6bdf0793fdb5dbaaa8d183fdbe428473c920d3e89e5b5409ac9a5cf"
             },
-            "source_fingerprint": "35d7e7739cace0feccde44c382be6f7b7025ccdc5db1d88fc409dd1a9ac5e0bb",
+            "source_fingerprint": "3b40ab0456f64636d3f4213c2603ff304931ceacb2b1eddc49080b77cecd9ae2",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "gateeu": {
@@ -2104,12 +2105,12 @@
                 "php/gate.php": "e3bfc3b2f6bdf0793fdb5dbaaa8d183fdbe428473c920d3e89e5b5409ac9a5cf",
                 "php/gateeu.php": "f8b76270c4b089faf4c16259be275e750769c9fa15532c6a78582cb8f646d3d5"
             },
-            "source_fingerprint": "ac97df8babcfd079abd9f2cde2044e29e8a847cf05231ea63975692b40afc1dc",
+            "source_fingerprint": "dd83642e1ad3f89a99875cdea4705bd9ae4b87297c0b53b04bbf0d11ebf8dc35",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "not_reviewed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "gemini": {
@@ -2138,12 +2139,12 @@
                 "php/abstract/gemini.php": "796dad4722fb3d8329ad62bdecb6be3c936e4e39bf9efe35326a99a0eebf074f",
                 "php/gemini.php": "c396357377c48e14119afc21a4db0a19cff01a46509d0869cd4d767b8068c907"
             },
-            "source_fingerprint": "d5b271580a636dc81bc4495f977159989a05f71dd16dc0044bb2a4bb46d5ec5c",
+            "source_fingerprint": "895f00e28247aeb33ad105824851dd3b77782b81ef0355c47dc30965d590ac3b",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "grvt": {
@@ -2182,12 +2183,12 @@
                 "php/abstract/grvt.php": "0851b20bce6a95574b25804c38b1be13aa533a40f477239c584e353ae13a1413",
                 "php/grvt.php": "a4cbf79d308476553fd229271f8c4ca2423a95a62661a0add62f904a47ca1450"
             },
-            "source_fingerprint": "44ed614fe26424b79bf285c685f2553da467c90c39fb78ea5860b996b0b987d4",
+            "source_fingerprint": "5df1a5ed0957b85c19e4a25a9db09fc790cd4edd09883efab2713cbdb8015731",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "spot_unsupported"
             }
         },
         "hashkey": {
@@ -2223,12 +2224,12 @@
                 "php/abstract/hashkey.php": "807fe869d8aa2dc01f5ba79a8d6c124aa02597110d43d7050c141a7002ac2cfb",
                 "php/hashkey.php": "d9943092d3952cb8313ff12c8d6a167d358ae4429007074cd41d5f6a52ddee40"
             },
-            "source_fingerprint": "e46bedfc9f6deed212af6a6406cf9530c74456024e3184545a9824f32de960dc",
+            "source_fingerprint": "fafb64cebd42ec8335f23b2b9b1a0229931c29c8f1ef130a66c6e96fb3bcf544",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "hibachi": {
@@ -2258,12 +2259,12 @@
                 "php/abstract/hibachi.php": "cb67b9e0950e21e13ca156b7db0a1f9f0bdecad8bfa6bcad507d6f6c5563047f",
                 "php/hibachi.php": "9fd5497be468685e0bfc1d52b8bdf7e5444c78c0535156bf2aecbb7f337e1b24"
             },
-            "source_fingerprint": "6d53cc5d71f6dee1dcd0c8ddafb9d17060a167baf7f1fc7306e961d1a975ef80",
+            "source_fingerprint": "3d5edcb6a355563a126cfce0449f3ff008377b774f045c261e11730131a42b57",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "spot_unsupported"
             }
         },
         "hitbtc": {
@@ -2295,12 +2296,12 @@
                 "php/abstract/hitbtc.php": "9bdec8ab7ff711145922893ade6fdcbf06cb7f62a8f6be2c5d79d02640945617",
                 "php/hitbtc.php": "b1ed5ace6dc3fc0c70012466471298e2784f0378df98065bef43f7110f392a59"
             },
-            "source_fingerprint": "4c76073be693eca0c08f93f410466f145ca2e252d119c8316cda7310b256329f",
+            "source_fingerprint": "39f71ab94f7ecb0393714603f5b544abc4a3794b0803b475cc655d8a0453ccf7",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "hollaex": {
@@ -2329,12 +2330,12 @@
                 "php/abstract/hollaex.php": "bf04b40033bb18553080b7301f66d743be2e6ff57e1cd7029be847ed95cbd7ca",
                 "php/hollaex.php": "e36131fe4abd9f580bae8e3804eb0220ea65063867ff7f8632ae5c8b4774f126"
             },
-            "source_fingerprint": "5be77b75ae5b7142c0898cb01309a155e05917e476f1487bb5adbaf62ea28f46",
+            "source_fingerprint": "15c6300970faf17907147819588d72d57d3ae17100811dd2794b5edf2eb52d6b",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "htx": {
@@ -2366,12 +2367,12 @@
                 "php/abstract/htx.php": "a0ca44212dde8a7e170aaa26a46774bbdbbc63dacafd81759e9faf593b148bc3",
                 "php/htx.php": "16940dc350b2c0e5a78037dd1d10746088a1d820ba0b79497ae8b2b5982c344e"
             },
-            "source_fingerprint": "041c48db06240e8dca636a716e751f8fed3a49f89080012a4c1f25ff3c2895d4",
+            "source_fingerprint": "ca77c4ec2ad5466f2720d39d32a228ab2a502df00c7e43992b50c06573e27c82",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "hyperliquid": {
@@ -2405,12 +2406,12 @@
                 "php/abstract/hyperliquid.php": "8d6b0244c39b638a1e508e820d10cec87bf43f07f2005d043a38a3e6ff4f5737",
                 "php/hyperliquid.php": "255c375f80ce09a95b497f081ffe88fbf0a06f0fb435eb22423200c897610c19"
             },
-            "source_fingerprint": "aac726c3a187acd0ec8dbdb6a568c21c55e6c6f84842852e2e1f9b28d6cf8cba",
+            "source_fingerprint": "3f592a21bc870d4f24cd7d752d4a44b5f5089e799307b57b605f17e9b3ee30a8",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "independentreserve": {
@@ -2432,12 +2433,12 @@
                 "php/abstract/independentreserve.php": "0dbabdbced1edc63abb678cc451614cb787bad100af0709d431f285c28e4d6dd",
                 "php/independentreserve.php": "e67a2d818d1fbe3b55a91163fd12e14788e5f693b71fd74f4b84242a3c7dfe20"
             },
-            "source_fingerprint": "3f8777881a18075f04147814bc895350bd783a0c628554edfa92de85c49ff20e",
+            "source_fingerprint": "d22d3bba7cfd7f4a4bfdf2a4e47f36901955bd2ec5e9d297878825962d7dfa3b",
             "access": {
                 "state": "unknown",
-                "markets": "unknown",
+                "markets": "public",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "ohlcv_not_supported"
             }
         },
         "indodax": {
@@ -2467,12 +2468,12 @@
                 "php/abstract/indodax.php": "0f101277d980e86b093166736293a6442234cd7058bf7618775d0b0972270447",
                 "php/indodax.php": "05cdb51db03b052fbee30b3ce005085993ae7eb8619fe0410e88a988301de329"
             },
-            "source_fingerprint": "574a0e605d1fe4f3321cd2d2f87791b448d7e1b0e68d0d7c4d5f7a53c1f39fc1",
+            "source_fingerprint": "ba40d2d8788df297310ee085ce480f62c881ed8a0d3d1f97ba94546b5d1b060b",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "interactivebrokers": {
@@ -2506,12 +2507,13 @@
                 "php/abstract/interactivebrokers.php": "babe9df6ac2136d86c4d50bd91271a706e95c5fff7221f15c4c33c0c2194c049",
                 "php/interactivebrokers.php": "49e4c4adb34de3e853c98159bb13681e1f2d3144f2c6ced8d86f329345488eb2"
             },
-            "source_fingerprint": "98d52fe41ec708d31d448d47cb448d7f0105cf789b6e458cec8c79db5ae675bd",
+            "source_fingerprint": "2fa53b662a13633ff3aed778c5b67c8c45b7caa361424dc95c90cb39a35983d8",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
                 "candles": "unknown",
-                "reason": "not_reviewed"
+                "reason": "integration_unsupported",
+                "detail": "Requires a brokerage gateway or OAuth session with additional key files."
             }
         },
         "kraken": {
@@ -2542,7 +2544,7 @@
                 "php/abstract/kraken.php": "5f5524ccebda0b68f59e1a944ab3f3919ba02e8b8d3b48aabf4f2ec44a7e696a",
                 "php/kraken.php": "736bc5ca09ddd477eecc6ceb18288e9cf27c15c9eb56ad13c9b5bfcd39deb01c"
             },
-            "source_fingerprint": "0c6d1f59a3d58e41c45ed1b463813a5e7f29c9e557154c472e79fb9e66ab5ca6",
+            "source_fingerprint": "773ea6b8956bf4d6e386c94ad87a6cca382f06b891bbd7e2962aa16cb4dc1a31",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -2578,12 +2580,12 @@
                 "php/abstract/krakenfutures.php": "b08f2d2f6a7d17717e2fcdb27a1f36be8a97558faa555dddf2d3a4104a5c74fa",
                 "php/krakenfutures.php": "97d54f90f87580e48191398c8ff23ad8c37316538a9a5ee6035ac6a4ac41f14f"
             },
-            "source_fingerprint": "a6a290e9e8234e6e57569a7cb781d7cd27f5f95edbce7ab25b802e7ab190de69",
+            "source_fingerprint": "c161170ecb537eb6f2ce694997de9b7469dff0e6b24823e5d1d3825ca7e1aeed",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "spot_unsupported"
             }
         },
         "kucoin": {
@@ -2620,12 +2622,12 @@
                 "php/abstract/kucoin.php": "0327c16c889f23335022d257b2400e7bb3395db0baa1d9acb927090fdf934946",
                 "php/kucoin.php": "6fb07dc9f4bde079961fae48c85c7e447dc7a7288629b265daed74fab76f3066"
             },
-            "source_fingerprint": "8dc751449bebbbe158a7851b70b79ef8f583c5b977d716f4876d47577ba2ea87",
+            "source_fingerprint": "dfa023dd1537ec8897ecdcc1eff624bc24fae8525d2a3f1d78014f04be6761cd",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "kucoinfutures": {
@@ -2664,12 +2666,12 @@
                 "php/kucoin.php": "6fb07dc9f4bde079961fae48c85c7e447dc7a7288629b265daed74fab76f3066",
                 "php/kucoinfutures.php": "370a9a3c8fdef767743f2e88b40d0751c6960487c4da4fa8cabda0a91e798d20"
             },
-            "source_fingerprint": "4e742ae0c639aa190ae8fd3985c1c683ee41f3766b442c300e19ffcc309c9b18",
+            "source_fingerprint": "aaa534e38f3a4a74f839b3f1ff62ac9a375573fb417dc544e340cbc1eb8f6216",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "spot_unsupported"
             }
         },
         "latoken": {
@@ -2690,12 +2692,12 @@
                 "php/abstract/latoken.php": "cd2b21e9365cf7b7a0bf50afc80d4ce2f8b885e952338e010c53f3a7b8d61b85",
                 "php/latoken.php": "4f45de6917bd45e676c5389a3ee9e7b81f894e602ab5973291d6cc2706a977b2"
             },
-            "source_fingerprint": "51f83d9094f768b07a4474d3f4e1383d8877326c2f452a59ca86a44c2dc6a49c",
+            "source_fingerprint": "a1dac94fddfb12f64e0a85db90e8570210faed3518acdbb33acaa797afcf3e8d",
             "access": {
                 "state": "unknown",
-                "markets": "unknown",
+                "markets": "public",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "ohlcv_not_supported"
             }
         },
         "lbank": {
@@ -2729,12 +2731,12 @@
                 "php/abstract/lbank.php": "8e2d77e16062a909a9b7bb572ad24e0eb78e3a37f15d8ead4fc59bba52e6ef5d",
                 "php/lbank.php": "ec8e7a212536910ca956310e86a4eba04c4da91f01e803266d7e4a15ea5ed547"
             },
-            "source_fingerprint": "25727f546396fa1bf7b450178db38bf58043e0427186214a437af34154eb910f",
+            "source_fingerprint": "87765981b3c8c173143fc0bff699fc734082ef39d5fa2844a9d2323c14b93c72",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "lighter": {
@@ -2761,12 +2763,12 @@
                 "php/abstract/lighter.php": "e4712c863dac1b37277c1d55a9df8a0f1ab99927e8f22a308595464c37cb35ba",
                 "php/lighter.php": "6158d0afaee9024502804408feb003edc7c3437340e01e85591de0ca080baff3"
             },
-            "source_fingerprint": "3896cf06201ca14bb13f02baa60b3a5ada93011d41f67a047c3d269f195e0667",
+            "source_fingerprint": "564842a842137f63863a7fea728411853ad90baf6597b0cca3eb9538270d409a",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "luno": {
@@ -2800,7 +2802,7 @@
                 "php/abstract/luno.php": "7e146ddae6131c635687a2bddd2782888b7392483e4aba49930d81a9d740b777",
                 "php/luno.php": "e2738cc9978170aca150f0c218bf8a63d55520a5a82ec484ef5a12e40cb50488"
             },
-            "source_fingerprint": "772bd1914a59189d1d93c549d83f1118ab59e2eb2ba57604dd034a1657e8abd7",
+            "source_fingerprint": "e9476ead2e1e8ca42a4f14d2078f0612256b82910c308affc1760edb39940845",
             "access": {
                 "state": "authentication_required",
                 "markets": "public",
@@ -2833,12 +2835,12 @@
                 "php/abstract/mercado.php": "cfc1b450e24ba0ad0ce45e138b2f31a868ba6f5b2c2568917021e41a34abe247",
                 "php/mercado.php": "04ab734b60f29876fae8e86587a62f4d3da26e3eb96795c1dd38d18ab4c11e62"
             },
-            "source_fingerprint": "e4c0d8ee6175dc47c178727d622af82e133fa7bba7f1b2d7341c9a9feeb49f4f",
+            "source_fingerprint": "d018ec88fb7e30f0e19a6f7d4cc75948abaa3a9737f02811a1a386c1e45a66b5",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "mexc": {
@@ -2870,12 +2872,12 @@
                 "php/abstract/mexc.php": "6d4163a24f71c14245e40a3a90b1b8e970488eae21c8e7ec0a7753ec88e4f031",
                 "php/mexc.php": "f932a8c892cb7fbe6d3a3be06b0a076d970d3d6460d3f1455ecf9077081135b8"
             },
-            "source_fingerprint": "2098a785e2e39ca2732570ccd25ca130c99265f1ad26229791ead85c8aeed18c",
+            "source_fingerprint": "4b803be22d864b7cf126f624002342ad0d0a755c9ac8541ce816ecc4e2df83b9",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "modetrade": {
@@ -2909,12 +2911,12 @@
                 "php/abstract/modetrade.php": "1f14020edeae2791218562b9217e9a4a64ccba8535aa060ef4bcedee92cc460e",
                 "php/modetrade.php": "bedf59cd40c51f388eaaefeaa0a27e14a44dd249313685bea9cba3dbee58326d"
             },
-            "source_fingerprint": "b29ac7fece758106669499b830264fddd2c57e9e682ee1d7ee2a98f07fd83411",
+            "source_fingerprint": "b85915dbccc7928950621a32028f938bea7b1d65a1135c922d5dd391ea8a10c4",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "spot_unsupported"
             }
         },
         "mudrex": {
@@ -2948,12 +2950,12 @@
                 "php/abstract/mudrex.php": "f605ad499640407130834b4c7aa71d0698fca91e5a112ec0fde66ec82f10db13",
                 "php/mudrex.php": "0b84eb9d1d3f829ce8f5edf59c6dae7ae068a45ea35c007ba90881fbcf87a16f"
             },
-            "source_fingerprint": "b5c74e12c63539b44a6b91f72a4e921d5afe5a655b533047f29084d57917fd45",
+            "source_fingerprint": "893a8173a42c0320392f926e884f2553af569b05d9313f668d052696faa6452b",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
                 "candles": "unknown",
-                "reason": "not_reviewed"
+                "reason": "spot_unsupported"
             }
         },
         "myokx": {
@@ -2993,12 +2995,12 @@
                 "php/myokx.php": "f51eceb233c3afaadc76810d1658d33bdb6ba879dc886568ec11a4849de1dcc2",
                 "php/okx.php": "41c81fd55d00f052cc0f0f97e1be0a01770f0b6ffdabd7d73dbfd82d261a0d51"
             },
-            "source_fingerprint": "7f8034160f3f6101ccad6492f2c94517a20be0eaf5e42e9a1a6972dc41094bbf",
+            "source_fingerprint": "e46f67e0c57c5e3c317ef1f732db9653f9e361b080845c155030711ce98d2791",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "nado": {
@@ -3029,12 +3031,12 @@
                 "php/abstract/nado.php": "e7f3c89bfaf936637ce57067d0e833e25ff54e49705d8def50d7e767a6b5c845",
                 "php/nado.php": "015ad6c68a6684393a48702775dbbcfd23503c7601adf5d8b032e2dddcbe53d5"
             },
-            "source_fingerprint": "e5c8e77d9b3d58bbf995a0734d328a8fbe83e073e92a4c6ad32575e611ce77f5",
+            "source_fingerprint": "4c852a8e26f9a5f9f8a39692f6dd821bd4c8c6f183fe35e0af1d234a7ec503ad",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "not_reviewed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "ndax": {
@@ -3072,7 +3074,7 @@
                 "php/abstract/ndax.php": "611446292baa0230cadf854e7c2ce59fd48fade2ecf3b396568b8452bc0433f8",
                 "php/ndax.php": "6805693d995c42eef6288e4573415cdce56300893c4866d25d5b79e8d57923fc"
             },
-            "source_fingerprint": "d38799870b1565674ad75ac04428923f98f585e18ff3c7458f06823ec5e52665",
+            "source_fingerprint": "3eb7014a5e4836157dce9f49d8739b62402d90d3ca3ab903906e1c82ffeca745",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -3115,12 +3117,12 @@
                 "php/abstract/okx.php": "ebd586496288b2748c26b50c5f176045f93ac6c8e1c6246d2c5d15ae27ae85e5",
                 "php/okx.php": "41c81fd55d00f052cc0f0f97e1be0a01770f0b6ffdabd7d73dbfd82d261a0d51"
             },
-            "source_fingerprint": "e25a5bb6dabda73808ba058ad21c37b3315627cd5fb25c1d5fdc3f3c284dd908",
+            "source_fingerprint": "2be3b663dd33186c30a1cf2ba09ffd1b71898caa7187a95ff29a5e4e883a5d41",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "okxus": {
@@ -3160,12 +3162,12 @@
                 "php/okx.php": "41c81fd55d00f052cc0f0f97e1be0a01770f0b6ffdabd7d73dbfd82d261a0d51",
                 "php/okxus.php": "dfc4174833da1edc19efdd006482f5b93bfaba82a5da2f6f49a6926d2a6d1d10"
             },
-            "source_fingerprint": "22923943cc18fccb33fe41f839ac4a1e1403d2e8fb52c9a019ba1c00b60c38e6",
+            "source_fingerprint": "7a3b7cf82c669334a7557d904bad3d939e9b04571f3a85283881f08d09126ba9",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "onetrading": {
@@ -3195,12 +3197,12 @@
                 "php/abstract/onetrading.php": "6adf9d64c626911f819571d877d60dd43b3a98f0e7b06faba1ed9457a0d02813",
                 "php/onetrading.php": "3dcf8f9b19cbc2b63a044a56ea555b4b75f6e95fdc036b02f017421c0c2fa03b"
             },
-            "source_fingerprint": "09c93092c9cf45495fd14da6d9b07b94de50da6b4ccfbf39b0208b5100250e1e",
+            "source_fingerprint": "cf84a39928bad58131635221997632aef15ee7896d6b02c1637f8fe53df1509a",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "p2b": {
@@ -3225,12 +3227,12 @@
                 "php/abstract/p2b.php": "569558268baee7153391c689295447f0630db1e42debb8259644e6477f513a73",
                 "php/p2b.php": "8ac5fcd8fa71cb5148f80e6ccc8d6c7ee7c6454c7eaf11e8021d07b80b9f678c"
             },
-            "source_fingerprint": "792f5d563803fe73777cbc411ca0c76d4e363a8ecf849bdf72f59857b56a6eaf",
+            "source_fingerprint": "88d41673d1a0afb8924a15e512187a37a4aad3da77e6249fd692ece577131831",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "pacifica": {
@@ -3262,12 +3264,12 @@
                 "php/abstract/pacifica.php": "83be94e8d8b6419bc1bac23f8341aee09acea83dff61cdb0c2b8b1d43587501a",
                 "php/pacifica.php": "75b68715789c5aadfe370cafa3c6311aa87e62e77ffdcf3d47d56fe324053314"
             },
-            "source_fingerprint": "032e0fd6e898294d04cd323de6345beb02b2e0e3a821d7667663a7f0fbdf8ba4",
+            "source_fingerprint": "076556831159a870fdb36406fdcc8fe8fe0d4983033caa423c0c4108fa7616a4",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "paradex": {
@@ -3293,12 +3295,12 @@
                 "php/abstract/paradex.php": "8f87c0b7ba4885039093890a631d3dce6a857b736477a7391ec54d094da4cc23",
                 "php/paradex.php": "b5a18da35f44c2250c177aa528961530b76e0a71b431ac67c180cef16817d79b"
             },
-            "source_fingerprint": "69263981968520bfb9d9ac39a068743d771aa6ee3407b7750e7dc2c8fecdbacc",
+            "source_fingerprint": "72e01212cefa23165da795ca59ed2f3ff283fe5c74c8e74894d316a4732243af",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "paymium": {
@@ -3320,12 +3322,12 @@
                 "php/abstract/paymium.php": "83ffd202e5ee700cb9adac81d29166fd119da8c722b8258cf090cebce5bfb910",
                 "php/paymium.php": "905a55b0012a96c554ace34ecd2bb95eaeba4a2b42cebaaeabd5b18bf569da02"
             },
-            "source_fingerprint": "d65ec772f4103593841d27f135aa56e7edc6d247fa340ee8887853af01751b8f",
+            "source_fingerprint": "2dfdc0676d899b1834342dcc1db83f20d8c4335ab5dab4c58656816b393241fc",
             "access": {
                 "state": "unknown",
-                "markets": "unknown",
+                "markets": "public",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "ohlcv_not_supported"
             }
         },
         "phemex": {
@@ -3363,12 +3365,12 @@
                 "php/abstract/phemex.php": "fc596e40a5b64274840e1d27c7e4ee6092cfd1974bcba3e7bc417c8cc53d425c",
                 "php/phemex.php": "795f8816704b410a56d9a8245577e0b797f6dd3865e93c5831201f5e4173dccc"
             },
-            "source_fingerprint": "07009c849f433ad99512feb2e04d01c796c152f8e4b0a2bfef1fdbdda0cf4ad5",
+            "source_fingerprint": "29612e7202f65874d5cdc4d1f29f1fcc9d3f2d22216da7ff3d2c3d89daa22152",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "poloniex": {
@@ -3404,12 +3406,12 @@
                 "php/abstract/poloniex.php": "ba061d2100997e28dc7fb37ca5faa5a411c3e4a5655dc36e1e7b0c287412f49b",
                 "php/poloniex.php": "26bfb1b1ed59cdc71c36bd56bdbf2592c7540799a54e89046ee4b092910a3cb2"
             },
-            "source_fingerprint": "1e0ed1ceee1e31c0f2a314f118572e4ab89117eea3c9ae9804839a651fec798e",
+            "source_fingerprint": "9d91398f21636671f8c9e8d200effd5cb55ea0d256286f1464467d0fd0f13a0e",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "polymarket": {
@@ -3441,12 +3443,12 @@
                 "php/abstract/polymarket.php": "9148fa93507d53e7adedb14deadb139804cbd143f01b9784f131b1e80192dae2",
                 "php/polymarket.php": "7d6c61a971b1e6611d144bb149e306016304b187645599d6825880f21efa91b9"
             },
-            "source_fingerprint": "8cb114841050ed9a6d277d3b56d40020754914a7fd26a2584f14e766feb47709",
+            "source_fingerprint": "32f296aa4996a079d8e010cf468372721e8745eb9728419d9f7a0f435c62c79a",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
                 "candles": "unknown",
-                "reason": "not_reviewed"
+                "reason": "spot_unsupported"
             }
         },
         "revolutx": {
@@ -3480,12 +3482,12 @@
                 "php/abstract/revolutx.php": "63d008096e7388a57314e56f317fa9fe9684b95860a9e077a4f58112e8156825",
                 "php/revolutx.php": "b355f7bf9465d8ff8e5479a38687ab1cb86d884112e46bca525e37cac6443859"
             },
-            "source_fingerprint": "a1ff77057dba462ac015f4d66babce857f16b4b6d60796268ba185d9b1b1527b",
+            "source_fingerprint": "d86f9e1d349d958d49c00614103ca29d45b23c2399ed4a4077336eeee9d7a253",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "not_reviewed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "tokocrypto": {
@@ -3522,12 +3524,12 @@
                 "php/abstract/tokocrypto.php": "b912219672ef9a6ca82eff86a601f617fc4db99520178788fb84599cf70b3e49",
                 "php/tokocrypto.php": "203a3a4df4ee0a515cfc0c826aa3f79610b2b759f34ca534add6efe0d6c61e3b"
             },
-            "source_fingerprint": "d58511005855669934385c448e552243cc831e74bd2365724076d8fe81368973",
+            "source_fingerprint": "8cc4911bdf3b243d4495baea038ba81c287921b68fb73d2f4e8128d4ce0ee9b8",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "toobit": {
@@ -3563,12 +3565,12 @@
                 "php/abstract/toobit.php": "e6d7689d1f7725d25b218053b6e550b8ee44995edbc584011e32c941a2ef9e92",
                 "php/toobit.php": "b75ec26df24c2e65eacb8be9c8cd3667a5dae527c5a5bd30e0ac8b40992a32bc"
             },
-            "source_fingerprint": "d2aaa492e24293446056526d06e3b0ebbd54bddff77909744eaf150907cf79aa",
+            "source_fingerprint": "d2f48e4f6d7d00d65a1d5266fd06582a46299a44c7202fcac7dcf5dff6b394c5",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "upbit": {
@@ -3606,12 +3608,12 @@
                 "php/abstract/upbit.php": "981808ccc2cde11d03df3e5f1f59c49e37e73a7cf9ebd51fab6d71cb97d982d1",
                 "php/upbit.php": "20e6ba88fe58ff7c9f48406aca99c269e0ff09e8dd3bcd582d5e9d3665f3d3cb"
             },
-            "source_fingerprint": "38fc06f0c478105a525c1f006f614d0dd1fd3f6b8181faf2e237fbf6908ab45b",
+            "source_fingerprint": "ee77adec3bdfbcfa772a6c6ce831dead39a8beb10cd3a4c9fb995a8642d5ea9b",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "weex": {
@@ -3647,12 +3649,12 @@
                 "php/abstract/weex.php": "cb225e5a833f5fbb499b11aeceeb95288791f32a6d45118bb5dd63d8e8d77f1e",
                 "php/weex.php": "8fd52706e69edcbc98fbd2a80d5aeb9b7bc55ed401165c3f8eb6ceb87b60a0d1"
             },
-            "source_fingerprint": "aa165ebfa486a0040b6603dcd5e9fcf46dff2f6627e4b11a049d3a1a76217f13",
+            "source_fingerprint": "3c694556e8a84fc839f391e2990998172536319aa98398bf0bb02e9cd75f38e8",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "whitebit": {
@@ -3689,12 +3691,12 @@
                 "php/abstract/whitebit.php": "a8f884dbb31d9f9b4f3a6a60c4ebf0f316e8583ee355369e210b8be3d1ee0157",
                 "php/whitebit.php": "c8394eaf86bf2ddca7c28b3018f1c8038103260957638a6a0bf7600733ab3e77"
             },
-            "source_fingerprint": "17ad155323852b50ece8418ba4f9056dec70adf17d014af552f6ea751c18fd69",
+            "source_fingerprint": "6f92138acc75965dd26ebec8511b0dfa000ed7af610fe6f895d1105d4637e412",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "woo": {
@@ -3727,12 +3729,12 @@
                 "php/abstract/woo.php": "d092abb5a55ac865d797abfb2662d745e74294fde01e0bccf4c546812a6f01c9",
                 "php/woo.php": "a2c1ae57a1c59e083366a23941f77a9bf14ddcfad7814b6ef1f2579f9efcb8b3"
             },
-            "source_fingerprint": "d36dd9bf6b00cce9538577be2da222272b3376abc54b78535cdb1fe660b3387a",
+            "source_fingerprint": "96e39d00bc058198015979a404589ab378bf373bfe8100113b22730de54b31b9",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "woofipro": {
@@ -3766,12 +3768,12 @@
                 "php/abstract/woofipro.php": "03e9960a3777fbddcb47c60716b4031544b741fab64467617c2794676df44154",
                 "php/woofipro.php": "2b7d6eb97df529da740273eb1457fb9da9a7bc2b91d0efc7369b027c715d9999"
             },
-            "source_fingerprint": "9ccab8eee1703785bf984faa747ef1ae0cdd490a41e3668a4d7da4fc439c70a2",
+            "source_fingerprint": "237b4984f49edbb3b1ce503a8c02e8f3531d58434f20796744388904460c3dda",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "spot_unsupported"
             }
         },
         "xt": {
@@ -3806,12 +3808,12 @@
                 "php/abstract/xt.php": "1f7feea60b4a610aa9a615c9d646784ea223e37a76ed7b047c93b1da58e11ae7",
                 "php/xt.php": "55611eaeae23e58e60ac3fc81c4ab5e835c444e03d8d50b4a1ecca64c6feae32"
             },
-            "source_fingerprint": "d4638da2bfae41c738d02ba922d1f8a830d614e8d983982085fef720e00dd110",
+            "source_fingerprint": "45988f86529f722a9824208395d7b9d8830b1d89e40b93f193132d5834cc02ed",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         },
         "zaif": {
@@ -3832,12 +3834,12 @@
                 "php/abstract/zaif.php": "b379119fcb25abb5dd9506494796f7e8411588a93b28ffcbc35f33e19abce185",
                 "php/zaif.php": "7c26da69cd41e5fddcced2c96bbbe4f675ed525161eaf5a6f46b5c039b1a7f96"
             },
-            "source_fingerprint": "aedd07784f9f1c9d204f7223f46397d051d9b3dfa394f93b07f26c44b31b9259",
+            "source_fingerprint": "4fbc9c27c40ba2ebd06c4c9721a107bba270c9bf1250f739bb4bd1d267d9d75f",
             "access": {
                 "state": "unknown",
-                "markets": "unknown",
+                "markets": "public",
                 "candles": "unknown",
-                "reason": "source_changed"
+                "reason": "ohlcv_not_supported"
             }
         },
         "zebpay": {
@@ -3869,12 +3871,12 @@
                 "php/abstract/zebpay.php": "e793b56e04428a2af6737bb48223522f34e69c502c21101d42e5091af329e78d",
                 "php/zebpay.php": "c559d1703298beb9315ff8b4bc6f75dc0b789fe3ddc1220346c402ccc8506626"
             },
-            "source_fingerprint": "0f5a2da18134e8261ddf175d6db30c2148354bc63a83b1e10c5cb8efb6082a48",
+            "source_fingerprint": "3ea6c747f20a8cb923c173e9777f815241bc12a91230a00981cf41720faaa13a",
             "access": {
-                "state": "unknown",
-                "markets": "unknown",
-                "candles": "unknown",
-                "reason": "source_changed"
+                "state": "public",
+                "markets": "public",
+                "candles": "public",
+                "reason": "source_reviewed"
             }
         }
     }

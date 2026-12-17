@@ -37,13 +37,16 @@ it('covers every installed adapter and distinguishes market discovery from candl
     sort($actual);
     expect($actual)->toBe($ids)->and($metadata)->toHaveCount(count($ids));
     $counts = array_count_values(array_column(array_column($metadata, 'access'), 'state'));
-    expect($counts)->toEqual(['public' => 7, 'authentication_required' => 2, 'unknown' => 96])
+    expect($counts)->toEqual(['public' => 73, 'authentication_required' => 2, 'unknown' => 30])
         ->and($metadata['alpaca']['access'])->toMatchArray(['markets' => 'authentication_required', 'candles' => 'public', 'state' => 'authentication_required'])
         ->and($metadata['luno']['access'])->toMatchArray(['markets' => 'public', 'candles' => 'authentication_required'])
         ->and($metadata['binance']['access'])->toMatchArray(['state' => 'public', 'reason' => 'source_reviewed'])
         ->and($metadata['cryptocom']['access'])->toMatchArray(['state' => 'public', 'reason' => 'source_reviewed'])
-        ->and($metadata['indodax']['access'])->toMatchArray(['state' => 'unknown', 'reason' => 'source_changed'])
-        ->and(array_filter($metadata, ExchangeMetadata::eligible(...)))->toHaveCount(8);
+        ->and($metadata['indodax']['access'])->toMatchArray(['state' => 'public', 'reason' => 'source_reviewed'])
+        ->and(array_filter($metadata, ExchangeMetadata::eligible(...)))->toHaveCount(75)
+        ->and($metadata['interactivebrokers']['access']['reason'])->toBe('integration_unsupported')
+        ->and($metadata['cex']['access']['reason'])->toBe('integration_unsupported')
+        ->and($metadata['poloniex']['access']['state'])->toBe('public');
     $reviews = ExchangeMetadataBuilder::read(resource_path('data/ccxt-access-reviews.json'));
     foreach ($metadata as $id => $entry) {
         expect($entry['access'])->toBe(ExchangeMetadataBuilder::classify($entry, $reviews['exchanges'][$id] ?? null));
@@ -52,14 +55,14 @@ it('covers every installed adapter and distinguishes market discovery from candl
 
 it('offers reviewed Binance and Crypto.com spot markets without requiring credentials', function () {
     $registry = app(ExchangeMetadata::class);
-    foreach (['binance' => 'Binance', 'cryptocom' => 'Crypto.com'] as $id => $name) {
+    foreach (['binance' => 'Binance', 'cryptocom' => 'Crypto.com', 'poloniex' => 'Poloniex'] as $id => $name) {
         $exchange = Exchange::query()->create(['class' => $id, 'name' => $name, 'config' => '{}']);
         expect($registry->assertUsable($exchange)['access']['state'])->toBe('public');
     }
 
     $this->actingAs(User::factory()->create())->get(route('markets.index'))
         ->assertOk()->assertSee('<option value="binance"', false)
-        ->assertSee('<option value="cryptocom"', false);
+        ->assertSee('<option value="cryptocom"', false)->assertSee('<option value="poloniex"', false);
 });
 
 it('ignores an obsolete runtime snapshot and rejects changed source even with populated caches', function (string $exchangeId) {
@@ -104,9 +107,13 @@ it('hides and rejects an exchange removed from CCXT while retaining its subscrip
     $user = User::factory()->create();
     $market = Market::query()->create(['exchange_id' => $exchange->exchange_id, 'symbol' => 'BTC/USD', 'tick_size' => '0.01']);
     $subscription = MarketSubscription::query()->create(['user_id' => $user->user_id, 'market_id' => $market->market_id, 'active' => true]);
-    $this->actingAs($user)->get(route('markets.index'))->assertOk()->assertSee('Retired Exchange')->assertSee('BTC/USD')
+    $this->actingAs($user)->get(route('markets.index'))->assertOk()->assertSee('Exchange unavailable')->assertSee('Retired Exchange')->assertSee('BTC/USD')
         ->assertDontSee('<option value="removed_adapter"', false);
     $this->getJson(route('markets.options', 'removed_adapter'))->assertStatus(422)->assertJsonPath('code', 'exchange_removed');
+    $this->get(route('owner.overview'))->assertForbidden();
+    config(['operations.owner_uuid' => $user->getKey()]);
+    $this->get(route('owner.overview'))->assertOk()->assertSee('Exchange availability')
+        ->assertSee('Active subscriptions on unavailable exchanges (1)')->assertSee('removed_adapter')->assertSee('Removed (1)');
     expect($subscription->fresh()->active)->toBeTrue()->and($exchange->fresh())->not->toBeNull();
 });
 

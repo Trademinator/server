@@ -6,6 +6,34 @@
         <div class="owner-stat"><span>Requests today</span><strong>{{ \App\Helpers\Decimal::format($traffic->total) }}</strong><span>{{ \App\Helpers\Decimal::format($traffic->errors) }} server errors</span></div>
     </div>
     <section class="owner-panel">
+        <h2>Exchange availability</h2>
+        @isset($exchangeAvailability['error'])
+            <p role="alert">{{ $exchangeAvailability['error'] }}</p>
+        @else
+            <p>Active subscriptions on unavailable exchanges ({{ $exchangeAvailability['affected'] }})</p>
+            @foreach($exchangeAvailability['groups'] as $status => $rows)
+                <details>
+                    <summary>{{ $status }} ({{ count($rows) }})</summary>
+                    @if($rows)
+                        <div class="owner-scroll">
+                            <table class="owner-table">
+                                <thead><tr><th>Exchange</th><th>Access or reason</th><th>Active</th><th>Total subscriptions</th></tr></thead>
+                                <tbody>
+                                @foreach($rows as $row)
+                                    <tr>
+                                        <td>{{ $row['id'] }}</td><td>{{ $row['detail'] }}</td>
+                                        <td>{{ $row['active'] }}</td><td>{{ $row['total'] }}</td>
+                                    </tr>
+                                @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+                </details>
+            @endforeach
+        @endisset
+    </section>
+    <section class="owner-panel">
         <h2>Latest activity</h2>
         <dl class="owner-details">
             <dt>Last successful collection</dt><dd>{{ $latestPull ?? 'No collection recorded yet' }}</dd>

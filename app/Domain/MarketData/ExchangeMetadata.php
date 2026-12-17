@@ -65,6 +65,12 @@ class ExchangeMetadata
         if ($entry === null) {
             throw new MarketCatalogException('exchange_removed', 'This exchange is no longer available in the installed CCXT library.', 422);
         }
+        if (($entry['access']['reason'] ?? null) === 'integration_unsupported') {
+            throw new MarketCatalogException('integration_unsupported', $entry['access']['detail'], 422);
+        }
+        if (in_array($entry['access']['reason'] ?? null, ['spot_unsupported', 'ohlcv_not_supported'], true)) {
+            throw new MarketCatalogException($entry['access']['reason'], 'This exchange does not support spot candle collection.', 422);
+        }
         if (($entry['access']['state'] ?? 'unknown') === 'unknown') {
             throw new MarketCatalogException('access_unknown',
                 'This exchange is unavailable while its candle-data access is reviewed.', 422);
