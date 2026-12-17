@@ -124,9 +124,9 @@ final class RecurringSubscriptions
         });
     }
 
-    public function cancel(User $user): void
+    public function cancel(User $user, bool $silent = false): void
     {
-        $this->accounts->locked($user, function () use ($user): void {
+        $this->accounts->locked($user, function () use ($user, $silent): void {
             $subscription = $this->current($user);
             if (! $subscription || $subscription->status === 'cancelled') {
                 return;
@@ -134,7 +134,7 @@ final class RecurringSubscriptions
             $this->invalidatePurchases($user);
             $this->save($user, ['status' => 'cancelled', 'next_renewal_at' => null, 'paused_at' => null,
                 'price_retained_until' => null, 'scheduled_change' => null, 'revision' => $subscription->revision + 1]);
-            $this->accounts->event($user, 'recurring.cancelled', [], $user->getKey());
+            $this->accounts->event($user, 'recurring.cancelled', ['silent' => $silent], $user->getKey());
         });
     }
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Commercial\CreditLedger;
+use App\Domain\Commercial\DocumentAcceptance;
 use App\Domain\Commercial\Payments\PaymentProcessing;
 use App\Jobs\ProcessCommercialPayment;
 use Illuminate\Http\JsonResponse;
@@ -28,8 +29,12 @@ final class CommercialPaymentController extends Controller
         ]);
         $data['amount_minor'] = (int) $data['amount_minor'];
         try {
-            $checkout = $payments->prepare($request->user(), $data, ['ip' => $request->ip(),
-                'user_agent' => mb_substr((string) $request->userAgent(), 0, 1000), 'channel' => 'web', 'language' => app()->getLocale()]);
+            $checkout = DB::transaction(function () use ($payments, $data, $request) {
+                DocumentAcceptance::record($request, $request->user(), $data['kind'] === 'one_time' ? ['terms', 'privacy', 'purchase'] : ['terms', 'privacy', 'purchase', 'recurring']);
+
+                return $payments->prepare($request->user(), $data, ['ip' => $request->ip(),
+                    'user_agent' => mb_substr((string) $request->userAgent(), 0, 1000), 'channel' => 'web', 'language' => app()->getLocale()]);
+            }, 3);
         } catch (InvalidArgumentException $exception) {
             throw ValidationException::withMessages(['purchase' => $exception->getMessage()]);
         }

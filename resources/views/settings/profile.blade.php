@@ -3,6 +3,21 @@
     @include('partials.settings-heading')
 
     <x-settings.layout :heading="__('Profile')" :subheading="__('Update your name, email address and timezone')">
+        @php($preferences = \Illuminate\Support\Facades\DB::table('commercial_notice_preferences')->where('user_id', $user->getKey())->first())
+        <x-form method="post" :action="route('settings.notices')">
+            <h3>Optional email notifications</h3>
+            @foreach (['grants' => 'Credit grants', 'compensation' => 'Outage compensation', 'monthly' => 'Monthly balance', 'marketing' => 'Offers from OKay Inc.'] as $key => $label)
+                <label><input type="checkbox" name="{{ $key }}" value="1" @checked($preferences?->{$key} ?? false)> {{ $label }}</label>
+            @endforeach
+            <button>Save preferences</button>
+        </x-form>
+        @unless (\App\Domain\Commercial\DocumentAcceptance::current($user, \App\Domain\Commercial\DocumentAcceptance::LIVE))
+            <x-form method="post" :action="route('settings.disclosures')">
+                <h3>Live trading disclosures</h3>
+                @include('commercial.accept', ['documents' => \App\Domain\Commercial\DocumentAcceptance::LIVE])
+                <button>Accept disclosures</button>
+            </x-form>
+        @endunless
         <x-form method="put" action="{{ route('settings.profile.update') }}" class="my-6 w-full space-y-6">
             <x-input type="text" :label="__('Name')" :value="$user->name" name="name" required autofocus autocomplete="name" />
 
@@ -58,22 +73,23 @@
         <section class="mt-10 space-y-6">
             <div class="relative mb-5">
                 <x-heading>{{ __('Delete account') }}</x-heading>
-                <x-subheading>{{ __('Delete your account and all of its resources') }}</x-subheading>
+                <x-subheading>{{ __('End service and schedule removal of your profile') }}</x-subheading>
             </div>
 
             <x-button type="button" variant="danger" x-init="" x-on:click="$dispatch('modal:open', 'confirm_user_deletion')">
                 {{ __('Delete account') }}
             </x-button>
 
-            <x-modal id="confirm_user_deletion" :open="$errors->has('password')">
+            <x-modal id="confirm_user_deletion" :open="$errors->hasAny(['password', 'orders_acknowledged'])">
                 <x-form method="delete" action="{{ route('settings.profile.destroy') }}" class="space-y-6">
                     <div>
                         <x-heading size="lg">{{ __('Are you sure you want to delete your account?') }}</x-heading>
                         <x-subheading>
-                            {{ __('Once your account is deleted, all of its resources and data will be permanently deleted. Please enter your password to confirm you would like to permanently delete your account.') }}
+                            {{ __('Deletion ends service, cancels recurring billing and forfeits unused credits. Profile removal is scheduled. Financial records and backups may remain. Local Client data is unchanged.') }}
                         </x-subheading>
                     </div>
 
+                    <label><input type="checkbox" required name="orders_acknowledged" value="1"> I understand that outstanding exchange orders may remain open and execute. Trademinator will lose control of them and I remain responsible for them.</label>
                     <x-input type="password" :label="__('Password')" name="password" />
 
                     <div class="flex justify-end space-x-2">

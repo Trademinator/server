@@ -470,7 +470,7 @@ it('keeps a permanently closed account blocked even if an owner attempts restora
     $owner = financeUser();
     $customer = User::factory()->create(['suspended_at' => now(), 'commercial_closed_at' => now()]);
     config(['operations.owner_uuid' => $owner->getKey()]);
-    $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])->put(route('owner.users.update', $customer), ['operation' => 'restore'])->assertUnprocessable();
+    $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])->put(route('owner.users.update', $customer), ['operation' => 'restore', 'reason' => 'Test review'])->assertUnprocessable();
     expect($customer->fresh()->suspended_at)->not->toBeNull();
 });
 

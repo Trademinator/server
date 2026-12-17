@@ -172,7 +172,7 @@ it('removes suspended demand and keeps a second customer’s reservation running
     assignSlot($a, $market);
     assignSlot($b, $market);
     $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
-        ->put(route('owner.users.update', $a), ['operation' => 'suspend'])->assertSessionHasNoErrors();
+        ->put(route('owner.users.update', $a), ['operation' => 'suspend', 'reason' => 'Test review'])->assertSessionHasNoErrors();
     $this->assertDatabaseMissing('commercial_reservations', ['user_id' => $a->getKey()]);
     $this->assertDatabaseHas('commercial_reservations', ['user_id' => $b->getKey()]);
     expect($market->feed()->value('status'))->not->toBe('idle');

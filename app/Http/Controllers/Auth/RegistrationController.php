@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Domain\Commercial\CommercialAccounts;
+use App\Domain\Commercial\DocumentAcceptance;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\RegistrationRequest;
 use App\Models\User;
@@ -24,8 +25,9 @@ class RegistrationController extends Controller
     {
         $validated = $request->validated();
         $validated['password'] = Hash::make($validated['password']);
-        $user = DB::transaction(function () use ($accounts, $validated): User {
+        $user = DB::transaction(function () use ($accounts, $validated, $request): User {
             $user = User::create($validated);
+            DocumentAcceptance::record($request, $user, ['terms', 'privacy']);
             $accounts->current($user);
 
             return $user;

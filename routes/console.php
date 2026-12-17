@@ -1,10 +1,16 @@
 <?php
 
+use App\Domain\Commercial\AccountClosure;
+use App\Domain\Commercial\CreditLedger;
+use App\Domain\Commercial\PaidAvailability;
 use App\Domain\Intelligence\WeeklyTournament;
 use App\Jobs\TrainMarketIntelligence;
+use App\Models\User;
+use App\Notifications\CommercialNotice;
 use Illuminate\Console\Application as ConsoleApplication;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
@@ -120,3 +126,25 @@ $scheduleArtisan('trademinator:shadow score')
 
 $scheduleArtisan('trademinator:commercial-finance')->hourly()->onOneServer()->withoutOverlapping(30);
 $scheduleArtisan('trademinator:commercial-finance --full')->dailyAt('03:15')->timezone('UTC')->onOneServer()->withoutOverlapping(60);
+
+Artisan::command('trademinator:commercial-availability', function (PaidAvailability $availability) {
+    $availability->sample();
+    $availability->reconcile();
+});
+$scheduleArtisan('trademinator:commercial-availability')->everyMinute()->onOneServer()->withoutOverlapping(5)->runInBackground();
+
+Artisan::command('trademinator:commercial-purge', function (AccountClosure $closure) {
+    $closure->purge();
+});
+$scheduleArtisan('trademinator:commercial-purge')->dailyAt('04:00')->timezone('UTC')->onOneServer()->withoutOverlapping(30);
+
+Artisan::command('trademinator:commercial-monthly', function (CreditLedger $ledger) {
+    User::whereNull('suspended_at')->whereNotNull('email_verified_at')
+        ->whereIn('user_id', DB::table('commercial_notice_preferences')->where('monthly', true)->select('user_id'))
+        ->chunkById(100, function ($users) use ($ledger) {
+            foreach ($users as $user) {
+                CommercialNotice::sendSafely($user, 'Monthly credit balance', 'Your current credit balance is '.$ledger->balance($user).'.');
+            }
+        }, 'user_id');
+});
+$scheduleArtisan('trademinator:commercial-monthly')->monthlyOn(1, '08:00')->timezone('UTC')->onOneServer()->withoutOverlapping(60);

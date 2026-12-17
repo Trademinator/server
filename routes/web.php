@@ -1,11 +1,11 @@
 <?php
 
-use App\Http\Controllers\CreditCampaignController;
-use App\Http\Controllers\CreditReportController;
 use App\Http\Controllers\CommercialAccountController;
 use App\Http\Controllers\CommercialBillingController;
 use App\Http\Controllers\CommercialPaymentController;
 use App\Http\Controllers\CommercialPreviewController;
+use App\Http\Controllers\CreditCampaignController;
+use App\Http\Controllers\CreditReportController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Markets\CandleTrainingController;
 use App\Http\Controllers\Markets\DashboardSuggestionController;
@@ -34,6 +34,7 @@ use App\Http\Controllers\Owner\StatusController;
 use App\Http\Controllers\Owner\TournamentController;
 use App\Http\Controllers\Owner\UserController;
 use App\Http\Controllers\Settings;
+use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Middleware\ConfirmFailedJobPassword;
 use App\Http\Middleware\ConfirmHistoryRecoveryPassword;
 use App\Http\Middleware\ConfirmQueueJobPassword;
@@ -47,6 +48,8 @@ Route::get('/', function () {
 })->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::post('settings/notices', [ProfileController::class, 'notices'])->name('settings.notices');
+    Route::post('settings/disclosures', [ProfileController::class, 'accept'])->name('settings.disclosures');
     Route::prefix('subscription')->name('subscription.')->middleware('throttle:45,1,commercial-account')->group(function (): void {
         Route::get('/', [CommercialAccountController::class, 'index'])->name('index');
         foreach (['priority', 'fallback', 'retain', 'replace', 'confirm', 'dismiss', 'schedule', 'cancel', 'pause', 'resume', 'currency', 'read', 'temporary'] as $action) {
@@ -98,9 +101,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 Route::middleware(['auth'])->group(function () {
     Route::redirect('settings', 'settings/profile');
 
-    Route::get('settings/profile', [Settings\ProfileController::class, 'edit'])->name('settings.profile.edit');
-    Route::put('settings/profile', [Settings\ProfileController::class, 'update'])->name('settings.profile.update');
-    Route::delete('settings/profile', [Settings\ProfileController::class, 'destroy'])->name('settings.profile.destroy');
+    Route::get('settings/profile', [ProfileController::class, 'edit'])->name('settings.profile.edit');
+    Route::put('settings/profile', [ProfileController::class, 'update'])->name('settings.profile.update');
+    Route::delete('settings/profile', [ProfileController::class, 'destroy'])->name('settings.profile.destroy');
     Route::get('settings/password', [Settings\PasswordController::class, 'edit'])->name('settings.password.edit');
     Route::put('settings/password', [Settings\PasswordController::class, 'update'])->name('settings.password.update');
     Route::get('settings/appearance', [Settings\AppearanceController::class, 'edit'])->name('settings.appearance.edit');

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Owner;
 
+use App\Domain\Commercial\AccountClosure;
+use App\Domain\Commercial\CommercialAccounts;
 use App\Domain\Commercial\MarketDemand;
 use App\Domain\Commercial\MarketSlots;
 use App\Domain\Operations\ActionLog;
@@ -9,6 +11,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ClientApiKey;
 use App\Models\MarketFeed;
 use App\Models\User;
+use App\Notifications\CommercialNotice;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -44,13 +47,23 @@ class UserController extends Controller
 
     public function update(Request $request, User $user, ActionLog $log): RedirectResponse
     {
-        $data = $request->validate(['operation' => ['required', Rule::in(['profile', 'suspend', 'restore', 'revoke-api'])],
+        $data = $request->validate(['operation' => ['required', Rule::in(['profile', 'suspend', 'restore', 'close', 'revoke-api'])],
+            'reason' => ['required_if:operation,suspend,restore,close', 'string', 'max:500'],
+            'suppress' => ['sometimes', 'boolean'],
             'name' => ['required_if:operation,profile', 'string', 'max:255'],
             'email' => ['required_if:operation,profile', 'email', 'max:255', Rule::unique('users')->ignore($user->user_id, 'user_id')]]);
-        abort_if($user->isOwner() && in_array($data['operation'], ['suspend', 'profile'], true), 422,
+        abort_if($user->isOwner() && in_array($data['operation'], ['suspend', 'close', 'profile'], true), 422,
             'The configured owner cannot be suspended or edited here. Use your own profile settings.');
         $count = DB::transaction(function () use ($user, $data): int {
             $target = User::query()->lockForUpdate()->findOrFail($user->user_id);
+            abort_if($target->commercial_closed_at, 422);
+            $notify = ! ($data['suppress'] ?? false);
+            $actor = auth()->id();
+            if ($data['operation'] === 'close') {
+                app(AccountClosure::class)->close($target, $actor, $data['reason'], false, $notify);
+
+                return 1;
+            }
             $count = 0;
             switch ($data['operation']) {
                 case 'profile':
@@ -84,6 +97,17 @@ class UserController extends Controller
                     break;
             }
             $target->save();
+            if (in_array($data['operation'], ['suspend', 'restore'], true)) {
+                $suspend = $data['operation'] === 'suspend';
+                DB::table('commercial_payment_agreements')->where('user_id', $target->getKey())
+                    ->whereIn('status', $suspend ? ['active', 'dispute_hold'] : ['owner_hold'])->update(['status' => $suspend ? 'owner_hold' : 'active']);
+                app(CommercialAccounts::class)->event($target, 'owner.'.$data['operation'],
+                    ['reason' => $data['reason'], 'notify' => $notify], $actor);
+                if ($notify) {
+                    CommercialNotice::sendSafely($target, $suspend ? 'Account suspended' : 'Account restored',
+                        $suspend ? 'Credits and billing are frozen. Exchange orders can still execute. Monitor them directly.' : 'Access restored. Review your markets and API keys before restarting.');
+                }
+            }
 
             return $count;
         });
@@ -92,6 +116,7 @@ class UserController extends Controller
 
         return back()->with('status', match ($data['operation']) {
             'suspend' => 'Account suspended, Client API keys revoked, and active subscriptions stopped. Existing sessions will be rejected on their next request.',
+            'close' => 'Account permanently closed.',
             'restore' => 'Account restored. The user can choose which markets to subscribe to again.',
             'revoke-api' => 'All active Client API keys revoked.',
             default => 'User profile updated. A changed email address must be verified again.',

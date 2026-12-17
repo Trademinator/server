@@ -6,6 +6,7 @@
     <x-auth-session-status class="text-center" :status="session('status')" />
 
     <x-form method="post" :action="route('register')" class="space-y-6">
+        @include('commercial.accept', ['documents' => ['terms', 'privacy']])
         <!-- Name -->
         <x-input
             type="text"

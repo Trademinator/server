@@ -11,6 +11,7 @@
     <p>{{ ucfirst($paymentProvider['provider']) }} · {{ $paymentProvider['environment'] === 'sandbox' ? __('Test payment') : __('Real payment') }}</p>
     <p>{{ __('Subtotal') }}: {{ $paymentCurrency }} {{ \App\Domain\Commercial\CreditPackages::money($paymentAmount) }} · {{ __('Tax') }}: {{ \App\Domain\Commercial\CreditPackages::money($taxQuote['tax_minor']) }} · {{ __('Total') }}: {{ \App\Domain\Commercial\CreditPackages::money($taxQuote['total_minor']) }}</p>
     <p><a href="{{ route('billing.index') }}">{{ __('Review billing address and invoices') }}</a></p>
+    @include('commercial.accept', ['documents' => $paymentKind === 'one_time' ? ['terms', 'privacy', 'purchase'] : ['terms', 'privacy', 'purchase', 'recurring']])
     <label class="guide-check"><input type="checkbox" name="confirm" value="1" required>
         @if ($paymentKind === 'one_time')
             {{ __('I confirm this one-time purchase for') }} {{ $paymentCurrency }} {{ \App\Domain\Commercial\CreditPackages::money($taxQuote['total_minor']) }}.

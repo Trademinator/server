@@ -82,7 +82,7 @@ final class Reconciliation
             if ((int) ($purchase->total_minor ?? $purchase->amount_minor) !== $receipt['amount_minor'] || $purchase->currency !== $receipt['currency']) {
                 $this->review($id, 'captured_amount_or_currency_mismatch', ['observation_id' => $observation->id,
                     'expected_minor' => $purchase->total_minor ?? $purchase->amount_minor, 'provider_minor' => $receipt['amount_minor'], 'provider_currency' => $receipt['currency']]);
-                if ($user->fresh()->commercial_closed_at) {
+                if ($user->fresh()->commercial_closed_at && DB::table('commercial_disputes')->where('user_id', $user->getKey())->where('status', 'buyer_won')->exists()) {
                     $this->refunds->request($id, 'dispute_loss', 'Refund remaining eligible payment after customer-win closure', null, 'closure:'.$id);
                 }
 
@@ -114,7 +114,7 @@ final class Reconciliation
                         'succeeded' => 'completed', 'failed', 'cancelled', 'canceled' => 'failed', default => 'pending',
                     }, 'updated_at' => now('UTC')]);
             }
-            if ($user->fresh()->commercial_closed_at) {
+            if ($user->fresh()->commercial_closed_at && DB::table('commercial_disputes')->where('user_id', $user->getKey())->where('status', 'buyer_won')->exists()) {
                 $this->refunds->request($id, 'dispute_loss', 'Refund remaining eligible payment after customer-win closure', null, 'closure:'.$id);
             }
         });

@@ -3,6 +3,7 @@
 use App\Domain\Commercial\CommercialSettings;
 use App\Domain\Commercial\CreditLedger;
 use App\Domain\Commercial\CreditPackages;
+use App\Domain\Commercial\DocumentAcceptance;
 use App\Domain\Commercial\Payments\PaymentProcessing;
 use App\Domain\Commercial\Payments\ProviderSettings;
 use App\Domain\Commercial\RecurringSubscriptions;
@@ -41,7 +42,8 @@ function paymentInput(string $kind = 'one_time', string $provider = 'stripe', st
 
     return ['request_id' => (string) Str::uuid7(), 'package' => 'starter', 'price_id' => $price->id,
         'amount_minor' => $kind === 'one_time' ? 1000 : 920, 'currency' => 'USD', 'kind' => $kind,
-        'provider' => $provider, 'environment' => $environment, 'confirm' => '1'];
+        'provider' => $provider, 'environment' => $environment, 'confirm' => '1',
+        'accept' => collect(DocumentAcceptance::DOCUMENTS)->map(fn ($body) => hash('sha256', $body))->all()];
 }
 
 function stripeFixture(): object

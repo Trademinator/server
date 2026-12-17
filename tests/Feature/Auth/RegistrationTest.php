@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Commercial\DocumentAcceptance;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Validator;
 
@@ -16,6 +17,7 @@ test('new users can register', function () {
     $this->withoutExceptionHandling();
 
     $response = $this->post('/register', [
+        'accept' => ['terms' => DocumentAcceptance::digest('terms'), 'privacy' => DocumentAcceptance::digest('privacy')],
         'name' => 'Test User',
         'email' => 'test@example.com',
         'password' => 'Trademinator#2026A',

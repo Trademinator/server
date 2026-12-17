@@ -154,16 +154,18 @@ final class MarketHours
         $balance = $this->ledger->balance($user);
         $instances = DB::table('commercial_client_instances')->where('user_id', $user->getKey())->get()->keyBy('instance_id');
         $rows = $this->ordered($user, $fallback);
+        $accepted = DocumentAcceptance::current($user, DocumentAcceptance::LIVE);
         $enabled = $user->suspended_at === null && $user->hasVerifiedEmail();
 
         return [
             'fallback_market_id' => DB::table('commercial_accounts')->where('user_id', $user->getKey())->value('fallback_market_id'),
+            'live_disclosures_current' => $accepted,
             'ever_funded' => DB::table('commercial_credit_entries')->where('user_id', $user->getKey())->where('delta', '>', 0)->exists(),
             'recent_activity' => DB::table('commercial_credit_entries')->where('user_id', $user->getKey())->orderByDesc('sequence')->limit(20)->get(['kind', 'delta', 'balance_after', DB::raw("CASE WHEN actor_id IS NULL THEN reason ELSE 'Credit adjustment' END AS reason"), 'created_at'])->all(),
             'protocol_version' => 1, 'checked_at' => $now->toIso8601ZuluString(),
             'heartbeat_seconds' => (int) config('commercial.heartbeat_seconds'),
             'offline_grace_seconds' => (int) config('commercial.offline_grace_seconds'),
-            'markets' => $rows->map(function (object $row) use ($user, $instanceId, $now, $subscriptions, $fallback, $balance, $instances, $enabled): array {
+            'markets' => $rows->map(function (object $row) use ($user, $instanceId, $now, $subscriptions, $fallback, $balance, $instances, $enabled, $accepted): array {
                 $sub = $subscriptions->first(fn (object $s): bool => $this->identity($user, $s->exchange_class, $s->symbol) === $row->identity_hash);
                 $paid = $row->paid_until !== null && CarbonImmutable::parse($row->paid_until, 'UTC')->gt($now);
                 $owned = $row->instance_id === $instanceId;
@@ -181,7 +183,7 @@ final class MarketHours
                     'permissions' => [
                         'intelligence' => $active && ($paid || $free),
                         'paper_trading' => $active && ($paid || $free),
-                        'live_trading' => $active && $paid,
+                        'live_trading' => $active && $paid && $accepted,
                     ],
                 ];
             })->values()->all(),

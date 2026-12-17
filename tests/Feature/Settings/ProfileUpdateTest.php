@@ -52,6 +52,7 @@ test('user can delete their account', function () {
     $response = $this
         ->actingAs($user)
         ->delete('/settings/profile', [
+            'orders_acknowledged' => '1',
             'password' => 'password',
         ]);
 
@@ -60,7 +61,8 @@ test('user can delete their account', function () {
         ->assertRedirect('/');
 
     $this->assertGuest();
-    expect($user->fresh())->toBeNull();
+    expect($user->fresh()->commercial_closed_at)->not->toBeNull();
+    $this->assertDatabaseHas('commercial_closures', ['user_id' => $user->getKey()]);
 });
 
 test('correct password must be provided to delete account', function () {

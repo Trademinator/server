@@ -82,7 +82,7 @@ final class CommercialEntitlements implements MarketSubscriptionEntitlement
 
         return [
             'paper_trading' => $enabled && $access['paper'],
-            'live_trading' => $enabled && $access['live'],
+            'live_trading' => $enabled && $access['live'] && DocumentAcceptance::current($user, DocumentAcceptance::LIVE),
             'human_training' => $user->can('train-intelligence'),
         ];
     }

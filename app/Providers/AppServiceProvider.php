@@ -14,8 +14,11 @@ use App\Domain\MarketData\MarketSubscriptionEntitlement;
 use App\Domain\Operations\ProductionSecurityConfiguration;
 use App\Events\MarketSubscriptionCreated;
 use App\Listeners\EnsureCoinGeckoMarketMapping;
+use App\Notifications\CommercialInvoice;
+use App\Notifications\CommercialNotice;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -39,6 +42,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Event::listen(NotificationSent::class, function ($event) {
+            if ($event->notification instanceof CommercialNotice || $event->notification instanceof CommercialInvoice) {
+                logger()->info('Commercial notification sent', ['notice_id' => $event->notification->id, 'channel' => $event->channel]);
+            }
+        });
         // Keep Artisan recovery commands available even when production HTTP settings are unsafe.
         if (! $this->app->runningInConsole()) {
             (new ProductionSecurityConfiguration)->assertSafe($this->app['config']);

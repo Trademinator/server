@@ -3,6 +3,7 @@
 namespace App\Domain\Commercial;
 
 use App\Models\User;
+use App\Notifications\CommercialNotice;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Query\Builder;
@@ -86,6 +87,19 @@ final class CreditLedger
             ]);
             DB::table('commercial_credit_lot_balances')->insert(['lot_id' => $lotId, 'remaining' => $quantity, 'revoked' => 0, 'loss' => 0]);
             $this->allocation($entry, $lotId, $quantity);
+            if (in_array($source['origin'], ['compensation', 'owner_grant'], true)) {
+                $category = $source['origin'] === 'compensation' ? 'compensation' : 'grants';
+                DB::afterCommit(function () use ($category, $user, $quantity) {
+                    try {
+                        if (DB::table('commercial_notice_preferences')->where('user_id', $user->getKey())->value($category)) {
+                            CommercialNotice::sendSafely($user, $category === 'grants' ? 'Credit grant' : 'Outage compensation',
+                                "Credits added to your wallet: $quantity.");
+                        }
+                    } catch (\Throwable $error) {
+                        report($error);
+                    }
+                });
+            }
 
             return $entry;
         });
@@ -93,14 +107,30 @@ final class CreditLedger
 
     public function debit(User $user, string $operationKey, mixed $quantity, string $reason, ?string $actorId = null): object
     {
+        return $this->consume($user, $operationKey, $quantity, $reason, $actorId, false);
+    }
+
+    public function forfeit(User $user, string $actor): object
+    {
+        if (! DB::table('commercial_closures')->where('user_id', $user->getKey())->exists()) {
+            throw new InvalidArgumentException('Permanent closure required.');
+        }
+
+        return $this->consume($user, 'forfeit:'.$user->getKey(), $this->balance($user), 'Account closure forfeiture', $actor, true);
+    }
+
+    private function consume(User $user, string $operationKey, mixed $quantity, string $reason, ?string $actorId, bool $closure): object
+    {
         $this->quantity($quantity);
         $request = $this->request($user, 'debit', $operationKey, $quantity, [], $reason, $actorId);
 
-        return $this->locked($user, function (object $wallet, object $person) use ($user, $operationKey, $quantity, $request, $reason, $actorId): object {
+        return $this->locked($user, function (object $wallet, object $person) use ($user, $operationKey, $quantity, $request, $reason, $actorId, $closure): object {
             if ($entry = $this->replay($operationKey, $request)) {
                 return $entry;
             }
-            $this->active($person);
+            if (! $closure) {
+                $this->active($person);
+            }
             if ((int) $wallet->balance < $quantity) {
                 throw new InvalidArgumentException('Insufficient credits.');
             }

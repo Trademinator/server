@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Commercial\CommercialAccounts;
+use App\Domain\Commercial\DocumentAcceptance;
 use App\Domain\Commercial\MarketHours;
 use App\Domain\Commercial\MarketReadiness;
 use App\Models\MarketFeed;
@@ -95,6 +96,7 @@ it('keeps subscriptions discoverable at exhaustion while restricting intelligenc
         ->assertJsonPath('markets.1.permissions.paper_trading', false);
     $this->getJson('/api/v1/client/markets/'.$second->getKey())->assertOk()
         ->assertJsonPath('market.active', true)->assertJsonPath('market.signal', null);
+    $this->actingAs($user)->post(route('settings.disclosures'), ['accept' => collect(DocumentAcceptance::DOCUMENTS)->map(fn ($body) => hash('sha256', $body))->all()])->assertSessionHasNoErrors();
     marketHoursFund($user, 2);
     $this->postJson('/api/v1/client/commercial/heartbeat', ['instance_id' => $instance])->assertOk()
         ->assertJsonPath('ever_funded', true)->assertJsonPath('markets.0.permissions.live_trading', true)

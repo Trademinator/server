@@ -41,7 +41,7 @@ final class Refunds
             if (! $state || CarbonImmutable::parse($state->checked_at, 'UTC')->lt(now('UTC')->subMinutes(10))) {
                 throw new InvalidArgumentException('Reconcile this payment before requesting a refund.');
             }
-            if ($reason === 'dispute_loss' && ! $user->fresh()->commercial_closed_at) {
+            if ($reason === 'dispute_loss' && (! $user->fresh()->commercial_closed_at || ! DB::table('commercial_disputes')->where('user_id', $user->getKey())->where('status', 'buyer_won')->exists())) {
                 throw new InvalidArgumentException('Customer-win closure is required.');
             }
             if (DB::table('commercial_refund_requests')->where('purchase_id', $purchase->id)->whereIn('status', ['prepared', 'pending', 'review'])->exists()) {

@@ -2,6 +2,7 @@
 
 use App\Domain\Commercial\CommercialAccounts;
 use App\Domain\Commercial\CommercialGrants;
+use App\Domain\Commercial\DocumentAcceptance;
 use App\Domain\Commercial\MarketSlots;
 use App\Domain\Commercial\SubscriptionLifecycle;
 use App\Models\Exchange;
@@ -9,11 +10,14 @@ use App\Models\Market;
 use App\Models\MarketSubscription;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 function commercialEntitlementKey(User $user): string
 {
+    $accept = collect(DocumentAcceptance::DOCUMENTS)->map(fn ($text) => hash('sha256', $text))->all();
+    DocumentAcceptance::record(Request::create('/', 'POST', ['accept' => $accept]), $user, DocumentAcceptance::LIVE);
     $secret = 'tmk_'.Str::random(43);
     $user->clientApiKeys()->create([
         'label' => 'entitlements', 'prefix' => substr($secret, 0, 12), 'secret_hash' => hash('sha256', $secret),

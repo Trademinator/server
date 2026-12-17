@@ -2,6 +2,7 @@
 
 use App\Domain\Commercial\CommercialAccounts;
 use App\Domain\Commercial\CreditLedger;
+use App\Domain\Commercial\DocumentAcceptance;
 use App\Domain\Commercial\MarketHours;
 use App\Domain\Commercial\MarketOwnershipConflict;
 use App\Models\User;
@@ -16,6 +17,7 @@ require_once __DIR__.'/../Support/MarketHoursFixtures.php';
 it('purchases one UTC term at exact and partial-hour boundaries', function (string $time, string $until, bool $bonus): void {
     $this->travelTo($time);
     $user = User::factory()->create();
+    $this->actingAs($user)->post(route('settings.disclosures'), ['accept' => collect(DocumentAcceptance::DOCUMENTS)->map(fn ($body) => hash('sha256', $body))->all()])->assertSessionHasNoErrors();
     $subscription = marketHoursSubscription($user);
     marketHoursFund($user, 1);
     $instance = (string) Str::uuid7();

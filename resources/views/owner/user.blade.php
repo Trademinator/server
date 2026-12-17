@@ -19,8 +19,10 @@
             @endif
             @unless($user->isOwner())
                 <form method="POST" action="{{ route('owner.users.update', $user) }}" onsubmit="return confirm('Apply this account status change? Suspending also stops subscriptions and revokes the API key.')">@csrf @method('PUT')
-                    <input type="hidden" name="operation" value="{{ $user->suspended_at ? 'restore' : 'suspend' }}">
-                    <button class="{{ $user->suspended_at ? '' : 'owner-danger' }}">{{ $user->suspended_at ? 'Restore account' : 'Suspend account' }}</button>
+                    <label>Reason<input name="reason" required maxlength="500"></label>
+                    <label><input type="checkbox" name="suppress" value="1"> Suppress notice</label>
+                    <button type="submit" name="operation" value="{{ $user->suspended_at ? 'restore' : 'suspend' }}" class="{{ $user->suspended_at ? '' : 'owner-danger' }}">{{ $user->suspended_at ? 'Restore account' : 'Suspend account' }}</button>
+                    <button class="owner-danger" type="submit" name="operation" value="close" onclick="return confirm('Permanently close this account and forfeit all credits?')">Close permanently</button>
                 </form>
             @endunless
             <form method="POST" action="{{ route('owner.users.update', $user) }}" onsubmit="return confirm('Revoke this user’s API key?')">@csrf @method('PUT')

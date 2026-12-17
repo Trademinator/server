@@ -3,6 +3,7 @@
 namespace App\Domain\Commercial;
 
 use App\Models\User;
+use App\Notifications\CommercialNotice;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Query\Builder;
@@ -101,6 +102,17 @@ final class CommercialAccounts
             'id' => (string) Str::uuid7(), 'user_id' => $user->getKey(), 'actor_id' => $actorId,
             'action' => $action, 'details' => json_encode($details, JSON_THROW_ON_ERROR), 'created_at' => now('UTC'),
         ]);
+        $message = match ($action) {
+            'recurring.paused' => 'Recurring billing has been paused.',
+            'recurring.change_scheduled' => 'A subscription change has been scheduled. Review your next price and renewal date.',
+            'recurring.cancelled' => 'Recurring billing has been cancelled.',
+            'refund.requested' => 'Your refund request is being processed.',
+            'invoice.corrected' => 'A corrected billing document is available.',
+            default => null,
+        };
+        if ($message && ! ($details['silent'] ?? false)) {
+            CommercialNotice::sendSafely($user, 'Subscription and billing update', $message);
+        }
     }
 
     public function setFallback(User $user, ?string $marketId): void

@@ -96,7 +96,7 @@ it('suspends accounts and subscriptions while preserving other users shared feed
     $other = User::factory()->create();
     MarketSubscription::query()->create(['market_id' => $market->market_id, 'user_id' => $other->user_id, 'active' => true]);
 
-    $this->actingAs($owner)->put('/owner/users/'.$target->user_id, ['operation' => 'suspend'])->assertRedirect();
+    $this->actingAs($owner)->put('/owner/users/'.$target->user_id, ['operation' => 'suspend', 'reason' => 'Test review'])->assertRedirect();
 
     expect($target->fresh()->suspended_at)->not->toBeNull();
     expect($target->fresh()->api_key)->toBeNull();
@@ -115,7 +115,7 @@ it('restores access without silently reactivating stopped subscriptions', functi
     ownerReportMarket($target);
     $target->subscriptions()->update(['active' => false]);
 
-    $this->actingAs($owner)->put('/owner/users/'.$target->user_id, ['operation' => 'restore'])->assertRedirect();
+    $this->actingAs($owner)->put('/owner/users/'.$target->user_id, ['operation' => 'restore', 'reason' => 'Test review'])->assertRedirect();
 
     expect($target->fresh()->suspended_at)->toBeNull();
     expect($target->subscriptions()->where('active', true)->count())->toBe(0);
@@ -124,8 +124,8 @@ it('restores access without silently reactivating stopped subscriptions', functi
 it('rejects forged privilege fields and protects the owner from self-suspension', function () {
     $owner = serverOwner();
     $target = User::factory()->create();
-    $this->actingAs($target)->put('/owner/users/'.$owner->user_id, ['operation' => 'suspend'])->assertForbidden();
-    $this->actingAs($owner)->put('/owner/users/'.$owner->user_id, ['operation' => 'suspend'])->assertUnprocessable();
+    $this->actingAs($target)->put('/owner/users/'.$owner->user_id, ['operation' => 'suspend', 'reason' => 'Test review'])->assertForbidden();
+    $this->actingAs($owner)->put('/owner/users/'.$owner->user_id, ['operation' => 'suspend', 'reason' => 'Test review'])->assertUnprocessable();
     $this->put('/owner/users/'.$target->user_id, ['operation' => 'profile', 'name' => 'Updated', 'email' => 'new@example.com',
         'owner_uuid' => $target->user_id, 'user_id' => $owner->user_id, 'email_verified_at' => now()->toIso8601String()])->assertRedirect();
 
