@@ -26,7 +26,7 @@
         "symfony/mailgun-mailer": "^7.3",
         "trademinator/bcmath": "0.1.0",
         "trademinator/indicators": "0.1.0",
-        "trademinator/profit": "dev-main"
+        "trademinator/profit": "^1.0"
     },
     "require-dev": {
         "ext-pdo_sqlite": "*",
