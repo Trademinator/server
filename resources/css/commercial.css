@@ -1,0 +1,119 @@
+/* Commercial screens respond to usable panel width, including with the sidebar open. */
+.commerce, .commerce-account { min-width: 0; overflow-wrap: anywhere; }
+.commerce { margin-block-start: 18px; }
+.commerce :is(.owner-panel, .owner-stat, label, form, .owner-scroll),
+.commerce-account :is(.guide-panel, form, label) { min-width: 0; }
+.commerce h1 { font-size: 1.65rem; font-weight: 750; margin-bottom: 12px; }
+.commerce :is(p, ul, form, .owner-scroll) + :is(p, ul, form, .owner-scroll, label, section),
+.commerce .owner-panel > label + :is(label, button),
+.commerce .owner-panel > p + .owner-filters,
+.commerce .owner-panel > h3 + .owner-grid { margin-top: 14px; }
+.commerce summary { padding-block: 10px; font-weight: 650; cursor: pointer; }
+.commerce li { padding-block: 6px; }
+.commerce .owner-nav { gap: 8px; }
+.commerce .owner-nav a { border: 1px solid #8396ad80; border-radius: 8px; }
+.commerce .owner-grid, .commerce .owner-filters,
+.commerce-fields, .commerce-billing form {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    align-items: end;
+    gap: 16px;
+}
+.commerce .owner-grid { align-items: stretch; }
+.commerce .owner-grid > label { align-self: end; }
+.commerce-pair, .commerce-account .commerce-renewals {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(28rem, 40%)), 1fr));
+    column-gap: 18px;
+}
+.commerce-pair > * { min-width: 0; }
+.commerce .commerce-pair > .owner-panel { margin-top: 0; }
+.commerce .commerce-fields > :is(h2, p, button),
+.commerce-account .commerce-fields > :is(p, button),
+.commerce-billing form > :is(.owner-scroll, pre),
+.commerce-billing form > :is(label, p):has(input[type=checkbox]),
+.commerce-billing form[method=post] > button { grid-column: 1 / -1; }
+.commerce .commerce-fields > :is(p, .owner-filters),
+.commerce-billing form > p + p { margin: 0; }
+.commerce :is(input:not([type=checkbox], [type=radio], [type=hidden]), select, textarea),
+.commerce-account .pair-guide :is(select, input:not([type=checkbox], [type=hidden], [type=radio])) {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    min-height: 44px;
+    font-size: 1rem;
+    font-weight: 400;
+}
+.commerce textarea {
+    display: block;
+    padding: 10px 12px;
+    margin-top: 6px;
+    min-height: 8rem;
+    resize: vertical;
+    background: #fff;
+    color: #182230;
+    border: 1px solid #91a0b4;
+    border-radius: 7px;
+}
+.dark .commerce textarea { background: #233248; color: #f1f5fb; }
+.dark .commerce :is(input, select) { color-scheme: dark; }
+.commerce :is(input[type=checkbox], input[type=radio]) {
+    display: inline-block;
+    vertical-align: middle;
+    margin: 0 .4rem 0 0;
+    padding: 0;
+    width: 18px;
+    height: 18px;
+}
+.commerce button, .commerce-account button {
+    min-height: 44px;
+    white-space: normal;
+    max-width: 100%;
+}
+.commerce :is(summary, textarea, .owner-scroll):focus-visible {
+    outline: 3px solid #e6a21c;
+    outline-offset: 2px;
+}
+.commerce .owner-scroll { max-width: 100%; }
+.commerce .owner-table { min-width: 36rem; overflow-wrap: normal; }
+.commerce .owner-table td { overflow-wrap: break-word; }
+.commerce .owner-table td:has(form) { min-width: 16rem; }
+.commerce .owner-table form { display: grid; gap: 10px; }
+.commerce .owner-table :is(th, td) { font-variant-numeric: tabular-nums; }
+.commerce-billing section > section { padding-block: 14px; border-top: 1px solid #8396ad80; }
+.commerce-billing form:has(input[name=confirm]) > button { background: #9f2930; }
+
+/* Keep authentication screens compact outside the two commercial checkout views. */
+.max-w-sm:has(.commerce-checkout) { max-width: 68rem; }
+.commerce-checkout.owner-panel { max-width: 46rem; width: 100%; }
+.commerce-account .pair-guide { max-width: none; }
+.commerce-account .pair-guide .guide-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+.commerce-account .commerce-renewals { row-gap: 14px; }
+.commerce-renewals > :not(form) { grid-column: 1 / -1; }
+.commerce-renewals > ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: 10px;
+}
+.commerce-renewals > ul > li, .commerce-renewals > form, .commerce-checkout .commerce-pair > form {
+    padding: 16px;
+    border: 1px solid #8396ad80;
+    border-radius: 12px;
+    margin: 0;
+}
+.commerce-renewals > form, .commerce-checkout .commerce-pair > form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+.commerce-renewals > form > button, .commerce-checkout .commerce-pair > form > button { margin-top: auto; }
+.commerce-checkout .commerce-pair { row-gap: 18px; }
+@media (max-width: 640px) {
+    .commerce .owner-nav { display: grid; grid-template-columns: minmax(0, 1fr); }
+    .commerce .owner-nav a { padding: 12px; }
+    .commerce button, .commerce-account form button { width: 100%; }
+    .commerce .owner-panel { padding: 14px; }
+}

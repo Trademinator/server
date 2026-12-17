@@ -1,4 +1,4 @@
-<section class="guide-panel">
+<section class="guide-panel commerce-renewals">
     <h2>{{ __('Recurring credit purchases') }}</h2>
     <p>{{ __('Pausing or cancelling recurring billing leaves your credits and purchased market hours available. Credits never expire. Replenishing credits does not authorize live trading.') }}</p>
     @if ($pendingCreditPurchase)

@@ -6,7 +6,7 @@
     };
 @endphp
 <x-layouts.auth :title="$plan['name']">
-    <main lang="{{ $language }}" class="space-y-6 text-gray-900 dark:text-gray-100">
+    <main lang="{{ $language }}" class="commerce-checkout owner-page commerce space-y-6 text-gray-900 dark:text-gray-100">
         <x-auth-header :title="$plan['name']" :description="$plan['description']" />
         <ul class="space-y-2">
             @foreach($plan['feature_descriptions'] as $feature)
@@ -16,7 +16,7 @@
         <p>{{ number_format($plan['credits']) }} {{ __('credits per purchase') }}</p>
         <dl>
             @foreach (['one_time' => $month, 'recurring' => $year] as $key => $label)
-                <div class="flex items-center justify-between gap-4">
+                <div class="flex flex-wrap items-center justify-between gap-4">
                     <dt>{{ $label }}</dt><dd class="font-semibold">{{ $currency }} {{ $plan['pricing'][$key] }}</dd>
                 </div>
             @endforeach
@@ -24,15 +24,17 @@
         <p class="text-sm">{{ $plan['pricing']['tax_inclusive'] ? $included : $excluded }}</p>
         @if ($plan['purchasable'] && $paymentProviders)
             @auth
-                @foreach ($paymentProviders as $paymentProvider)
-                    @foreach (['one_time', 'initial'] as $paymentKind)
-                        @if ($paymentKind === 'one_time' || $paymentProvider['recurring'])
-                            @include('commercial.payment-form', ['paymentPackage' => $plan['slug'], 'paymentPriceId' => $creditPrice->id,
-                                'paymentAmount' => \App\Domain\Commercial\CreditPackages::minor($plan['pricing'][$paymentKind === 'one_time' ? 'one_time' : 'recurring']),
-                                'paymentCurrency' => $currency])
-                        @endif
+                <div class="commerce-pair">
+                    @foreach ($paymentProviders as $paymentProvider)
+                        @foreach (['one_time', 'initial'] as $paymentKind)
+                            @if ($paymentKind === 'one_time' || $paymentProvider['recurring'])
+                                @include('commercial.payment-form', ['paymentPackage' => $plan['slug'], 'paymentPriceId' => $creditPrice->id,
+                                    'paymentAmount' => \App\Domain\Commercial\CreditPackages::minor($plan['pricing'][$paymentKind === 'one_time' ? 'one_time' : 'recurring']),
+                                    'paymentCurrency' => $currency])
+                            @endif
+                        @endforeach
                     @endforeach
-                @endforeach
+                </div>
             @else
                 <a href="{{ route('login') }}">{{ __('Sign in to purchase credits') }}</a>
             @endauth
