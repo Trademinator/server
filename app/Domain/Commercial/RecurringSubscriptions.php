@@ -259,7 +259,7 @@ final class RecurringSubscriptions
                 'origin' => $purchase->kind === 'one_time' ? 'one_time_purchase' : 'recurring_purchase',
                 'provider' => $receipt['provider'], 'environment' => $receipt['environment'], 'reference' => $receipt['reference'],
                 'amount_minor' => $receipt['amount_minor'], 'currency' => $receipt['currency'], 'acquired_at' => $receipt['occurred_at'],
-            ], 'Verified credit package purchase', recoverVerifiedPayment: true);
+            ], 'Verified credit package purchase');
             DB::table('commercial_credit_purchases')->where('id', $purchaseId)->update([
                 'status' => 'confirmed', 'receipt' => json_encode($receipt, JSON_THROW_ON_ERROR), 'payment_hash' => $hash,
                 'credit_entry_id' => $entry->id, 'updated_at' => now('UTC'),
@@ -283,7 +283,7 @@ final class RecurringSubscriptions
         });
     }
 
-    /** Recover authenticated captures after a cancelled/expired request without reviving its agreement. */
+    /** Reconcile authenticated captures after suspension, cancellation or expiry without reviving the agreement. */
     public function recoverPayment(User $user, string $purchaseId, array $receipt): object
     {
         try {

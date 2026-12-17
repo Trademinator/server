@@ -259,6 +259,26 @@ it('invalidates prepared renewals on pause and rolls back all effects if credit 
     expect(app(CreditLedger::class)->balance($user))->toBe(750);
 });
 
+it('recovers a verified capture once during suspension without resuming billing', function (): void {
+    $this->freezeTime();
+    $user = creditSubscriber();
+    $service = app(RecurringSubscriptions::class);
+    $service->pause($user);
+    $resume = $service->resume($user);
+    $receipt = creditReceipt($resume, 'captured-before-suspension');
+    DB::table('users')->where('user_id', $user->getKey())->update(['suspended_at' => now()]);
+
+    $confirmed = $service->recoverPayment($user, $resume->id, $receipt);
+    $replayed = $service->recoverPayment($user, $resume->id, $receipt);
+
+    expect($confirmed->status)->toBe('confirmed');
+    expect($replayed->credit_entry_id)->toBe($confirmed->credit_entry_id);
+    expect(app(CreditLedger::class)->balance($user))->toBe(1500);
+    expect($user->fresh()->suspended_at)->not->toBeNull();
+    expect($service->current($user)->status)->toBe('paused');
+    $this->assertDatabaseHas('commercial_events', ['user_id' => $user->getKey(), 'action' => 'payment.recovered']);
+});
+
 it('keeps confirmed callback replays harmless after cancellation', function (): void {
     $this->freezeTime();
     DB::table('commercial_credit_packages')->update(['purchasable' => true]);

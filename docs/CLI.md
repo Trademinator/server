@@ -71,6 +71,7 @@ Each link contains the exact signature, parameter meanings, execution/side-effec
 | Candles and history | [`trademinator:fetch-ohlcv`](#trademinatorfetch-ohlcv) |
 | Candles and history | [`trademinator:sync-ohlcv`](#trademinatorsync-ohlcv) |
 | Candles and history | [`trademinator:backfill-ohlcv`](#trademinatorbackfill-ohlcv) |
+| Candles and history | [`trademinator:kraken-history`](#trademinatorkraken-history) |
 | Candles and history | [`trademinator:candle-gaps`](#trademinatorcandle-gaps) |
 | Candles and history | [`trademinator:select-candle-period`](#trademinatorselect-candle-period) |
 | Candles and history | [`trademinator:evaluate-candle-period`](#trademinatorevaluate-candle-period) |
@@ -110,6 +111,13 @@ Each link contains the exact signature, parameter meanings, execution/side-effec
 | Administration | [`trademinator:commercial-doctor`](#trademinatorcommercial-doctor) |
 | Administration | [`trademinator:commercial-status`](#trademinatorcommercial-status) |
 | Administration | [`trademinator:commercial-reconcile`](#trademinatorcommercial-reconcile) |
+| Administration | [`trademinator:commercial-renew-hours`](#trademinatorcommercial-renew-hours) |
+| Administration | [`trademinator:commercial-payments`](#trademinatorcommercial-payments) |
+| Administration | [`trademinator:commercial-finance`](#trademinatorcommercial-finance) |
+| Administration | [`trademinator:commercial-cutover`](#trademinatorcommercial-cutover) |
+| Administration | [`trademinator:commercial-availability`](#trademinatorcommercial-availability) |
+| Administration | [`trademinator:commercial-purge`](#trademinatorcommercial-purge) |
+| Administration | [`trademinator:commercial-monthly`](#trademinatorcommercial-monthly) |
 | Administration | [`trademinator:queue-work`](#trademinatorqueue-work) |
 | Administration | [`trademinator:queue-child`](#trademinatorqueue-child) (internal) |
 | Administration | [`trademinator:mailgun-check`](#trademinatormailgun-check) |
@@ -327,6 +335,23 @@ php artisan trademinator:backfill-ohlcv --exchange=bitso --symbol='ATOM/USD' --p
 ```
 
 Implementation: [`BackfillOHLCV.php`](../app/Console/Commands/BackfillOHLCV.php).
+
+## trademinator:kraken-history
+
+Signature: `trademinator:kraken-history {--dry-run : List eligible feeds without downloading} {--retry : Recheck completed entries}`
+
+Description: Fill missing Kraken candles from full and quarterly OHLCVT archives
+
+The daily 02:15 run checks the full archive and published quarterly updates. It fills gaps only for selected Kraken periods with an active subscription from an unsuspended user. Existing candles are preserved.
+
+Use `--dry-run` to list eligible feeds without downloading data. Use `--retry` to recheck entries previously marked complete. The importer caches ZIP files under `storage/app/private/kraken-ohlcvt`.
+
+```bash
+php artisan trademinator:kraken-history --dry-run
+php artisan trademinator:kraken-history
+```
+
+Implementation: [`ImportKrakenHistory.php`](../app/Console/Commands/ImportKrakenHistory.php).
 
 ## trademinator:candle-gaps
 
@@ -1057,6 +1082,82 @@ php artisan trademinator:commercial-renew-hours
 ```
 
 Implementation: [`RenewCommercialMarketHours.php`](../app/Console/Commands/RenewCommercialMarketHours.php).
+
+## trademinator:commercial-payments
+
+Signature: `trademinator:commercial-payments`
+
+Description: Queue provider confirmation, monthly purchases and scheduled payment retries
+
+The scheduler runs this every minute. It queues checkout checks, due recurring purchases and retries on the `commercial` queue. A worker can initiate charges. The reported count measures queued checks. Verify payment outcomes separately.
+
+Implementation: [`ProcessCommercialPayments.php`](../app/Console/Commands/ProcessCommercialPayments.php).
+
+## trademinator:commercial-finance
+
+Signature: `trademinator:commercial-finance {--full : Reconcile all historical purchases}`
+
+Description: Queue provider money reconciliation and pending refunds on the commercial queue
+
+The hourly run checks purchases from the last two days, unconfirmed purchases, active disputes and purchases for closed accounts. Both modes also queue outstanding refunds and provider scans. At 03:15 UTC the daily run uses `--full` to include all purchases.
+
+A verified capture can credit a suspended account during reconciliation. The account remains suspended and recurring billing stays paused.
+
+```bash
+php artisan trademinator:commercial-finance
+php artisan trademinator:commercial-finance --full
+```
+
+Implementation: [`ReconcileCommercialFinance.php`](../app/Console/Commands/ReconcileCommercialFinance.php).
+
+## trademinator:commercial-cutover
+
+Signature: `trademinator:commercial-cutover {--sandbox= : reset or preserve, separate from initial activation} {--user=* : Limit sandbox settlement to these user UUIDs} {--owner= : Configured owner UUID for audit} {--apply : Commit the displayed operation}`
+
+Description: Preview or activate credit billing, or settle sandbox lots
+
+Run without `--apply` to preview the operation. Applying requires `--owner=OWNER_UUID`. **Initial activation resets accounts to the free plan and removes legacy grants, payments and paid plans.** Review the preview before applying.
+
+Settle sandbox credits separately after activation and after disabling sandbox providers. Use `--sandbox=reset` to remove remaining sandbox credits or `--sandbox=preserve` to convert them to owner grants. Repeat `--user=USER_UUID` to limit settlement. Omitting it selects all eligible users.
+
+Both examples are previews.
+
+```bash
+php artisan trademinator:commercial-cutover
+php artisan trademinator:commercial-cutover --sandbox=preserve --user=USER_UUID
+```
+
+Implementation: [`CommercialCutover.php`](../app/Console/Commands/CommercialCutover.php).
+
+## trademinator:commercial-availability
+
+Signature: `trademinator:commercial-availability`
+
+Description: Sample Action intelligence availability and review completed paid hours
+
+Every minute the scheduler samples availability and checks completed paid hours. A full hour with 60 unavailable samples for a single period qualifies for one compensation credit. Missing samples alone do not qualify.
+
+Implementation: [`routes/console.php`](../routes/console.php).
+
+## trademinator:commercial-purge
+
+Signature: `trademinator:commercial-purge`
+
+Description: Remove credentials and anonymize closed accounts due for deletion
+
+The daily 04:00 UTC run processes closed accounts whose purge deadline has passed. It deletes exchange credentials, notifications and notice preferences, replaces profile identifiers and resets the password. **This operation has no preview and permanently removes data.**
+
+Implementation: [`routes/console.php`](../routes/console.php).
+
+## trademinator:commercial-monthly
+
+Signature: `trademinator:commercial-monthly`
+
+Description: Send monthly credit balances to opted-in users
+
+On the first day of each month at 08:00 UTC, the scheduler sends the current credit balance to verified, unsuspended users who enabled monthly notices. A manual rerun can send duplicate notices.
+
+Implementation: [`routes/console.php`](../routes/console.php).
 
 ## trademinator:queue-work
 

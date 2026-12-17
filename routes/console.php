@@ -130,12 +130,12 @@ $scheduleArtisan('trademinator:commercial-finance --full')->dailyAt('03:15')->ti
 Artisan::command('trademinator:commercial-availability', function (PaidAvailability $availability) {
     $availability->sample();
     $availability->reconcile();
-});
+})->purpose('Sample Action intelligence availability and review completed paid hours');
 $scheduleArtisan('trademinator:commercial-availability')->everyMinute()->onOneServer()->withoutOverlapping(5)->runInBackground();
 
 Artisan::command('trademinator:commercial-purge', function (AccountClosure $closure) {
     $closure->purge();
-});
+})->purpose('Remove credentials and anonymize closed accounts due for deletion');
 $scheduleArtisan('trademinator:commercial-purge')->dailyAt('04:00')->timezone('UTC')->onOneServer()->withoutOverlapping(30);
 
 Artisan::command('trademinator:commercial-monthly', function (CreditLedger $ledger) {
@@ -146,5 +146,5 @@ Artisan::command('trademinator:commercial-monthly', function (CreditLedger $ledg
                 CommercialNotice::sendSafely($user, 'Monthly credit balance', 'Your current credit balance is '.$ledger->balance($user).'.');
             }
         }, 'user_id');
-});
+})->purpose('Send monthly credit balances to opted-in users');
 $scheduleArtisan('trademinator:commercial-monthly')->monthlyOn(1, '08:00')->timezone('UTC')->onOneServer()->withoutOverlapping(60);
