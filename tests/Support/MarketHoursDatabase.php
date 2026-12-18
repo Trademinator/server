@@ -8,6 +8,7 @@ use Illuminate\Container\Container;
 use Illuminate\Database\Capsule\Manager;
 use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /** Adds the minimal commercial protocol dependencies to the isolated COM1 row-lock harness. */
@@ -30,6 +31,17 @@ final class MarketHoursDatabase
 
     public static function schema(): void
     {
+        Schema::create('commercial_settings', function (Blueprint $table): void {
+            $table->unsignedInteger('id')->primary();
+            $table->timestamp('credits_started_at')->nullable();
+        });
+        DB::table('commercial_settings')->insert(['id' => 1, 'credits_started_at' => now('UTC')]);
+        Schema::create('commercial_acceptances', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->uuid('user_id');
+            $table->string('document', 40);
+            $table->char('digest', 64);
+        });
         Schema::table('users', function (Blueprint $table): void {
             $table->dateTime('email_verified_at')->nullable();
         });

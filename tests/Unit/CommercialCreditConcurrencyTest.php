@@ -127,6 +127,7 @@ final class CommercialCreditConcurrencyTest extends TestCase
             DB::table('exchanges')->insert(['exchange_id' => $exchangeId, 'class' => 'bitso']);
             DB::table('markets')->insert(['market_id' => $marketId, 'exchange_id' => $exchangeId, 'symbol' => 'XRP/USD']);
             DB::table('market_subscriptions')->insert(['market_subscription_id' => $subscriptionId, 'user_id' => $fresh->getKey(), 'market_id' => $marketId, 'active' => true]);
+            DB::table('commercial_accounts')->insert(['user_id' => $fresh->getKey(), 'fallback_market_id' => $marketId]);
             (new CreditLedger)->issue($fresh, 'claim-funding', 3, ['origin' => 'promotion', 'reference' => 'claim-funding'], 'Campaign');
             $instances = array_map(fn (): string => (string) Str::uuid7(), range(1, 10));
             $claims = $this->race($socket, $fresh->getKey(), 'market_claim', $instances, $subscriptionId);

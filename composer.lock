@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "47e11ca684c57b1ee782b7d796f13800",
+    "content-hash": "fdd45d9aebb35879fc9c8903b359b006",
     "packages": [
         {
             "name": "amphp/amp",
@@ -9614,16 +9614,16 @@
         },
         {
             "name": "trademinator/profit",
-            "version": "v1.0.0",
+            "version": "v2.0.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Trademinator/profit.git",
-                "reference": "a5b82f888776ec1cd61ffafd55b3946b7aef90a6"
+                "reference": "5a9bd1551161f29ba23148650ae86de6656c5b79"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Trademinator/profit/zipball/a5b82f888776ec1cd61ffafd55b3946b7aef90a6",
-                "reference": "a5b82f888776ec1cd61ffafd55b3946b7aef90a6",
+                "url": "https://api.github.com/repos/Trademinator/profit/zipball/5a9bd1551161f29ba23148650ae86de6656c5b79",
+                "reference": "5a9bd1551161f29ba23148650ae86de6656c5b79",
                 "shasum": ""
             },
             "require": {
@@ -9639,6 +9639,8 @@
             "scripts": {
                 "test": [
                     "@php tests/run.php",
+                    "@php tests/padding.php",
+                    "@php tests/audit.php",
                     "@php tests/historical.php"
                 ],
                 "test:historical": [
@@ -9656,10 +9658,10 @@
             ],
             "description": "Pure strict LIFO inventory, cost-basis and profit calculations for Trademinator.",
             "support": {
-                "source": "https://github.com/Trademinator/profit/tree/v1.0.0",
+                "source": "https://github.com/Trademinator/profit/tree/v2.0.0",
                 "issues": "https://github.com/Trademinator/profit/issues"
             },
-            "time": "2026-12-17T02:49:56+00:00"
+            "time": "2026-12-18T15:22:33+00:00"
         },
         {
             "name": "vlucas/phpdotenv",
@@ -13723,5 +13725,5 @@
     "platform-dev": {
         "ext-pdo_sqlite": "*"
     },
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }
