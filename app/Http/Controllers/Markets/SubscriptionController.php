@@ -129,7 +129,7 @@ final class SubscriptionController extends Controller
         }
 
         if (! $item->active) {
-            return to_route('subscription.index')->with('status', 'Market preparation requested. You can select a temporary market while you wait.');
+            return to_route('subscription.index')->with('status', 'Market preparation requested. We will email you when the market is ready.');
         }
 
         return redirect()->route('markets.index')->with('status', 'Market subscription active.');

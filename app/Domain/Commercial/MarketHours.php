@@ -128,9 +128,13 @@ final class MarketHours
     {
         $this->locked($user, function () use ($user, $accessIds): void {
             $query = DB::table('commercial_market_access')->where('user_id', $user->getKey());
-            $owned = $query->lockForUpdate()->pluck('id')->all();
+            $owned = $query->lockForUpdate()->pluck('id', 'identity_hash')->all();
             if (! array_is_list($accessIds) || count(array_unique($accessIds)) !== count($accessIds) || array_diff($accessIds, $owned)) {
                 throw ValidationException::withMessages(['market_ids' => 'Choose each of your claimed markets at most once.']);
+            }
+            $pinned = $owned[$this->fallbackIdentity($user) ?? ''] ?? null;
+            if ($pinned !== null) {
+                $accessIds = [$pinned, ...array_values(array_diff($accessIds, [$pinned]))];
             }
             $query->update(['priority' => null, 'updated_at' => now('UTC')]);
             foreach ($accessIds as $priority => $id) {
@@ -182,7 +186,7 @@ final class MarketHours
             'protocol_version' => 1, 'checked_at' => $now->toIso8601ZuluString(),
             'heartbeat_seconds' => (int) config('commercial.heartbeat_seconds'),
             'offline_grace_seconds' => (int) config('commercial.offline_grace_seconds'),
-            'markets' => $rows->map(function (object $row) use ($user, $instanceId, $now, $subscriptions, $fallback, $balance, $instances, $enabled, $accepted): array {
+            'markets' => $rows->map(function (object $row, int $index) use ($user, $instanceId, $now, $subscriptions, $fallback, $balance, $instances, $enabled, $accepted): array {
                 $sub = $subscriptions->first(fn (object $s): bool => $this->identity($user, $s->exchange_class, $s->symbol) === $row->identity_hash);
                 $paid = $row->paid_until !== null && CarbonImmutable::parse($row->paid_until, 'UTC')->gt($now);
                 $owned = $row->instance_id === $instanceId;
@@ -193,7 +197,7 @@ final class MarketHours
                 return [
                     'id' => $row->id, 'subscription_id' => $sub?->market_subscription_id,
                     'exchange' => $row->exchange_class, 'symbol' => $row->symbol, 'state' => $row->state,
-                    'owned_by_this_instance' => $owned, 'priority' => $row->priority === null ? null : (int) $row->priority,
+                    'owned_by_this_instance' => $owned, 'priority' => $fallback !== null ? $index : ($row->priority === null ? null : (int) $row->priority),
                     'paid_until' => $row->paid_until === null ? null : CarbonImmutable::parse($row->paid_until, 'UTC')->toIso8601ZuluString(),
                     'paid' => $paid, 'free_fallback' => $free, 'online' => $online,
                     'renewal_enabled' => $enabled && $sub !== null && $row->state === 'active' && $online,
@@ -266,11 +270,17 @@ final class MarketHours
     }
 
     /** @return Collection<int, object> */
+    public function renewalOrder(User $user): Collection
+    {
+        return $this->ordered($user, $this->fallbackIdentity($user));
+    }
+
+    /** @return Collection<int, object> */
     private function ordered(User $user, ?string $fallback, bool $lock = false): Collection
     {
         return DB::table('commercial_market_access')->where('user_id', $user->getKey())
-            ->orderByRaw('CASE WHEN priority IS NULL THEN 1 ELSE 0 END')->orderBy('priority')
             ->orderByRaw('CASE WHEN identity_hash = ? THEN 0 ELSE 1 END', [$fallback ?? ''])
+            ->orderByRaw('CASE WHEN priority IS NULL THEN 1 ELSE 0 END')->orderBy('priority')
             ->orderBy('activated_at')->orderBy('id')->when($lock, fn (Builder $query): Builder => $query->lockForUpdate())->get();
     }
 

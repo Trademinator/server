@@ -177,3 +177,46 @@ it('removes suspended demand and keeps a second customer’s reservation running
     $this->assertDatabaseHas('commercial_reservations', ['user_id' => $b->getKey()]);
     expect($market->feed()->value('status'))->not->toBe('idle');
 });
+
+it('activates credit subscriptions on the ten-minute check and sends one ready notice', function (): void {
+    $user = slotCustomer('free');
+    DB::table('commercial_settings')->update(['credits_started_at' => now()]);
+    $market = slotMarket('ETH/USD');
+    expect(assignSlot($user, $market))->toBeFalse();
+    $this->readyMarkets = [$market->getKey()];
+    $this->travel(9)->minutes();
+    $this->artisan('trademinator:commercial-reconcile --scheduled')->assertSuccessful();
+    expect(app(MarketSlots::class)->active($user))->toBe([]);
+    $this->travel(1)->minutes();
+    $this->artisan('trademinator:commercial-reconcile --scheduled')->assertSuccessful();
+    $this->artisan('trademinator:commercial-reconcile')->assertSuccessful();
+    expect(app(MarketSlots::class)->active($user))->toBe([$market->getKey()]);
+    $this->assertDatabaseCount('commercial_reservations', 0);
+    Notification::assertSentToTimes($user, CommercialNotice::class, 1);
+    Notification::assertSentTo($user, CommercialNotice::class, fn ($notice) => $notice->title === 'Market ready'
+        && in_array('mail', $notice->via($user), true) && ! str_contains($notice->message, 'Confirm'));
+});
+
+it('checks active and preparing markets for delisting only on the half hour', function (): void {
+    $user = slotCustomer('free');
+    DB::table('commercial_settings')->update(['credits_started_at' => now()]);
+    $active = slotMarket('BTC/USD');
+    $pending = slotMarket('ETH/USD');
+    $this->readyMarkets = [$active->getKey()];
+    expect(assignSlot($user, $active))->toBeTrue();
+    expect(assignSlot($user, $pending))->toBeFalse();
+    DB::table('commercial_accounts')->where('user_id', $user->getKey())->update(['fallback_market_id' => $active->getKey()]);
+    MarketFeed::whereIn('market_id', [$active->getKey(), $pending->getKey()])->update(['status' => 'delisted']);
+    $slots = app(MarketSlots::class);
+    foreach ([10, 20, 29] as $minute) {
+        $this->travelTo("2026-12-16 10:{$minute}:00 UTC");
+        $this->artisan('trademinator:commercial-reconcile --scheduled')->assertSuccessful();
+        expect($slots->active($user))->toBe([$active->getKey()]);
+        $this->assertDatabaseCount('commercial_reservations', 1);
+    }
+    $this->travelTo('2026-12-16 10:30:00 UTC');
+    $this->artisan('trademinator:commercial-reconcile --scheduled')->assertSuccessful();
+    expect($slots->active($user))->toBe([]);
+    $this->assertDatabaseCount('commercial_reservations', 0);
+    Notification::assertSentTo($user, CommercialNotice::class, fn ($notice) => $notice->title === 'Market delisted');
+});

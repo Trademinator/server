@@ -71,7 +71,7 @@ final class CommercialAccountController extends Controller
             ->orderBy('e.class')->orderBy('m.symbol')->orderBy('m.market_id')
             ->get(['m.market_id', 'e.class', 'm.symbol'])
             ->mapWithKeys(fn ($item): array => [$item->market_id => $item->class.' · '.$item->symbol])->all();
-        $pending = DB::table('commercial_reservations as r')->where('r.user_id', $user->user_id)
+        $pending = $access['slug'] === 'credits' ? collect() : DB::table('commercial_reservations as r')->where('r.user_id', $user->user_id)
             ->join('markets as m', 'm.market_id', '=', 'r.target_market_id')
             ->join('exchanges as e', 'e.exchange_id', '=', 'm.exchange_id')
             ->orderBy('r.created_at')->orderBy('r.id')
@@ -104,7 +104,7 @@ final class CommercialAccountController extends Controller
             'recurringSubscription' => $recurringSubscription, 'recurringPrice' => $recurringPrice,
             'recurringChange' => $recurringChange, 'currencyChoices' => $currencyChoices,
             'creditBalance' => app(CreditLedger::class)->balance($user),
-            'commercialMarkets' => DB::table('commercial_market_access')->where('user_id', $user->getKey())->orderBy('activated_at')->get(),
+            'commercialMarkets' => app(MarketHours::class)->renewalOrder($user),
             'upcoming' => $upcoming,
             'scheduledGrant' => $upcoming->contains('type', 'scheduled'),
             'recoverUntil' => json_decode($account->recovery ?? 'null', true, flags: JSON_THROW_ON_ERROR)['until'] ?? null,
@@ -133,13 +133,27 @@ final class CommercialAccountController extends Controller
 
     public function fallback(Request $request): RedirectResponse
     {
-        $data = $request->validate(['market_id' => ['required', 'uuid']]);
+        $data = $request->validate([
+            'market_id' => ['required', 'uuid'],
+            'order' => ['sometimes', 'array', 'list', 'max:10000'],
+            'order.*' => ['uuid', 'distinct'],
+        ]);
 
-        return $this->submit(fn () => $this->accounts->setFallback($request->user(), $data['market_id']), __('Fallback preference saved.'));
+        $response = $this->submit(fn () => $this->accounts->setFallback($request->user(), $data['market_id'], $data['order'] ?? null),
+            __('Fallback saved at priority 1.'));
+
+        return isset($data['order']) && ! session()->has('errors') ? $response->withFragment('renewals') : $response;
     }
 
     public function priority(Request $request, MarketHours $hours): RedirectResponse
     {
+        if ($request->has('order')) {
+            $data = $request->validate(['order' => ['required', 'array', 'list', 'max:10000'], 'order.*' => ['uuid', 'distinct']]);
+            $hours->prioritize($request->user(), $data['order']);
+
+            return to_route('subscription.index')->with('status', __('Credit priority saved.'))->withFragment('renewals');
+        }
+
         $data = $request->validate(['ranks' => ['present', 'array', 'max:10000'], 'ranks.*' => ['nullable', 'integer', 'min:1', 'max:10000']]);
         $ranks = array_filter($data['ranks'], fn ($rank): bool => $rank !== null);
         if (count(array_unique($ranks)) !== count($ranks)) {
@@ -160,6 +174,7 @@ final class CommercialAccountController extends Controller
 
     public function replace(Request $request, MarketSubscriptions $subscriptions, MarketCatalog $catalog, MarketReadiness $readiness): RedirectResponse
     {
+        abort_if(CommercialSettings::creditsStarted(), 404);
         $data = $request->validate([
             'current_market_id' => ['required', 'uuid'],
             'target_market_id' => ['nullable', 'uuid', 'prohibits:exchange,symbol'],
@@ -205,6 +220,7 @@ final class CommercialAccountController extends Controller
 
     public function temporary(Request $request): RedirectResponse
     {
+        abort_if(CommercialSettings::creditsStarted(), 404);
         $data = $request->validate([
             'ready_market_id' => ['required', 'uuid'],
             'reservation_id' => ['required_without:unavailable_market_id', 'uuid', 'prohibits:unavailable_market_id'],
@@ -219,6 +235,7 @@ final class CommercialAccountController extends Controller
 
     public function confirm(Request $request): RedirectResponse
     {
+        abort_if(CommercialSettings::creditsStarted(), 404);
         $id = $this->reservationId($request);
 
         return $this->submit(fn () => $this->slots->confirm($request->user(), $id), __('Market replacement confirmed.'));

@@ -38,6 +38,12 @@
                     @endforeach
                 </div>
             @endif
+            @if ($access['slug'] === 'credits')
+                <div class="dashboard-stat">
+                    <span>{{ __('Active markets') }}</span>
+                    <strong>{{ count($active) }}</strong>
+                </div>
+            @else
             <div class="guide-grid">
                 <div class="dashboard-stat">
                     <span>{{ __('Market slots used') }}</span>
@@ -54,6 +60,7 @@
                     @endif
                 </div>
             </div>
+            @endif
 
             <section class="guide-panel">
                 <h2>{{ __('Account permissions') }}</h2>
@@ -64,6 +71,7 @@
                 </ul>
             </section>
 
+            @if ($access['slug'] !== 'credits')
             @if ($pending->isNotEmpty())
                 <section class="guide-panel">
                     <h2>{{ __('Pending markets') }}</h2>
@@ -199,43 +207,8 @@
                     @endif
                 </section>
             @endif
-
-            <div class="commerce-pair">
-                <section class="guide-panel">
-                    <h2>{{ __('Credits') }}</h2>
-                    <p>{{ __('Available credits') }}: <strong>{{ $creditBalance }}</strong></p>
-                    <p class="guide-help">{{ __('Paid market hours remain valid when the balance reaches zero. Paper and live markets use the same hourly credits.') }}</p>
-                    @if ($commercialMarkets->isNotEmpty())
-                        <x-form class="commerce-fields" method="post" :action="route('subscription.priority')">
-                            <p>{{ __('Renewal priority: lower numbers renew first. Leave blank for default ordering.') }}</p>
-                            @foreach ($commercialMarkets as $commercialMarket)
-                                <label>{{ $commercialMarket->exchange_class }} · {{ $commercialMarket->symbol }}
-                                    <input type="number" min="1" max="10000" name="ranks[{{ $commercialMarket->id }}]" value="{{ $commercialMarket->priority === null ? '' : $commercialMarket->priority + 1 }}">
-                                </label>
-                            @endforeach
-                            <button class="guide-button">{{ __('Save credit priority') }}</button>
-                        </x-form>
-                    @endif
-                </section>
-                <section class="guide-panel">
-                    <h2>{{ __('Fallback market') }}</h2>
-                    <p class="guide-help">{{ __('Choose the market to keep in Free mode. Changes are available every 24 hours at zero credits, or immediately with a positive credit balance. A fallback cannot be cleared.') }}</p>
-                    @if ($eligible || $account->fallback_market_id)
-                        <x-form method="post" :action="route('subscription.fallback')" class="guide-inline">
-                            <label>{{ __('Market to keep') }}
-                                <select name="market_id">
-                                    @foreach ($eligible as $id => $label)
-                                        <option value="{{ $id }}" @selected($account->fallback_market_id === $id)>{{ $label }}</option>
-                                    @endforeach
-                                </select>
-                            </label>
-                            <button class="guide-button">{{ __('Save fallback') }}</button>
-                        </x-form>
-                    @else
-                        <p>{{ __('A fallback can be selected once you follow a ready market.') }}</p>
-                    @endif
-            </section>
-            </div>
+            @endif
+            @include('commercial.market-preferences')
 
             @if ($access['grant_id'] && $access['grant_end'] && count($active) > $base->market_slots && ! $access['unrestricted'])
                 <section class="guide-panel">

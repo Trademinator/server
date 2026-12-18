@@ -123,9 +123,9 @@ final class CommercialAccounts
         }
     }
 
-    public function setFallback(User $user, ?string $marketId): void
+    public function setFallback(User $user, ?string $marketId, ?array $order = null): void
     {
-        $this->locked($user, function (object $account) use ($user, $marketId): void {
+        $this->locked($user, function (object $account) use ($user, $marketId, $order): void {
             if ($marketId === null) {
                 throw new InvalidArgumentException('Choose a replacement fallback; it cannot be cleared.');
             }
@@ -144,7 +144,13 @@ final class CommercialAccounts
                 || ! app(MarketReadiness::class)->ready($marketId)) {
                 throw new InvalidArgumentException('Choose an active, production-ready fallback market.');
             }
+            // Capture the previous effective order before changing the pin.
+            $hours = app(MarketHours::class);
+            $order ??= $hours->renewalOrder($user)->pluck('id')->all();
             DB::table('commercial_accounts')->where('user_id', $account->user_id)->update(['fallback_market_id' => $marketId, 'fallback_changed_at' => now('UTC'), 'updated_at' => now()]);
+            if ($order !== []) {
+                $hours->prioritize($user, $order);
+            }
             $this->event($user, 'fallback.selected', ['market_id' => $marketId], $user->getKey());
         });
     }

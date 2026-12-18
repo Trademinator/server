@@ -115,8 +115,42 @@ it('saves renewal priorities from the web and exposes the same ordering to the C
     $this->actingAs($user)->post(route('subscription.priority'), ['ranks' => [$id => 2, $secondId => 1]])
         ->assertRedirectToRoute('subscription.index');
     $this->assertDatabaseHas('commercial_market_access', ['id' => $secondId, 'priority' => 0]);
+    $this->mock(MarketReadiness::class)->shouldReceive('choices')->andReturn([$first->market_id => 'Ready']);
+    $this->get(route('subscription.index'))->assertOk()
+        ->assertSeeInOrder(['value="'.$secondId.'"', 'value="'.$id.'"'], false)
+        ->assertSee('draggable="true"', false)->assertSee('name="market_id"', false);
     $this->withToken(fallbackKey($user))->getJson('/api/v1/client/commercial?instance_id='.$instance)
         ->assertOk()->assertJsonPath('markets.0.id', $secondId);
     $this->post(route('subscription.priority'), ['ranks' => [$id => 1, $secondId => 1]])->assertSessionHasErrors('ranks');
     $this->assertDatabaseHas('commercial_market_access', ['id' => $secondId, 'priority' => 0]);
+});
+
+it('pins the starred market and preserves the relative order through web and Client changes', function (): void {
+    $user = User::factory()->create();
+    $hours = app(MarketHours::class);
+    $instance = (string) Str::uuid7();
+    $ids = $choices = [];
+    foreach (['XRP/USD', 'BTC/USD', 'ETH/USD', 'SOL/USD'] as $symbol) {
+        $sub = marketHoursSubscription($user, $symbol);
+        $choices[$sub->market_id] = $symbol;
+        $rows = $hours->claim($user, $sub->getKey(), $instance)['markets'];
+        $ids[] = collect($rows)->firstWhere('symbol', $symbol)['id'];
+    }
+    marketHoursFund($user, 10);
+    [$a, $b, $c, $d] = $ids;
+    $markets = array_keys($choices);
+    $this->actingAs($user)->post(route('subscription.fallback'), [
+        'market_id' => $markets[2], 'order' => [$b, $d, $c, $a],
+    ])->assertSessionHasNoErrors();
+    expect($hours->renewalOrder($user)->pluck('id')->all())->toBe([$c, $b, $d, $a]);
+    $this->mock(MarketReadiness::class, function ($mock) use ($choices): void {
+        $mock->shouldReceive('choices')->andReturn($choices);
+        $mock->shouldReceive('ready')->andReturnTrue();
+    });
+    $this->get(route('subscription.index'))->assertOk()
+        ->assertSeeInOrder(['data-pinned', $c, '★', $b, $d, $a], false);
+    $this->post(route('subscription.priority'), ['order' => [$a, $d, $b, $c]])->assertSessionHasNoErrors();
+    expect($hours->renewalOrder($user)->pluck('id')->all())->toBe([$c, $a, $d, $b]);
+    $this->withToken(fallbackKey($user))->putJson('/api/v1/client/commercial/fallback', ['market_id' => $markets[3]])->assertOk();
+    expect($hours->renewalOrder($user)->pluck('id')->all())->toBe([$d, $c, $a, $b]);
 });

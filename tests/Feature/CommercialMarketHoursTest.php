@@ -116,7 +116,7 @@ it('refuses a competing instance without charging and permits another market', f
     $this->assertDatabaseCount('commercial_market_terms', 2);
 });
 
-it('renews only affordable markets in fallback-first or explicit priority order', function (bool $explicit): void {
+it('renews only affordable markets in fallback-first order even with explicit priorities', function (bool $explicit): void {
     $this->travelTo('2026-12-16 10:00:00 UTC');
     $user = User::factory()->create();
     $subscriptions = collect(['XRP/USD', 'BTC/USD', 'ETH/USD'])->map(fn ($symbol) => marketHoursSubscription($user, $symbol));
@@ -140,7 +140,7 @@ it('renews only affordable markets in fallback-first or explicit priority order'
     expect($hours->renew($user))->toBe(2);
     expect($hours->renew($user))->toBe(0);
     $paid = collect($hours->snapshot($user, $instance)['markets'])->where('paid', true)->pluck('symbol')->all();
-    expect($paid)->toBe($explicit ? ['BTC/USD', 'XRP/USD'] : ['ETH/USD', 'XRP/USD']);
+    expect($paid)->toBe($explicit ? ['ETH/USD', 'BTC/USD'] : ['ETH/USD', 'XRP/USD']);
     expect(app(CreditLedger::class)->balance($user))->toBe(0);
     $this->assertDatabaseCount('commercial_market_terms', 5);
 })->with([false, true]);

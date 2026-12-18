@@ -320,20 +320,29 @@ final class MarketSlots
         $this->accounts->event($user, 'replacement.interrupted', ['id' => $slot->id]);
     }
 
-    public function reconcile(User $user): void
+    public function reconcile(User $user, bool $reviewMarkets = true, bool $checkDelistings = true): void
     {
-        $this->accounts->locked($user, function (object $account) use ($user): void {
-            $delisted = $user->subscriptions()->where('active', true)->whereHas('market.feed', fn ($q) => $q->where('status', 'delisted'))->pluck('market_id');
-            foreach ($delisted as $marketId) {
-                $this->reservations($user)->where('current_market_id', $marketId)->update(['current_market_id' => null]);
-                $this->deactivate($user, $marketId);
-                $this->accounts->event($user, 'market.delisted', ['market_id' => $marketId]);
-                $user->notify(new CommercialNotice('Market delisted', $this->label($marketId).' is no longer listed. You can select another market.'));
+        $this->accounts->locked($user, function (object $account) use ($user, $reviewMarkets, $checkDelistings): void {
+            if ($checkDelistings) {
+                $delisted = $user->subscriptions()->where('active', true)->whereHas('market.feed', fn ($q) => $q->where('status', 'delisted'))->pluck('market_id');
+                foreach ($delisted as $marketId) {
+                    $this->reservations($user)->where('current_market_id', $marketId)->update(['current_market_id' => null]);
+                    $this->deactivate($user, $marketId);
+                    $this->accounts->event($user, 'market.delisted', ['market_id' => $marketId]);
+                    $user->notify(new CommercialNotice('Market delisted', $this->label($marketId).' is no longer listed. You can select another market.'));
+                }
+            }
+            if (! $reviewMarkets) {
+                return;
+            }
+            $credits = CommercialSettings::creditsStarted();
+            if ($credits && $user->suspended_at !== null) {
+                return;
             }
             $pending = $this->reservations($user)->orderBy('target_market_id')->get();
             foreach ($pending as $slot) {
                 $this->lockMarkets([$slot->target_market_id]);
-                $this->review($user, $slot);
+                $this->review($user, $slot, $credits, $checkDelistings);
             }
         });
     }
@@ -345,12 +354,12 @@ final class MarketSlots
         return $market->exchange->class.' '.$market->symbol;
     }
 
-    private function review(User $user, object $slot): void
+    private function review(User $user, object $slot, bool $credits, bool $checkDelistings): void
     {
         $id = $slot->target_market_id;
         $now = CarbonImmutable::now('UTC');
         if (! $this->readiness->ready($id)) {
-            $failed = $this->readiness->delisted($id) || ($slot->kind === 'requested' && ! $slot->ready_at
+            $failed = ($checkDelistings && $this->readiness->delisted($id)) || ($slot->kind === 'requested' && ! $slot->ready_at
                 && DB::table('market_feeds')->where('market_id', $id)->where('updated_at', '>=', $slot->created_at)
                     ->whereIn('status', ['blocked', 'error'])->exists());
             if ($failed) {
@@ -359,6 +368,16 @@ final class MarketSlots
             } elseif ($slot->ready_at) {
                 $this->resetTimer($user, $slot);
             }
+
+            return;
+        }
+        if ($credits) {
+            // A pre-cutover replacement must never remove an existing subscription.
+            $this->activate($user, $id);
+            $this->allowance->completed($id);
+            $this->reservations($user)->where('id', $slot->id)->delete();
+            $this->accounts->event($user, 'market.activated', ['market_id' => $id, 'reservation_id' => $slot->id]);
+            $user->notify(new CommercialNotice('Market ready', $this->label($id).' is ready and your subscription is active.'));
 
             return;
         }

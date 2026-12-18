@@ -193,3 +193,14 @@ it('requires confirmation and the verified country for recurring currency change
     expect($subscription->next_renewal_at)->toBe('2027-02-28 12:00:00');
     expect(app(CreditLedger::class)->balance($user))->toBe(750);
 });
+
+it('shows active markets without slot controls after credit cutover', function (): void {
+    $user = User::factory()->create();
+    accountPageMarket($user, 'ETH/USD');
+    DB::table('commercial_settings')->update(['credits_started_at' => now()]);
+    $this->mock(MarketReadiness::class)->shouldReceive('choices')->andReturn([]);
+    $this->actingAs($user)->get(route('subscription.index'))->assertOk()
+        ->assertSee('Active markets')->assertSee('Renewal priority')->assertSee('Fallback market')
+        ->assertDontSee('Market slots used')->assertDontSee('Pending markets')
+        ->assertDontSee('Replace a market')->assertDontSee('Use a temporary market');
+});
