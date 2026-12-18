@@ -1,8 +1,8 @@
 {
     "schema": 3,
-    "ccxt_version": "dev-trademinator-4.5.94-composer",
-    "ccxt_reference": "3b6820067fccdfd1fe8a47dc7f269b0e117d234a",
-    "reviews_sha256": "c014e54605c4e5ac928d827f18a59477c5376612e13368c439795a10854968fd",
+    "ccxt_version": "dev-trademinator-4.5.98-composer",
+    "ccxt_reference": "9fd9d83e5f78c7114a698c7aebf8475dad2a20a3",
+    "reviews_sha256": "16a290ff7934ce9d7fb1169b7eb8eaa8e477ba10af7004737f121289f4f7137c",
     "exchanges": {
         "alpaca": {
             "name": "Alpaca",
@@ -34,11 +34,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/alpaca.php": "c7f44d34783208675eb9ef118868cb09801cc72a80b94aa7bf7eabf0887a619f",
-                "php/alpaca.php": "3abc5b0602bb19edecce0dc49eab1429018256f34a025ba7c9ef059fad9a280f"
+                "php/alpaca.php": "77e5955956fab2b76e95756598c9caabd43512d8f9812c9bd3cccffde132bf8e"
             },
-            "source_fingerprint": "38d59efffcedd7069c6d4bad238d44a2073e191362881ea2f1ebebc422b53080",
+            "source_fingerprint": "562d82128488a60e6a85565615742d5acaa757c54afb995f3edd45a6180a86aa",
             "access": {
                 "state": "authentication_required",
                 "markets": "authentication_required",
@@ -72,11 +72,11 @@
                 "password"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/apex.php": "75e4b98c7d63e48ed577d0d19cbfa84f8212fc0b96939a58f301f5fa7a11ae17",
-                "php/apex.php": "440aa16911746342b732956f0f4d15a4801beac47e1a580800abafa8a0afc429"
+                "php/apex.php": "07ac1a45bacabe8a887ba851ab6606ea239e8b95de33697954ab34b903ff92b4"
             },
-            "source_fingerprint": "3357c950ce9ab3ddf7241383925a0bf364ebc0fed390a579be49961dd209c8ce",
+            "source_fingerprint": "cc8d571abc83006fb8f4f1db633905cd90192fbd3a79a0e7f1373eeaeb3233fa",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
@@ -113,11 +113,11 @@
                 "privateKey"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/aster.php": "ad6e297756b01c46f479883a2b9fcd7e04cd68ee1d507616563c03386526f9ac",
-                "php/aster.php": "036af8ef8d1ab9883752e2895cec2001bcda84536a6df9dceb00dba3c02bcd88"
+                "php/aster.php": "c13578465d6561c3c138f7aa98d33e97393a89e0950467056bb576d1fce4eb23"
             },
-            "source_fingerprint": "549b4c6682d9b67b702a879782e5cd9856a856d0dbda446648535bcd463164df",
+            "source_fingerprint": "c483cbfd578339344fbb1767aba7c7198cfa26512520a4f7dc310bc978bdad12",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -155,11 +155,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/backpack.php": "90fba7b0279bd750ee3792b19ee7ae124762db7e2b548678cd229c5c51eca8d8",
-                "php/backpack.php": "cdf3a3e1720f9259cd1246f662bdef227bd36600e46baab76acd8963cf373e82"
+                "php/backpack.php": "936facab24d5fce44464156fd46855145a6941b4f7d0890e5cc8011afa229895"
             },
-            "source_fingerprint": "880cce8439ce3e7a3505583af5fd7eb237a754159928e75e5dfe978481a6f0d8",
+            "source_fingerprint": "3b31a08af726bb2074048ca25e85b3a8ba7ec295401b99d5b37a9e1cfdb081b1",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -192,13 +192,13 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/bequant.php": "0e5f8c796fcfb76906f03f5d8884fbd2955bb7fc6dd853bf855b15bd3b8806e2",
                 "php/abstract/hitbtc.php": "9bdec8ab7ff711145922893ade6fdcbf06cb7f62a8f6be2c5d79d02640945617",
-                "php/bequant.php": "1c47e7cf048642c752d78e68e28721247bdb98bee4a0d28b6796f939c543aade",
-                "php/hitbtc.php": "b1ed5ace6dc3fc0c70012466471298e2784f0378df98065bef43f7110f392a59"
+                "php/bequant.php": "7774870081f64fe32e1bfdae6d442873f99d2c1e972b43ed66b8afec97728918",
+                "php/hitbtc.php": "b6a682be9d52cfe5a02d7a1a0cdfc3287843199c542b2ff205f29c6064288ca5"
             },
-            "source_fingerprint": "795edd71c1b4a7d355d994f58633120413e7fc4a4c20c151807bc66ee8adc7b3",
+            "source_fingerprint": "a5209af09f25d2cb5c8677a5d3ce61c1d907c9b412f8da9ac73d5ce835f6ba78",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -233,11 +233,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/bigone.php": "b44d17e152dac13bf8daa9358ddd1c7b11793c3b8549484adaf5b18b9e9935f0",
-                "php/bigone.php": "8973742cb3b6b1243a3c6f4fbed89297443a1632395519d3863ff4f68ce64f22"
+                "php/bigone.php": "9613d1554aafd5eeb5a25546e004c39f0a830bf323c22c389557d79c3630fb36"
             },
-            "source_fingerprint": "29d425c2a785d07d83c753bb0e9137f8b42c52d6553484dc8a19914ea9128472",
+            "source_fingerprint": "ca627c2f804a8be3971c06a51c03aacab876558375e1939302e0320e9e12985d",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -274,11 +274,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
-                "php/abstract/binance.php": "cdca41019d6531cd187824785f8da75c4a61b76556664e41e950f73db61f4b89",
-                "php/binance.php": "6a2477b3ab32841eb34e56648b53d88716a52b7ba595f80d51c59bb9b190f3c9"
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
+                "php/abstract/binance.php": "7b54ec721ef7e932918178919abc4acd8aacb09899711bb3342be6ebf342aca7",
+                "php/binance.php": "e5181b9a27d25fe80782561013ff401f40b87486580a07f32dbdc0b8d9716823"
             },
-            "source_fingerprint": "c6a8cc8b7b8759102966e64ae70bd9bfba4959ebe552bd2694a2b05e7d5e6f9c",
+            "source_fingerprint": "e6ee89c721a97285d9983d564619ce82da292b0f089fa5a8ab00a9f30b814254",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -315,13 +315,13 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
-                "php/abstract/binance.php": "cdca41019d6531cd187824785f8da75c4a61b76556664e41e950f73db61f4b89",
-                "php/abstract/binancecoinm.php": "d94dcff4432fb1f1482599709c0d54de48d526cf64f6b180737b4044bcb50496",
-                "php/binance.php": "6a2477b3ab32841eb34e56648b53d88716a52b7ba595f80d51c59bb9b190f3c9",
-                "php/binancecoinm.php": "9a46d96433003a11777923eba0fb998a513b69316223fcf7c5ede8876033d97e"
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
+                "php/abstract/binance.php": "7b54ec721ef7e932918178919abc4acd8aacb09899711bb3342be6ebf342aca7",
+                "php/abstract/binancecoinm.php": "6e2abcc19b9cea4db4b5b31fe63e8be0afe986aaf998122845505ccdef8173f9",
+                "php/binance.php": "e5181b9a27d25fe80782561013ff401f40b87486580a07f32dbdc0b8d9716823",
+                "php/binancecoinm.php": "720f8691874cff6af95568975f5159146be98bdaf8dfbf216e6789831db2b6e6"
             },
-            "source_fingerprint": "06a5d76bd5f76ec758fc9e958aecfdff02075f9d685e60b6d93f1942988fe82b",
+            "source_fingerprint": "00463502869b9222407995c5b625bdb15f6757c7a746a37a0a3a6debe0bf1b50",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
@@ -360,13 +360,13 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
-                "php/abstract/binance.php": "cdca41019d6531cd187824785f8da75c4a61b76556664e41e950f73db61f4b89",
-                "php/abstract/binanceus.php": "abfcf14cca555a520bedaca929283e868a5c6f46950ab993e8329e30b86b4747",
-                "php/binance.php": "6a2477b3ab32841eb34e56648b53d88716a52b7ba595f80d51c59bb9b190f3c9",
-                "php/binanceus.php": "99d64d2e95b9889d7c2f068eab189927611656b1c22a1eff6b70a8d67b7420ed"
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
+                "php/abstract/binance.php": "7b54ec721ef7e932918178919abc4acd8aacb09899711bb3342be6ebf342aca7",
+                "php/abstract/binanceus.php": "63708c52a7057f129dc0790bbac449f561dbba87268b89d0397f07d40fa9b648",
+                "php/binance.php": "e5181b9a27d25fe80782561013ff401f40b87486580a07f32dbdc0b8d9716823",
+                "php/binanceus.php": "750f66c16b1314e8ca6d81c8e3b3fd55d0ebf0657bd9250fa487f3dd405e4c52"
             },
-            "source_fingerprint": "2eb5b0e987a99c2faabe9e37750fd62bff9ef20aca7d9346fc8e8201e1bacc9e",
+            "source_fingerprint": "a5495d394da4c23618e6c58dee0f3473f3795f992fbfd2c77ef47e46071b4f9f",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -403,13 +403,13 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
-                "php/abstract/binance.php": "cdca41019d6531cd187824785f8da75c4a61b76556664e41e950f73db61f4b89",
-                "php/abstract/binanceusdm.php": "239c54e87f486397edf3b746fadcb8b449f380b86a1197056966c39ea91efb1f",
-                "php/binance.php": "6a2477b3ab32841eb34e56648b53d88716a52b7ba595f80d51c59bb9b190f3c9",
-                "php/binanceusdm.php": "1967fc216b8ae959b5ac51f4f83cde052c36acd04bf0375eac56427b31a533f7"
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
+                "php/abstract/binance.php": "7b54ec721ef7e932918178919abc4acd8aacb09899711bb3342be6ebf342aca7",
+                "php/abstract/binanceusdm.php": "724b3517f6991ef97aedb6bacf2e1f24b4471acbfb27af9383d94242c81be779",
+                "php/binance.php": "e5181b9a27d25fe80782561013ff401f40b87486580a07f32dbdc0b8d9716823",
+                "php/binanceusdm.php": "f8a806f5e024c05e41a4145e7df493c459a079c7455e7e8d5bc8919c2f271f73"
             },
-            "source_fingerprint": "102e3192fc743fa1547adabf68e763b68cad2d009285c6a54f51e0359e299460",
+            "source_fingerprint": "1e2f5897b8ef7614e2adda08dc6aaf0ba9798dce2dafbee5abdb3e1565232f97",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
@@ -446,11 +446,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/bingx.php": "595adcc57ac1977e43ae97fdf38fc1962ecd0555dedaf370e53753123b5ce408",
-                "php/bingx.php": "c74a9404f08247fd12da32a45559db9f87eab51c3c25391745b05f4d633a2885"
+                "php/bingx.php": "77645d591508de8bd0e98f9618c6d5fbaa2d1207ab045977d7d9e5305842ed82"
             },
-            "source_fingerprint": "298ab4f22370a4b7e996ec4ab4d1d3d5c9cd854d5376ac65c94b0ec5241649f7",
+            "source_fingerprint": "3d8936690b96f9dd18aa1217c36c8bd53c0cb543935eca18f48d374b62ce2c97",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -472,11 +472,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/bit2c.php": "dc60810c74241155b71d9876ec03892a2f5a4ee00e9a0b529a087a69bb2e2198",
-                "php/bit2c.php": "7793f406d4fb9cb900c5e5f21047fd7eecef642d6a3521daabc9537e7e77711e"
+                "php/bit2c.php": "704388aff11c5bffef9970ce24c7bac3652b18b5439b6b62ed4ee360974e0048"
             },
-            "source_fingerprint": "34fdedfcf89f7269137d33f88259b18316a9c18997a7e404287c50338c26e956",
+            "source_fingerprint": "6f58c0f086696ec076814eb6eb60ed690804166dada2442b7c35ea2d813bd65f",
             "access": {
                 "state": "unknown",
                 "markets": "public",
@@ -506,11 +506,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/bit2me.php": "0ad34844d9857b199fa273db4c95bbfd419655f26766caf6ad52d7940e28d58c",
-                "php/bit2me.php": "ac981f20a637d316a4155f55718ee9c4c9f90a90a01ba1d2c9867043eec542b1"
+                "php/bit2me.php": "c337564e1ce9c4e5d892cf87bd07f9a33c02c346f41d72ca4cada4dc2f6eba1e"
             },
-            "source_fingerprint": "d585f758f49ae72bb8e7837b5be3f8be7acde675adb05b9e6f76e8b8a53778b7",
+            "source_fingerprint": "8e5a978a67b61a0245ba22ea294d9145bdc3a3f9dbc3df52652128261b6a9391",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -543,11 +543,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/bitbank.php": "fb5a197d281a122b175dfe713977d97a9c0c5bc5f9d0ac610b9c9925b07ba2b1",
-                "php/bitbank.php": "a44ec4018cd4e0005c45a85b8ab510885ab3f4d096dc0e1b122d53d52872a60e"
+                "php/bitbank.php": "01e3b36c3978c26ba6de01cade34f89af37ec42648c96a029af69437f5620074"
             },
-            "source_fingerprint": "5f9bc5f927ffe616bad51a1b63a9c9b995fd34cd19093287133cb11e9f47ed18",
+            "source_fingerprint": "a7fd094147bcb697f8192613567154208071501e379d6f0a25319e9e2e454bc3",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -569,11 +569,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/bitbns.php": "4939670dd42ff7b91baf162b4e3c3c256594039e7270299e15ac95a0bcd10fdc",
-                "php/bitbns.php": "cb050bb4d7aa96d5892b35a760d647b210e72618574891feebfba54db87fefaf"
+                "php/bitbns.php": "8af3a344c2e6ce6217b7a1131a598c8b7fb912f14eff1747a0bdd93330cef968"
             },
-            "source_fingerprint": "6410cfcf2cf4be19c2f295613844e6c28c2f841c23dd7de3e811a05554160a52",
+            "source_fingerprint": "8df5ff349ee0cbda1e46ee5e69d75d5b7674ba1bb5a373df07662c9633c200eb",
             "access": {
                 "state": "unknown",
                 "markets": "public",
@@ -609,11 +609,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/bitfinex.php": "ffd43d1f6d0961f9f52cc44c52691d515c75b16dbb2ef0064d69533f903e53e4",
-                "php/bitfinex.php": "781be620da4709693e68ed86fb75a79dd445826d05cbce1f54a77e2c38e96ab0"
+                "php/bitfinex.php": "55ec54d556fbb4b5f94d80fa32f579521785cdc442e5aa119d17009d45bed30a"
             },
-            "source_fingerprint": "98d02237a62b74147edd1cb24f50afb437b25791d385271b6c4e380138e68578",
+            "source_fingerprint": "041fa1406670544e813248ac6f9b2df0d8a4eadf699e6b0e137b24853ed09091",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -635,11 +635,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/bitflyer.php": "a0b2f05cb0c7877ae5393a0fc74a02a9aed044cf2062467764cf0ea6e552e581",
-                "php/bitflyer.php": "d3747d38be7df5eab4e08fa933873ea1daf5be33934ff3a1c4a1e19fb2114450"
+                "php/bitflyer.php": "1e3df08eb8c658052f0d462c277e868f38d5bdf0bfc30d6dee1429ca15014f75"
             },
-            "source_fingerprint": "0f80bd5d0ce5c4f8d85860692e404e8a374173482fe566bf81caf36da533f56b",
+            "source_fingerprint": "814c17bb31abd491c70f2714a1ffd014c29782c6133058f0e9192fd204d5c729",
             "access": {
                 "state": "unknown",
                 "markets": "public",
@@ -677,11 +677,11 @@
                 "password"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/bitget.php": "dc30fd0a2d9d44d78e236d2f7a846c094d8a7472b1e9dbac0fc5138991a6f608",
-                "php/bitget.php": "00bd6930e53570c3cdc0dee60c16a0f1033b1416e3d43e1ea3b29d0f601ce846"
+                "php/bitget.php": "bf7da1558d3a741b8d958defa965e5b26943899d8b27119d23be7488f09faaf1"
             },
-            "source_fingerprint": "55bcca11231acb1bb3fda26ef6af35d39d07410a12c1479aa8af44eab7e91840",
+            "source_fingerprint": "ce1d0b5b8f1fef729479ff6586e5ba33d6d310d8b53316dae93c1b48c5f3533c",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -715,11 +715,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/bithumb.php": "6e7c37b1d7d015053c621ce6178fbc1660fc937b9fa1c66d3788fdcc18973deb",
-                "php/bithumb.php": "f0ee930b70dbf9c18fa752e528dff6f2da758b3e482e5a0e2692e13984c3982b"
+                "php/bithumb.php": "ec5fe2d9b755fc8d08937b5d3550cecd37a93cdccf1b247f3e027757c65913b1"
             },
-            "source_fingerprint": "9ed0c516fde34191d530a11d6ad21d2b8f5f1e7ed1d375e1211d2dc613313029",
+            "source_fingerprint": "86b6cec55d1ce27d86bcd5828cfe38ee473a1b9b120fbbc0572d3f4ac379f9f3",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -753,11 +753,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/bitopro.php": "66286fa21c067fa4468d443da929c66f72f222c98ed911ba2eca2ff3d1ea9f60",
-                "php/bitopro.php": "185dcc72d4359f00e8a9865ab2be8335d1250747cf9a380c292e0b422554f03c"
+                "php/bitopro.php": "5b422dc4e98e0cf704e0aa57b739c836ab765209f579c2b2003ca6a188ff51e6"
             },
-            "source_fingerprint": "8e4279536d0388a925782f416013b672eb6400ac7a2c582e5c78735eef1e4bb2",
+            "source_fingerprint": "c9030d52236090babcfae887bb50d78968ecf334ce987a7ebab4a522b22411bc",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -789,11 +789,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
-                "php/abstract/bitrue.php": "887d4d236ef30104708cec0892ba0702b107e22b1aa18b778c8b2a8435a06003",
-                "php/bitrue.php": "bd2d20b179cd73d444d10f0a918f2a76bf4f82785941a04341fa9e150af9c853"
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
+                "php/abstract/bitrue.php": "381ccda81ce84193fe3a36a23fc3c5ff3107cf6c93b0e9231d18eef8e97c7b7c",
+                "php/bitrue.php": "21933a38dea00d9356135c2c8846bd0735a4b5eb324d51ae2fffe9deba15a3f4"
             },
-            "source_fingerprint": "58dfe9e542f49cb1ffe04f58ce6a4e1f5aa09345f8307f5dbdad4f5d82183fa8",
+            "source_fingerprint": "295047ad5edbb9e1cad75fdfc699f42fd5156ec65319f6ec4bee6b1aa957cff4",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -825,11 +825,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/bitso.php": "d67d1540ca9841016174bff990f4838f44c3d54529825831417d0a000ec9b856",
-                "php/bitso.php": "bcaabd790a36df5a8d1662b3c12f8d41fd26970ba56a3f43a3f1a3d6ae7fa32f"
+                "php/bitso.php": "8257032fa5e9bd81441894a35d969f1862a00e68c7048720aa2393d68a712871"
             },
-            "source_fingerprint": "7e79bb0f2f367ae639abfa696a86a509acc48625c7d5a9c11c8851eb6f3b625c",
+            "source_fingerprint": "a740bbda6bbbfe4c9b6b72e1ff9ae5f8ac2e2980d6d459dc6a23c8c54595c942",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -864,11 +864,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
-                "php/abstract/bitstamp.php": "7820fa7bd99322dda4e27bbc47e3aefae174b67a855a3cca0d6222431787c7f7",
-                "php/bitstamp.php": "b5201764112018da77aaf2d93ccec320027544f4a6ccafee1da9d5ee7ed872a3"
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
+                "php/abstract/bitstamp.php": "f5b66aab42201da46052bdb18a862e03d94fa9cfcf8eea1836ef13c24bbb89f4",
+                "php/bitstamp.php": "0566b9755df303a69909d56b98c40a93dd269b00988bfc677f3836d3db0793b9"
             },
-            "source_fingerprint": "5ec6f442896d3bfb57912f13e1340c5b179da5cf78c43a94307819281b2a9c6d",
+            "source_fingerprint": "695ebb144eba35f7852735a2b5046c22acdf6acdcad50a6422b370e827cd5af3",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -896,11 +896,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/bitteam.php": "f755ebd98f8988b854ea414bdd094b7917b40bea65d797bf59ca3f4ed415f456",
-                "php/bitteam.php": "ec2c0559d47e139a311fae685423132008128863e8704f0caeafd8f4db224c10"
+                "php/bitteam.php": "6db672f11bdfc1bbb180e8db5f8d67b436e894608c66bf42b888f613941608fc"
             },
-            "source_fingerprint": "5421b7980f1d5c6468e40dfee0fdd2f48d82e23f9964ffbabffbe8303c252d35",
+            "source_fingerprint": "04b2e9aed91fa44b0406fbd546f6346d8b92a960555c19f9e0df7048edb69a9a",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -933,11 +933,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/bittrade.php": "432befba8c2db5e1a0847cd49803d7596a6ba98519bda69ec5b38ab67c1cc613",
-                "php/bittrade.php": "8743be1beecf9b769bfedfbc05fcb2e7db15812a1a2ddeb362c63de5fa03930b"
+                "php/bittrade.php": "b04ddb4eeb98c0bad198a72dc3f23902e7be0fff3d48256a617fb08f40f29c6b"
             },
-            "source_fingerprint": "a3f5ecd728c9efe1614eaa07d830982bf19c0bd4c9d2d5fb91484399facd8062",
+            "source_fingerprint": "4e3e45c13c56350d7377fb27ad1d77f144dbf84717b0266bb6b82beaa6438166",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -971,11 +971,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/bitvavo.php": "f18573378072e9449b5c6a11d0b52468d9d872e2b3684db038557194f444918d",
-                "php/bitvavo.php": "cfd01d3d799e026d3a5f882c7df685d693ab3da547f69b4ac0c8585864d840f4"
+                "php/bitvavo.php": "2ed3f6fb2096440d223fea5cb93e0200958fe3bd8a8b89094260f09e307e4808"
             },
-            "source_fingerprint": "7f42993ea9eae518b950e36507e7033594e6dc831124212c0865cd9d1ea88677",
+            "source_fingerprint": "77cf65ad22566eed1f621918d90b87210ed6f734b66f059c0492d5e770d96ff2",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -996,11 +996,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/blockchaincom.php": "6f8db8a612d5cd35f42ab4a965e419cf480811fd29644a37f27b2177d43fd5e4",
-                "php/blockchaincom.php": "9c7e9782c6664a18a2570cfc064011a965692767da7d44d2a903f3053aaaa8aa"
+                "php/blockchaincom.php": "40199dec132342ccaf13615b532fcec2be80f55ae6d4475a94c78ee14a2a8105"
             },
-            "source_fingerprint": "324da62d8b204a6e1f95f24660ab7c1b0175d9c82baaa8607906442ce19f6185",
+            "source_fingerprint": "98ef7be1994729afc61bf6988e4e7ce95a6a2300301f40df6609e056cf2f6f61",
             "access": {
                 "state": "unknown",
                 "markets": "public",
@@ -1039,11 +1039,11 @@
                 "password"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/blofin.php": "71b6cad69a8a3049c1018ad607596edc50f0c597903c26298ed88e00b3f3707a",
-                "php/blofin.php": "bb36339d4326898bdd1f38e8bd1d124f2c80f17f62432285352ca374c38180ba"
+                "php/blofin.php": "57c1702c1d2060ad1eb14d8c8b7f42c29556d6650fb85d1e718c6a2cec2a2d7d"
             },
-            "source_fingerprint": "37102df6b275402aa9eec6ef9eaa5e40e27429d5d5daf1fef300a40dfe407f28",
+            "source_fingerprint": "0f0cd949b7afb4337e07b26c414eef122869227d151db608dd976c10e9c88cdb",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
@@ -1065,11 +1065,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/btcbox.php": "2d5388b282ccd6bd4d5e6469058ae9c7172e814b584c936ec54b41a35b0d686c",
-                "php/btcbox.php": "dd2e19a670ad3f4d7c0295e301df2c13150a714b1f4d538423740d60d76c7307"
+                "php/btcbox.php": "ecb43d871211d05222d2c6822b6316c99aa91166fe01939ed5a3fb673068caa8"
             },
-            "source_fingerprint": "30214e25872eeb03eb18dac2cc729f81bd1d84f2aaece981bca3dbad9af8382a",
+            "source_fingerprint": "a023c663b7012565988b98a2b9183e429176c06ac0c1d939ca7f7887400f4328",
             "access": {
                 "state": "unknown",
                 "markets": "public",
@@ -1095,11 +1095,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/btcmarkets.php": "678f594bac35a14df129eb833d812bf821afd970e62107b84d4279c74137f0fd",
-                "php/btcmarkets.php": "55c202ece76265a527f163fe9cd227b8bb0490b2092df595942b76b1812b8efc"
+                "php/btcmarkets.php": "e873781563abe0bdc4c45c0993410510287af7f6b3f36836c6772b7ab7df6dd4"
             },
-            "source_fingerprint": "01d3f75fcf6c9e4e46d71c9333539e172226b051601695e83422d17679949437",
+            "source_fingerprint": "0642a855d7676b6cf5aaa64604fda9acb88e3a46094bc5203ab21d6f2883c7f9",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -1130,11 +1130,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/btcturk.php": "e62342d837d70cec03f3777d18dc6cd42a33ee87f6a230c8ac6a7feabdd990cd",
-                "php/btcturk.php": "ed8afdcaf645c3e96941b6d3b3e73ea76f1e6d4934c7b60d079f45d5184ba797"
+                "php/btcturk.php": "8f79e21d934d09b25c1b5e392535f28670a7928d26af31619f2dcf85e6b5a45c"
             },
-            "source_fingerprint": "4fbe2b43daa4bf570bc6a33e13378a017c1607ee06bd2014aa4f55740cde5266",
+            "source_fingerprint": "1b1d51000de7743874f4e1ac9f75c3eedb253cba344c637cdc68e93ee706f957",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -1167,11 +1167,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
-                "php/abstract/btse.php": "06bd6340cb629784742613541a754afc2de1f9d8105a87baed2a9a27f8422ab8",
-                "php/btse.php": "3f990e185cfab8ac547c24f85711e2f44219064b5ee6e447c1cc893c00bd74b1"
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
+                "php/abstract/btse.php": "7db35416dcce8240efb83a94e550b5db1ba235c9b334760b76150010163bb3d3",
+                "php/btse.php": "e8d9c97ffc1bbd3425f1ebd6285792eb87a33ba51c887c4a2ae008c7b49f8614"
             },
-            "source_fingerprint": "9cbd04afc354732c6ac4f766c5d3f36654d0a8596321c62c2c4f55683ad69e04",
+            "source_fingerprint": "89383702286c9fa3fa6971478e3f95798501e269d129c083e3ef960c44f8a443",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -1201,11 +1201,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/bullish.php": "8ca6033e1078519221240bfd5c5c671365fb3dc36b2ebfe2a773ebcd8e0ac6d8",
-                "php/bullish.php": "afedc9df58f7ccf477839b4190596eefd010f7de645944f6912e8d098a3c2864"
+                "php/bullish.php": "1b7a5dbb7655f9dc344cfe96632378604a6085b80937dfe494ba50638fb093c8"
             },
-            "source_fingerprint": "62679f07333cf49b85ac7dcd161032829551e438755081c7cb27b5b455736173",
+            "source_fingerprint": "739859deb583842c8c8ee0271660c790b1e526f9ed9f568d6d65cb9438e6641c",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -1241,11 +1241,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
-                "php/abstract/bybit.php": "87e50a538873a292477de7eac10088a7671b4225d0e42cf0766109e27bc8b82a",
-                "php/bybit.php": "7e689685dfe7c2d4d4fb5b1f310ea30024fbca7207436773bbd56cc29c78da99"
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
+                "php/abstract/bybit.php": "4d8105e2c575edb61ccd984b295af2c4b77706c5cc28e5bc55adcce6c35c73b9",
+                "php/bybit.php": "08d9aa53c260f771edeb514d5ee068b1bdefa936798347777fa0c2f5bb31cd98"
             },
-            "source_fingerprint": "21b3acf3c8b7782b3afe5f67ada803b80b5f7e5a20f347b76a124cb9c4781016",
+            "source_fingerprint": "5bfc6188d1361317e2efbf913d584019a145e311dcd9eba29a4684c73ad4093b",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -1281,13 +1281,13 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
-                "php/abstract/bybit.php": "87e50a538873a292477de7eac10088a7671b4225d0e42cf0766109e27bc8b82a",
-                "php/abstract/bybiteu.php": "623cb7d26aba5efb41faddfba4e2ba30e9c0b52095288871550f247d2a2766c3",
-                "php/bybit.php": "7e689685dfe7c2d4d4fb5b1f310ea30024fbca7207436773bbd56cc29c78da99",
-                "php/bybiteu.php": "49a3a090608ebd574309e0b21850859a0e621c152e37c12388dcbd5db4691f68"
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
+                "php/abstract/bybit.php": "4d8105e2c575edb61ccd984b295af2c4b77706c5cc28e5bc55adcce6c35c73b9",
+                "php/abstract/bybiteu.php": "f73b808c8e0f4a13fc26421f7fef4fa2a43d40ee6fea1b4f0676057267ffe3fc",
+                "php/bybit.php": "08d9aa53c260f771edeb514d5ee068b1bdefa936798347777fa0c2f5bb31cd98",
+                "php/bybiteu.php": "0c803ccb57f61d31e202c7397b35ac619d4291196a93317b97f68053d18bf5bd"
             },
-            "source_fingerprint": "12bf47e722293adcff91afdfd9f4ec8085133c919f18d0da8f7e7de22054912f",
+            "source_fingerprint": "370fbc73dd45983a0ebaef17d8ea57a8df46c65f73df96036e12b6d5361d8bb8",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -1323,13 +1323,13 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
-                "php/abstract/bybit.php": "87e50a538873a292477de7eac10088a7671b4225d0e42cf0766109e27bc8b82a",
-                "php/abstract/bybitid.php": "42f494a4bf0a49d8b2cf27fd3743f248a09ce20743e26f99c0bed4df2acaa046",
-                "php/bybit.php": "7e689685dfe7c2d4d4fb5b1f310ea30024fbca7207436773bbd56cc29c78da99",
-                "php/bybitid.php": "9227d0d15de81aac2a5d61ead012161cc5bc9b7687c931bfa20cc71a71ef459f"
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
+                "php/abstract/bybit.php": "4d8105e2c575edb61ccd984b295af2c4b77706c5cc28e5bc55adcce6c35c73b9",
+                "php/abstract/bybitid.php": "443b8216fba7c7f22e592a78eec4ff27ba9a174e0d26c741a3576d4348cdfd79",
+                "php/bybit.php": "08d9aa53c260f771edeb514d5ee068b1bdefa936798347777fa0c2f5bb31cd98",
+                "php/bybitid.php": "c960a1a0ec9412d3158dc0f401b5bc788d56eb15864e342ff66e1bc43c330a28"
             },
-            "source_fingerprint": "69d4bdf25ec0a7d455f58d7cbf4379aed6ea06605a32429e6c94fbbae86808bd",
+            "source_fingerprint": "e6f647c18f4d7e06de77d50dcd7e44cc5468742e3c087c85a9f4681fddabcb7d",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -1363,11 +1363,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/cex.php": "fb9d09c4af0ed6ba63aee7ced6f11f7c8b3c5e8afb850edaf0ddf5089ee7e5eb",
-                "php/cex.php": "5343f75b3dc1cf53e6e03cdbda1ccb23343a14103117ca5e1471785d08b99ae4"
+                "php/cex.php": "e73aef89e1bda8a7c803bded7ea1e89d0bf25a6d645b98aca64a032263a0666c"
             },
-            "source_fingerprint": "496b4a3f5c7bcd7ee8048ca8a30c53d4f5030e63ad2bba6be6253e95bea89c84",
+            "source_fingerprint": "c27165937842b89710b052724954debadef4ea46c8a4f14617aef110dc74ba7d",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
@@ -1399,11 +1399,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/coinbase.php": "9edcf047dd726da664783db9b3a4479295bd2f1fccdf641a08f52e18550cf4a7",
-                "php/coinbase.php": "9eb394f3f32187a9f8b97af2f2c22bfa6bf024652fc5481413d46a14d7632c4a"
+                "php/coinbase.php": "8420e0776ca381af734158cede45057a37786bfcd9fe65c6857e1e58352b86fd"
             },
-            "source_fingerprint": "d9114b2111a1f1b1a3b7b99bfa4974536092b783d7567c96d2846d34b7fff7a9",
+            "source_fingerprint": "0d3019643f843d6ef0e87c6f3dae888cb3b3b44c6708324f1b105fa98095bafa",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -1433,11 +1433,11 @@
                 "password"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/coinbaseexchange.php": "33f270c21386f12ac2547bccccc05128f10f38215e7311b5d1b66f7e1363fdc7",
-                "php/coinbaseexchange.php": "0add5c8b35032fd2542c62d98db2a96ced3cd3479bfd6c21ea14c7b4c6dad80b"
+                "php/coinbaseexchange.php": "08f7076c91ed07151fd912b54d27c5a673a2884732bc1454061eac375113a9c9"
             },
-            "source_fingerprint": "da7e8b7f0fc3d4ee425ef27626d7adf4d55852b415b567ccc4f4434a7e39ab6f",
+            "source_fingerprint": "62083acbd57f0a8fc0232b45b58b0e13e6589d707e470c1b3443f4db4edaa2df",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -1468,11 +1468,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/coinbaseinternational.php": "73a7df6a391c91856bec761116cd353009ab2a1fa29a0eb58e0495e8b73e79f8",
-                "php/coinbaseinternational.php": "b9cf36f7f81f299bb1b14f6d58e84b1a07352ba1aef52b9a429a8c115a063ac2"
+                "php/coinbaseinternational.php": "a4e3558ba8d146e1a01edfd9bd2cf2b96cc5eee72dd4e1014ccd58c526a97ac5"
             },
-            "source_fingerprint": "c2fec9b50dc8e4d435bc7bc6e970d1256f64e278dcdd5b5d12b48d73f13d1338",
+            "source_fingerprint": "1d42dedbc898461c77d4256493d5b785dd26ca2fc5573ddc7bc0ea2c325e1bdc",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -1495,11 +1495,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/coincheck.php": "826b527176c11cf3507dfbbacd7f59e83de81f8511078c8b72a36766a38f83d3",
-                "php/coincheck.php": "e6c5c719b20276ce301cb28db42256193680cbf29503f8659948648dae02640d"
+                "php/coincheck.php": "c6e2ff98163927e0a6ebc0e21176fc974ef891eb8c6fce234e27665034ee2e2b"
             },
-            "source_fingerprint": "8f74b76627ee224f1dd6a2d9bc9c5f4ca3079819fde3e4d8796460b137a902d1",
+            "source_fingerprint": "5a0ce84896d71597815ed89981928a2993681c4b8cf39b7e8ede9f70477cb971",
             "access": {
                 "state": "unknown",
                 "markets": "public",
@@ -1524,11 +1524,11 @@
                 "uid"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/coinmate.php": "de5ef2fe258e3200c39601b64e7849414fad55798e4ac211a4c60e417ce830a3",
-                "php/coinmate.php": "e16ab3fe770688db30176113a5a03a884103a356db1221e9d5dcc407f3e601fa"
+                "php/coinmate.php": "8741d5fa2a5b1105cddbc2f6b48f616935a2f26355b20af256306e700c2b454c"
             },
-            "source_fingerprint": "d96ac170848aef7215ee9a92f1514c6a2f34b2976f275bf0f700e8c548b422a9",
+            "source_fingerprint": "6028d1ab8bff400f3ce90d530d186ff04111ebae96df0c7a67f6a355298396b6",
             "access": {
                 "state": "unknown",
                 "markets": "public",
@@ -1550,11 +1550,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/coinone.php": "bd9c699c113a393e12051d6005cf15e72e69dc275e2fd990fb2d11b26a10fd1e",
-                "php/coinone.php": "f2a5896bcca88f5ef51cec1f8796dd7293da90aa4f4dd2ae8296e8cde9500ae9"
+                "php/coinone.php": "250bd211ded412d7fa40a5f3d9f547e70561e1404b40e01ac57cd304beb2877d"
             },
-            "source_fingerprint": "207ef227d54cdd1360e2c336087cb06654d0affdcb81021f849567daa7c42220",
+            "source_fingerprint": "7b5c845eb9233f8108b2edf1c9695067dcb20dc33128786499675ebf8b4e8567",
             "access": {
                 "state": "unknown",
                 "markets": "public",
@@ -1592,11 +1592,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/coinsph.php": "61348a25c3b639edfde1044983e470a2f5f3c0a19707643b2851df94b14f78e3",
-                "php/coinsph.php": "8caa017a7862964b26b4b1d66e5aa1819924b9cd6b736336b8b8200975e3c81f"
+                "php/coinsph.php": "6a71840ca30bc8117569f06f4b5626c07bfddf6deb416655547969b108a43151"
             },
-            "source_fingerprint": "24881e4f36542a8596a7752c1374fb5518161e4eef0de29ed31525253da087e9",
+            "source_fingerprint": "e8c0f8fbc0d5d7eb16b0b1e5953f729594bf551ef336d6034ded37efdd7446a9",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -1618,11 +1618,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/coinspot.php": "b475eefd8285b425bc66298be4d5844af5b1983dd4fcf4e99f3cc73fd28212f4",
-                "php/coinspot.php": "32d2d548e7393f8346d9e39706c0cfb491948383379bf7273228743722cd161d"
+                "php/coinspot.php": "5b60f0f78396135581827dec55086a3fb76240f61d85efa39d737ce18dc27834"
             },
-            "source_fingerprint": "d991e30aa190f6ea1cfdb543f57c0fdb99a7947b162cdea0e118586a97ad2af1",
+            "source_fingerprint": "8449ad5f584a8172ba130c2768d9b7ba1ec748b27aa8fd27b3ea51515094e36e",
             "access": {
                 "state": "unknown",
                 "markets": "public",
@@ -1657,11 +1657,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/cryptocom.php": "c0d70b19ea8bcaa4d6bd89b1914fcee0d7f3ea74227bf903883c9121c9569670",
-                "php/cryptocom.php": "95cc84ff181c2e95de3c10be5341aa3e67282f21be698f4befde4de21d21c36d"
+                "php/cryptocom.php": "c019a6584deb2b55f6df9def3596899264a9099754647418d0fa0fda2aae621c"
             },
-            "source_fingerprint": "be417db05a5a23ad0cab70a0a61313ba226e2ddc398d0fad529428a7ceec4d1c",
+            "source_fingerprint": "d16ece564b170f91e1b4711c5aac4fa1585cf7f39c1de9ca4eaa6f22961cde83",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -1683,11 +1683,11 @@
                 "uid"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/cryptomus.php": "9091c3f5f591bbede91271cb512756b58d325ec3d2270cb74a63b8857de5588f",
-                "php/cryptomus.php": "35404891152a108ba6847485bb442454dc4ebaafaced4d59268f233706b1bad3"
+                "php/cryptomus.php": "471745c7def284c3766b21ede367f7eacca8953b2686d65948069326cbbb09d9"
             },
-            "source_fingerprint": "1d1cb0b58909303c355dcec677c3233781f40018772dccb33e9b2e69f1214821",
+            "source_fingerprint": "de6c42b8662eed0e7cd10cf2c152eab79a84607bf9ed2447f2677e97d9ff1a0a",
             "access": {
                 "state": "unknown",
                 "markets": "public",
@@ -1722,11 +1722,11 @@
                 "password"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/deepcoin.php": "a2902925760793201166254fe3b18e06b9216466e38b444fe20047fcd62c3dfb",
-                "php/deepcoin.php": "95e51b2becf54033e774db14a31eb8af5d1ab77c94add874592e9e8345ee71bf"
+                "php/deepcoin.php": "72a9e3a41578e323f5938640f8c8757ee04e032f374f7b9151285bd13dcb1d18"
             },
-            "source_fingerprint": "7b7cc9193c1819674d629bb0d527667a285bbe2df27fe40d0408b5f704354bae",
+            "source_fingerprint": "2812933c16cae7aa5f03d9a1ae92584d328956bafdd42813f0373090e62a0c8b",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -1763,11 +1763,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/delta.php": "f337e46f223a4c0572a4da7533dd9193664e28a8eeb8db01dc2e06af265033fc",
-                "php/delta.php": "5a118c1350bbda8056588589be797e6c7002272710fa0abcb20d7b94a87358c1"
+                "php/delta.php": "8222b288f51eecee03d9d39ba75c6a892b3260f7a924781df1215babf59a2a53"
             },
-            "source_fingerprint": "37557e165b60925fa444a028dcf486b7285c153e5c63ae408a032e6d05368a06",
+            "source_fingerprint": "ea45d56211e4f815b89f6913f9c93261a84a0062089a7bc5356c98273d4b9ffa",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -1802,11 +1802,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/deribit.php": "a8a42c31870728a6cf5765be37ccb3dcb7881a520839827df509ec21e35a8698",
-                "php/deribit.php": "a665fa910de156158379f97c73c73938ad148ece2bbf80e0f36d8c8cb1e6f64b"
+                "php/deribit.php": "f6e666a1dda3e5f5fbc409e811b1510acc217d25d92008ae4dcd1f9e3aceec78"
             },
-            "source_fingerprint": "057c2c71097c7ffbc2de1183175f930153f201d51c1791b85e90411804d42f02",
+            "source_fingerprint": "0cb5bcf4189bb5a8afbeee025494fa2d40c75758847451f274bd421f6f0bb1a9",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -1836,11 +1836,11 @@
                 "walletAddress"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/derive.php": "b47cf77766970cfb4da8ade25ea74ed16adf246f3e6e58b4d54b6e06486e5d2c",
-                "php/derive.php": "a0fe4e9e7443da42917b77ffbff50dd05a00cfb04cd77af0e5a0ba48cdc7fe39"
+                "php/derive.php": "4dbf562fb61a9e9079f562d560b54d35da87be428b1d708bbf9599dae601ce81"
             },
-            "source_fingerprint": "55c3e53327055293b624619919695513193e444ab126e6eb52426eb4b2bae219",
+            "source_fingerprint": "f17a2fb926bfe845c13af19cb59b5a623e2afbfa8967140b99ecfef41a04dbeb",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -1872,11 +1872,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/digifinex.php": "01f1b150e0410eb1db7a51fa69101fba6b23109cbe95c775aa3426deadeb7a36",
-                "php/digifinex.php": "36b816bb15adfec4b80e375328bd5180efcfb0fa753f2c7600379972947da21d"
+                "php/digifinex.php": "f0988d466ce9dc6c294410a14d2a0d1dc3d791dee29513a4560d92e70ac9ef60"
             },
-            "source_fingerprint": "54a68fbb34eb41f7ec55a0c5f55da8eb51223d27a2722d5a3a8cb3b5b2e62feb",
+            "source_fingerprint": "b68131ac8c7f1d041b300822e7fa555bd368c3c9f063a94376ef5a92c25b6e92",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -1903,11 +1903,11 @@
             "logo": "https://github.com/user-attachments/assets/def0a54a-020a-4286-ba95-0f84e50a944d",
             "required_credentials": [],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/dydx.php": "1a9e17c4b17857f68d481f4639c02b993c24596ce65ffdf9369b7cfce4c062b9",
-                "php/dydx.php": "a1a13ad5f9e5e29e70cdc53de23284a3cb3fd689363dd6961a873a1b33a779df"
+                "php/dydx.php": "034fe4559b3a4cac3a5a407935c47b115d631b60a9204f39f030d5a409c0ef82"
             },
-            "source_fingerprint": "e3b51213ab59002894b93010aaafa09f92130a1307433d51cfa5ca98369bec31",
+            "source_fingerprint": "154511aac5151320afdd7dbb2bfbedae6a044556e81a22be6fe0dd141ed7d5d7",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
@@ -1942,11 +1942,11 @@
                 "privateKey"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/extended.php": "1285cfec34b9c86270325801207f3f9618cbf71dd0f128135e95716cfe492400",
-                "php/extended.php": "bc8e018a4b01af4d24b4262c317a288a4cef9105565bcf6c44ff5b4cb1b79f3c"
+                "php/extended.php": "03b6ba3fd941085d701d0a96459a6c0824e7fc97512dc45a5cff42bd8165d7b8"
             },
-            "source_fingerprint": "388d0e8b909f0aee2b47538c098240c6c3a076a9765ad352de601bfb55cb6afd",
+            "source_fingerprint": "c0da4c349cd9d693a342cf98551f9a9885225741a8a047898e7703d6056ca57c",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
@@ -1979,13 +1979,13 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/fmfwio.php": "30cf542e7e1a8cb01f1a9b15d2d73461c2063cf427ffd6e4d7c65dcf1e13e74a",
                 "php/abstract/hitbtc.php": "9bdec8ab7ff711145922893ade6fdcbf06cb7f62a8f6be2c5d79d02640945617",
-                "php/fmfwio.php": "77d567bd3ea2209f5a174f56156ac1bb93eb3d338a327b303d1a9cb4e37989b4",
-                "php/hitbtc.php": "b1ed5ace6dc3fc0c70012466471298e2784f0378df98065bef43f7110f392a59"
+                "php/fmfwio.php": "fe8dc63dce8ddfc6163415fdfd67dc68256c0b04b6a56fe9aec8e0954e4776ba",
+                "php/hitbtc.php": "b6a682be9d52cfe5a02d7a1a0cdfc3287843199c542b2ff205f29c6064288ca5"
             },
-            "source_fingerprint": "0b606b0b76c643f6bfbe6e190a148d3252deae15bdf62a1cbd5fd752170b2c5e",
+            "source_fingerprint": "1eb0d173b74bb7248e15be43fae869a30ab5b64d4bebd97fe4c4fadee0501b77",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -2021,11 +2021,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/foxbit.php": "9b78d8024f4995cea90a9512f910c436c6773a8259197957fb7b0f8784321811",
-                "php/foxbit.php": "4860e09f9c9a4af48f73bd2c6475599843e1155d8841d8d46916cfa238376fe3"
+                "php/foxbit.php": "38f09cd128c624ad32bf822712a3f204e38694ddcd9e4c6d36c2222d6b21b0be"
             },
-            "source_fingerprint": "00bb68b093034170c15a844137d2caf19b5f07c293eff485660cc85c8dacdaf5",
+            "source_fingerprint": "c70383766fabff16b2d2e2dd8986e83a1b81615d7d0bbc91f2329344da2f475b",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -2060,11 +2060,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/gate.php": "7574056f8c8c44fd66d3bad3fe08ec2d57f140af0194c9d2a952db3cf3de4f32",
-                "php/gate.php": "e3bfc3b2f6bdf0793fdb5dbaaa8d183fdbe428473c920d3e89e5b5409ac9a5cf"
+                "php/gate.php": "7f38ee452b73317c3fb1501be7b795a21b19a6231e5737a66155bd326a6dfb4b"
             },
-            "source_fingerprint": "3b40ab0456f64636d3f4213c2603ff304931ceacb2b1eddc49080b77cecd9ae2",
+            "source_fingerprint": "ae46d9f66d118d4a7b6d6aabf46b26d6a7b781d30d98808bd6c3aadb0eccba92",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -2099,13 +2099,13 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/gate.php": "7574056f8c8c44fd66d3bad3fe08ec2d57f140af0194c9d2a952db3cf3de4f32",
                 "php/abstract/gateeu.php": "e127534aa054de75ae9aa635f19b2dfbaffb3ec4100edbfa5ca220bccfb59132",
-                "php/gate.php": "e3bfc3b2f6bdf0793fdb5dbaaa8d183fdbe428473c920d3e89e5b5409ac9a5cf",
-                "php/gateeu.php": "f8b76270c4b089faf4c16259be275e750769c9fa15532c6a78582cb8f646d3d5"
+                "php/gate.php": "7f38ee452b73317c3fb1501be7b795a21b19a6231e5737a66155bd326a6dfb4b",
+                "php/gateeu.php": "ec49c627640a629be2e24dd9a518cf8cd3f60680468e2d1f171c375b8b026163"
             },
-            "source_fingerprint": "dd83642e1ad3f89a99875cdea4705bd9ae4b87297c0b53b04bbf0d11ebf8dc35",
+            "source_fingerprint": "2e824a1d753f14e1525a2bbc9050ea7302cef305e9ad6621aa62268533ad0731",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -2135,11 +2135,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/gemini.php": "796dad4722fb3d8329ad62bdecb6be3c936e4e39bf9efe35326a99a0eebf074f",
-                "php/gemini.php": "c396357377c48e14119afc21a4db0a19cff01a46509d0869cd4d767b8068c907"
+                "php/gemini.php": "2830d66092140a1447c8d0d966d89bc5ee407be6ae61c2667468ff74d0081a9d"
             },
-            "source_fingerprint": "895f00e28247aeb33ad105824851dd3b77782b81ef0355c47dc30965d590ac3b",
+            "source_fingerprint": "07f68e25b0e6a7d3e5a96164793244eb94a3a256f1d3d5c42718d70240818ec8",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -2179,11 +2179,11 @@
                 "privateKey"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/grvt.php": "0851b20bce6a95574b25804c38b1be13aa533a40f477239c584e353ae13a1413",
-                "php/grvt.php": "a4cbf79d308476553fd229271f8c4ca2423a95a62661a0add62f904a47ca1450"
+                "php/grvt.php": "4c6976e47bfaf7dd77eb3f3a721ab7fb084cce064863bfc51fe4fc52caefc5aa"
             },
-            "source_fingerprint": "5df1a5ed0957b85c19e4a25a9db09fc790cd4edd09883efab2713cbdb8015731",
+            "source_fingerprint": "7ad1448bdf8b1df444ec2875e8afc0e6c6381f6e9c9e841c6dfe6d726398b8cb",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
@@ -2220,11 +2220,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
-                "php/abstract/hashkey.php": "807fe869d8aa2dc01f5ba79a8d6c124aa02597110d43d7050c141a7002ac2cfb",
-                "php/hashkey.php": "d9943092d3952cb8313ff12c8d6a167d358ae4429007074cd41d5f6a52ddee40"
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
+                "php/abstract/hashkey.php": "cc52fb60b8d521ff9cfe11d3ac34ecc22aa210f9431635a442ac96d9196f94b3",
+                "php/hashkey.php": "3b08172abe54501d06c2f2946698487f3594698b4a7d163af599dfcc1f615a41"
             },
-            "source_fingerprint": "fafb64cebd42ec8335f23b2b9b1a0229931c29c8f1ef130a66c6e96fb3bcf544",
+            "source_fingerprint": "c6470a5c0f9b0540140368a58d60df11d34d78aced4ed1e51ea1148284eccc2d",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -2255,11 +2255,11 @@
                 "privateKey"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/hibachi.php": "cb67b9e0950e21e13ca156b7db0a1f9f0bdecad8bfa6bcad507d6f6c5563047f",
-                "php/hibachi.php": "9fd5497be468685e0bfc1d52b8bdf7e5444c78c0535156bf2aecbb7f337e1b24"
+                "php/hibachi.php": "def93dab4f46673d935171b66e55365c00fc22701b50c00ec8a72d107f7b3da4"
             },
-            "source_fingerprint": "3d5edcb6a355563a126cfce0449f3ff008377b774f045c261e11730131a42b57",
+            "source_fingerprint": "22b7f48decc2a30ccf66c99ad724492d49251e42773f52c7cb1806a521026d0f",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
@@ -2292,11 +2292,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/hitbtc.php": "9bdec8ab7ff711145922893ade6fdcbf06cb7f62a8f6be2c5d79d02640945617",
-                "php/hitbtc.php": "b1ed5ace6dc3fc0c70012466471298e2784f0378df98065bef43f7110f392a59"
+                "php/hitbtc.php": "b6a682be9d52cfe5a02d7a1a0cdfc3287843199c542b2ff205f29c6064288ca5"
             },
-            "source_fingerprint": "39f71ab94f7ecb0393714603f5b544abc4a3794b0803b475cc655d8a0453ccf7",
+            "source_fingerprint": "858607f3aaa9e8b4995607256da91433146dcd3a2ffeb37b972a773a1ea7332d",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -2326,11 +2326,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/hollaex.php": "bf04b40033bb18553080b7301f66d743be2e6ff57e1cd7029be847ed95cbd7ca",
-                "php/hollaex.php": "e36131fe4abd9f580bae8e3804eb0220ea65063867ff7f8632ae5c8b4774f126"
+                "php/hollaex.php": "48414681ee5ae1b583dd2deb5d501074f8970051c1d3357c24bf63681e2f3b9c"
             },
-            "source_fingerprint": "15c6300970faf17907147819588d72d57d3ae17100811dd2794b5edf2eb52d6b",
+            "source_fingerprint": "d8f6e081793476deb03499a6f8993dbc6a7be0ea50623bd7625c8aeb4f1d4b10",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -2363,11 +2363,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/htx.php": "a0ca44212dde8a7e170aaa26a46774bbdbbc63dacafd81759e9faf593b148bc3",
-                "php/htx.php": "16940dc350b2c0e5a78037dd1d10746088a1d820ba0b79497ae8b2b5982c344e"
+                "php/htx.php": "59965d36f378b13f5449aa3ff6d5f55032a0414eed6dc8735e3159abcba9d932"
             },
-            "source_fingerprint": "ca77c4ec2ad5466f2720d39d32a228ab2a502df00c7e43992b50c06573e27c82",
+            "source_fingerprint": "5a467ad7c68944b93ff065f8756fc17efb699d0c40faa8fd831608d71c6ecce1",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -2402,11 +2402,11 @@
                 "walletAddress"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/hyperliquid.php": "8d6b0244c39b638a1e508e820d10cec87bf43f07f2005d043a38a3e6ff4f5737",
-                "php/hyperliquid.php": "255c375f80ce09a95b497f081ffe88fbf0a06f0fb435eb22423200c897610c19"
+                "php/hyperliquid.php": "69f32707b49c23ff7606a36a7e20cc5ceb443c03cacaf24c401830304c18840f"
             },
-            "source_fingerprint": "3f592a21bc870d4f24cd7d752d4a44b5f5089e799307b57b605f17e9b3ee30a8",
+            "source_fingerprint": "13865c3464cb0c07e02fb376e8fff788ff7970d1bfad71b4ed0bb3ab8c050195",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -2429,11 +2429,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/independentreserve.php": "0dbabdbced1edc63abb678cc451614cb787bad100af0709d431f285c28e4d6dd",
-                "php/independentreserve.php": "e67a2d818d1fbe3b55a91163fd12e14788e5f693b71fd74f4b84242a3c7dfe20"
+                "php/independentreserve.php": "1ba716bd9e82ca081f2f14b42317e30e6940c0a2ddffbf16e82983cb44ee309f"
             },
-            "source_fingerprint": "d22d3bba7cfd7f4a4bfdf2a4e47f36901955bd2ec5e9d297878825962d7dfa3b",
+            "source_fingerprint": "0acc768b1973fbb4372d0069975be052d0c52defadac72a7d4e88174ec060eed",
             "access": {
                 "state": "unknown",
                 "markets": "public",
@@ -2464,11 +2464,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/indodax.php": "0f101277d980e86b093166736293a6442234cd7058bf7618775d0b0972270447",
-                "php/indodax.php": "05cdb51db03b052fbee30b3ce005085993ae7eb8619fe0410e88a988301de329"
+                "php/indodax.php": "46eda065efb24b514fc3a2f7fb01a5172fc570e278b07f424d5eda58a403b155"
             },
-            "source_fingerprint": "ba40d2d8788df297310ee085ce480f62c881ed8a0d3d1f97ba94546b5d1b060b",
+            "source_fingerprint": "a9c89571e0e15dad4816e4dd23f54a1e7cd884ec9c84d19b32c8941b9b694fc2",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -2503,11 +2503,11 @@
             "logo": "https://github.com/user-attachments/assets/47a035dd-6321-4321-adf5-19a6072e5540",
             "required_credentials": [],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/interactivebrokers.php": "babe9df6ac2136d86c4d50bd91271a706e95c5fff7221f15c4c33c0c2194c049",
-                "php/interactivebrokers.php": "49e4c4adb34de3e853c98159bb13681e1f2d3144f2c6ced8d86f329345488eb2"
+                "php/interactivebrokers.php": "d2e16288218e48ec4962fa2af17e8047d2d6a229dbb4071a81cc822297f51d61"
             },
-            "source_fingerprint": "2fa53b662a13633ff3aed778c5b67c8c45b7caa361424dc95c90cb39a35983d8",
+            "source_fingerprint": "ecfdd287d0a59d490fb006b241f49d17b2dc77bbddbf0f537868310587bad0f4",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
@@ -2540,11 +2540,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/kraken.php": "5f5524ccebda0b68f59e1a944ab3f3919ba02e8b8d3b48aabf4f2ec44a7e696a",
-                "php/kraken.php": "736bc5ca09ddd477eecc6ceb18288e9cf27c15c9eb56ad13c9b5bfcd39deb01c"
+                "php/kraken.php": "6093a67065c477560fec3b694129d74508c39d769a9a0bbde6bbb6cb3d786a45"
             },
-            "source_fingerprint": "773ea6b8956bf4d6e386c94ad87a6cca382f06b891bbd7e2962aa16cb4dc1a31",
+            "source_fingerprint": "1dd3c481a5a35633ce4dbf3c81576dda4ed2c1f2bfe5509d93c87b918adc3a7c",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -2576,11 +2576,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/krakenfutures.php": "b08f2d2f6a7d17717e2fcdb27a1f36be8a97558faa555dddf2d3a4104a5c74fa",
-                "php/krakenfutures.php": "97d54f90f87580e48191398c8ff23ad8c37316538a9a5ee6035ac6a4ac41f14f"
+                "php/krakenfutures.php": "6bf0b5e8fe0d797533a2557ed1594029e3a99e4bf20d06980b5013661466d7bd"
             },
-            "source_fingerprint": "c161170ecb537eb6f2ce694997de9b7469dff0e6b24823e5d1d3825ca7e1aeed",
+            "source_fingerprint": "78b89e5f1e4e03882d1014b8f4b0a0933ba49734e83012ca9df596c70b9a3b31",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
@@ -2618,11 +2618,11 @@
                 "password"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/kucoin.php": "0327c16c889f23335022d257b2400e7bb3395db0baa1d9acb927090fdf934946",
-                "php/kucoin.php": "6fb07dc9f4bde079961fae48c85c7e447dc7a7288629b265daed74fab76f3066"
+                "php/kucoin.php": "151fefe6cc44452955319441360d0507cb2e8b633f037baacf309fbc5a8b2620"
             },
-            "source_fingerprint": "dfa023dd1537ec8897ecdcc1eff624bc24fae8525d2a3f1d78014f04be6761cd",
+            "source_fingerprint": "80a8aee19abba99b6e79bd490e426be8efdbc63fd211e056defe987df965deec",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -2660,13 +2660,13 @@
                 "password"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/kucoin.php": "0327c16c889f23335022d257b2400e7bb3395db0baa1d9acb927090fdf934946",
                 "php/abstract/kucoinfutures.php": "65b57d0af54f5dfd974bcb15ef2824e75b3ac36f4dee274c97ef147a7635f09b",
-                "php/kucoin.php": "6fb07dc9f4bde079961fae48c85c7e447dc7a7288629b265daed74fab76f3066",
-                "php/kucoinfutures.php": "370a9a3c8fdef767743f2e88b40d0751c6960487c4da4fa8cabda0a91e798d20"
+                "php/kucoin.php": "151fefe6cc44452955319441360d0507cb2e8b633f037baacf309fbc5a8b2620",
+                "php/kucoinfutures.php": "a3b39d3761373a68b39fb89223baf4d33a436c0405013bc10f9695025b818654"
             },
-            "source_fingerprint": "aaa534e38f3a4a74f839b3f1ff62ac9a375573fb417dc544e340cbc1eb8f6216",
+            "source_fingerprint": "b3c3cfd3109e0adbc25029f2bcd2c9154f2d1e0087659a385626633b3f769697",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
@@ -2688,11 +2688,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/latoken.php": "cd2b21e9365cf7b7a0bf50afc80d4ce2f8b885e952338e010c53f3a7b8d61b85",
-                "php/latoken.php": "4f45de6917bd45e676c5389a3ee9e7b81f894e602ab5973291d6cc2706a977b2"
+                "php/latoken.php": "e88f334415f1eca9592244d7417f048e421edef2f09f66e55ec1dce4a37108ef"
             },
-            "source_fingerprint": "a1dac94fddfb12f64e0a85db90e8570210faed3518acdbb33acaa797afcf3e8d",
+            "source_fingerprint": "c4d4df54a75beb8eadfcdf43d4fbaf1f234a97449464b19c5c5481a59eb6e99a",
             "access": {
                 "state": "unknown",
                 "markets": "public",
@@ -2727,11 +2727,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/lbank.php": "8e2d77e16062a909a9b7bb572ad24e0eb78e3a37f15d8ead4fc59bba52e6ef5d",
-                "php/lbank.php": "ec8e7a212536910ca956310e86a4eba04c4da91f01e803266d7e4a15ea5ed547"
+                "php/lbank.php": "8c8ccd40aa25cc9e2abb9b89054d0f31131e368348a98a21d319662a5a6612f2"
             },
-            "source_fingerprint": "87765981b3c8c173143fc0bff699fc734082ef39d5fa2844a9d2323c14b93c72",
+            "source_fingerprint": "1bdf8be7f27c73a63496475d848749ea522e994c786eecca7b7295b23706583a",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -2759,11 +2759,11 @@
                 "privateKey"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/lighter.php": "e4712c863dac1b37277c1d55a9df8a0f1ab99927e8f22a308595464c37cb35ba",
-                "php/lighter.php": "6158d0afaee9024502804408feb003edc7c3437340e01e85591de0ca080baff3"
+                "php/lighter.php": "dcd0e64658256c8d9bbd09a5746defb47854282820f899efbdb5ead602179f30"
             },
-            "source_fingerprint": "564842a842137f63863a7fea728411853ad90baf6597b0cca3eb9538270d409a",
+            "source_fingerprint": "78f0f2cc07403cd62dd3d54a0af5422765cdda0cadfb10e5eb49ec5e29bf5db2",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -2798,11 +2798,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/luno.php": "7e146ddae6131c635687a2bddd2782888b7392483e4aba49930d81a9d740b777",
-                "php/luno.php": "e2738cc9978170aca150f0c218bf8a63d55520a5a82ec484ef5a12e40cb50488"
+                "php/luno.php": "07c33b0111ac52c7786c3cb54bf3429e16d09aef58da0e754fcc89d8ab57f86a"
             },
-            "source_fingerprint": "e9476ead2e1e8ca42a4f14d2078f0612256b82910c308affc1760edb39940845",
+            "source_fingerprint": "8fce96805c96e8291df2b6a471b3e788d8c304beba82cbf8e6a1e542812bf7f3",
             "access": {
                 "state": "authentication_required",
                 "markets": "public",
@@ -2831,11 +2831,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/mercado.php": "cfc1b450e24ba0ad0ce45e138b2f31a868ba6f5b2c2568917021e41a34abe247",
-                "php/mercado.php": "04ab734b60f29876fae8e86587a62f4d3da26e3eb96795c1dd38d18ab4c11e62"
+                "php/mercado.php": "5556358477921c89c6e76e6ee33dde83b17ee317787de76a56d226361c0fec72"
             },
-            "source_fingerprint": "d018ec88fb7e30f0e19a6f7d4cc75948abaa3a9737f02811a1a386c1e45a66b5",
+            "source_fingerprint": "0e99da9f8a16fdb248d509a7b3a9e6db7c7a1c5bfb40ce074680ff60c9d5b62e",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -2868,11 +2868,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
-                "php/abstract/mexc.php": "6d4163a24f71c14245e40a3a90b1b8e970488eae21c8e7ec0a7753ec88e4f031",
-                "php/mexc.php": "f932a8c892cb7fbe6d3a3be06b0a076d970d3d6460d3f1455ecf9077081135b8"
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
+                "php/abstract/mexc.php": "e3a4bf8363406f1c7021cf26cf32fbf1a6a3fc6400ced49062898068c913be4e",
+                "php/mexc.php": "315aff153a3869567e2c61843790746a02c0e92df278cdca6989fa73b10ac6c7"
             },
-            "source_fingerprint": "4b803be22d864b7cf126f624002342ad0d0a755c9ac8541ce816ecc4e2df83b9",
+            "source_fingerprint": "5ffd8f4e4c013ec5224b2c1efe00d672c782083af523767b00f9957dcfb136ee",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -2907,11 +2907,11 @@
                 "accountId"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/modetrade.php": "1f14020edeae2791218562b9217e9a4a64ccba8535aa060ef4bcedee92cc460e",
-                "php/modetrade.php": "bedf59cd40c51f388eaaefeaa0a27e14a44dd249313685bea9cba3dbee58326d"
+                "php/modetrade.php": "c7daf3fe0b3dc28bb3c40bc008fbad40cda531af68cb29cb8772ae6b1b3cec25"
             },
-            "source_fingerprint": "b85915dbccc7928950621a32028f938bea7b1d65a1135c922d5dd391ea8a10c4",
+            "source_fingerprint": "3d9805f0b3ec9591d357e107cbdb85bb3a65803b2467885c0dcf87301488f012",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
@@ -2946,11 +2946,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/mudrex.php": "f605ad499640407130834b4c7aa71d0698fca91e5a112ec0fde66ec82f10db13",
-                "php/mudrex.php": "0b84eb9d1d3f829ce8f5edf59c6dae7ae068a45ea35c007ba90881fbcf87a16f"
+                "php/mudrex.php": "3ac298dbba4792cd5a94da401314d6d012beaa714b711d87cf4f5fa2495d2996"
             },
-            "source_fingerprint": "893a8173a42c0320392f926e884f2553af569b05d9313f668d052696faa6452b",
+            "source_fingerprint": "3a3e88ecd04d525ddf9e0e4dfc10786a4f54ae12e968a90968daa6d9219dd695",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
@@ -2989,13 +2989,13 @@
                 "password"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
-                "php/abstract/myokx.php": "c0d1ff638b51894b2222dff0d886351bff3661abbe2f99abf52c28e08fdf35ca",
-                "php/abstract/okx.php": "ebd586496288b2748c26b50c5f176045f93ac6c8e1c6246d2c5d15ae27ae85e5",
-                "php/myokx.php": "f51eceb233c3afaadc76810d1658d33bdb6ba879dc886568ec11a4849de1dcc2",
-                "php/okx.php": "41c81fd55d00f052cc0f0f97e1be0a01770f0b6ffdabd7d73dbfd82d261a0d51"
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
+                "php/abstract/myokx.php": "3cb01b0d9003d71e1dab7e59586dfdbe58ea01f1c3ed1cb5a0f84323991ca4fe",
+                "php/abstract/okx.php": "c4ec2948b3c7f5c31e2f1ed1ca90913c0973f4ed00b917f514d559132cc6508a",
+                "php/myokx.php": "83bbd9646ccaf0c96096183c25c1563fc928d7c553fd0b29233951eb7e8e82fc",
+                "php/okx.php": "3e2166fb6c112758bc49a700c1736a4917a926af17b1b335fb9243fa54cfee8b"
             },
-            "source_fingerprint": "e46f67e0c57c5e3c317ef1f732db9653f9e361b080845c155030711ce98d2791",
+            "source_fingerprint": "19254c23a1b6b6e2694e117771ff42b774c4db9ab5948d2272d96292d52ae384",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -3027,11 +3027,11 @@
                 "walletAddress"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/nado.php": "e7f3c89bfaf936637ce57067d0e833e25ff54e49705d8def50d7e767a6b5c845",
-                "php/nado.php": "015ad6c68a6684393a48702775dbbcfd23503c7601adf5d8b032e2dddcbe53d5"
+                "php/nado.php": "a7303c22eab31d0781ec38eb1787343fd06aef4e9accc44e9acb8c2b35d77bd6"
             },
-            "source_fingerprint": "4c852a8e26f9a5f9f8a39692f6dd821bd4c8c6f183fe35e0af1d234a7ec503ad",
+            "source_fingerprint": "db67c120349173f737581ae3ca245021d11e35135041ed83db6171f582979575",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -3070,11 +3070,11 @@
                 "password"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/ndax.php": "611446292baa0230cadf854e7c2ce59fd48fade2ecf3b396568b8452bc0433f8",
-                "php/ndax.php": "6805693d995c42eef6288e4573415cdce56300893c4866d25d5b79e8d57923fc"
+                "php/ndax.php": "e845579b0d7f130fdca15f0ec0f551664ddb815b45879a3967474aa601a1d86a"
             },
-            "source_fingerprint": "3eb7014a5e4836157dce9f49d8739b62402d90d3ca3ab903906e1c82ffeca745",
+            "source_fingerprint": "42c990f889e52a172a99f4ca0d68efa94a336cfa365b9183d12b4e08191da2e5",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -3113,11 +3113,11 @@
                 "password"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
-                "php/abstract/okx.php": "ebd586496288b2748c26b50c5f176045f93ac6c8e1c6246d2c5d15ae27ae85e5",
-                "php/okx.php": "41c81fd55d00f052cc0f0f97e1be0a01770f0b6ffdabd7d73dbfd82d261a0d51"
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
+                "php/abstract/okx.php": "c4ec2948b3c7f5c31e2f1ed1ca90913c0973f4ed00b917f514d559132cc6508a",
+                "php/okx.php": "3e2166fb6c112758bc49a700c1736a4917a926af17b1b335fb9243fa54cfee8b"
             },
-            "source_fingerprint": "2be3b663dd33186c30a1cf2ba09ffd1b71898caa7187a95ff29a5e4e883a5d41",
+            "source_fingerprint": "114e4451af5b3f14c904b84b421c087e82ac0291cf0dd850a73af4898c585cac",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -3156,13 +3156,13 @@
                 "password"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
-                "php/abstract/okx.php": "ebd586496288b2748c26b50c5f176045f93ac6c8e1c6246d2c5d15ae27ae85e5",
-                "php/abstract/okxus.php": "c1f1f741f9756ade929100c7453b7f2db3460db6b478b6e1d0d3ff30e2d21e67",
-                "php/okx.php": "41c81fd55d00f052cc0f0f97e1be0a01770f0b6ffdabd7d73dbfd82d261a0d51",
-                "php/okxus.php": "dfc4174833da1edc19efdd006482f5b93bfaba82a5da2f6f49a6926d2a6d1d10"
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
+                "php/abstract/okx.php": "c4ec2948b3c7f5c31e2f1ed1ca90913c0973f4ed00b917f514d559132cc6508a",
+                "php/abstract/okxus.php": "23e6b0fb5bdcac5fdcd3f01d461ff9b100b50fb3e62aff44813ee3e89137ed31",
+                "php/okx.php": "3e2166fb6c112758bc49a700c1736a4917a926af17b1b335fb9243fa54cfee8b",
+                "php/okxus.php": "42ced91d264b8d2dba4e34ac799814a1d7aa7596233c4c15ff29ff4ac0306de0"
             },
-            "source_fingerprint": "7a3b7cf82c669334a7557d904bad3d939e9b04571f3a85283881f08d09126ba9",
+            "source_fingerprint": "37eb4f10d15f8e1b77567d3844e0ef8c3af9fb02c0e8fa04336d11d85fd10f7c",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -3193,11 +3193,11 @@
                 "apiKey"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/onetrading.php": "6adf9d64c626911f819571d877d60dd43b3a98f0e7b06faba1ed9457a0d02813",
-                "php/onetrading.php": "3dcf8f9b19cbc2b63a044a56ea555b4b75f6e95fdc036b02f017421c0c2fa03b"
+                "php/onetrading.php": "320f6d79e756d38380252f09d968f68797c7dee43e4f40b3f8ab9fd922fb60a9"
             },
-            "source_fingerprint": "cf84a39928bad58131635221997632aef15ee7896d6b02c1637f8fe53df1509a",
+            "source_fingerprint": "c2c79007e51c0771ad00f7c9a197014e57778f521e0a76954b56558ed225e3fe",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -3223,11 +3223,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/p2b.php": "569558268baee7153391c689295447f0630db1e42debb8259644e6477f513a73",
-                "php/p2b.php": "8ac5fcd8fa71cb5148f80e6ccc8d6c7ee7c6454c7eaf11e8021d07b80b9f678c"
+                "php/p2b.php": "7541a53673356ca04f1ede139bea0609adb44ca9694fb8a52246d1de1cef2147"
             },
-            "source_fingerprint": "88d41673d1a0afb8924a15e512187a37a4aad3da77e6249fd692ece577131831",
+            "source_fingerprint": "760357376394ad7fedb11f0d935a972b763893a03368130fd260d3aa2562765a",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -3260,11 +3260,11 @@
                 "privateKey"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/pacifica.php": "83be94e8d8b6419bc1bac23f8341aee09acea83dff61cdb0c2b8b1d43587501a",
-                "php/pacifica.php": "75b68715789c5aadfe370cafa3c6311aa87e62e77ffdcf3d47d56fe324053314"
+                "php/pacifica.php": "dca215477e0a443803469c7ba07887672093c35ae06ff5cf708701c57eaf8c65"
             },
-            "source_fingerprint": "076556831159a870fdb36406fdcc8fe8fe0d4983033caa423c0c4108fa7616a4",
+            "source_fingerprint": "3209c11c3c5606188de25f1aeff57cfabc402b12737584bcf9dbc98fdb802ffb",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -3291,11 +3291,11 @@
                 "walletAddress"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/paradex.php": "8f87c0b7ba4885039093890a631d3dce6a857b736477a7391ec54d094da4cc23",
-                "php/paradex.php": "b5a18da35f44c2250c177aa528961530b76e0a71b431ac67c180cef16817d79b"
+                "php/paradex.php": "aa3add1df2c50b4a193f16c24df7fea3f2bcb4c16acdf3cfa6e22926b607e96c"
             },
-            "source_fingerprint": "72e01212cefa23165da795ca59ed2f3ff283fe5c74c8e74894d316a4732243af",
+            "source_fingerprint": "3b1e6a2f4b1697b2993e09263c5661034a412b6668a81f672b1e8d01647d77f6",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -3318,11 +3318,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/paymium.php": "83ffd202e5ee700cb9adac81d29166fd119da8c722b8258cf090cebce5bfb910",
-                "php/paymium.php": "905a55b0012a96c554ace34ecd2bb95eaeba4a2b42cebaaeabd5b18bf569da02"
+                "php/paymium.php": "0c719b8129cd2543bb0196b775302a2361141f62cc8527e7b38a6b32eef85a78"
             },
-            "source_fingerprint": "2dfdc0676d899b1834342dcc1db83f20d8c4335ab5dab4c58656816b393241fc",
+            "source_fingerprint": "a18cafb2645bf7178934dfd8c80fa4091bf3007bd9ab16a0ea7fb7fea52213b2",
             "access": {
                 "state": "unknown",
                 "markets": "public",
@@ -3361,11 +3361,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/phemex.php": "fc596e40a5b64274840e1d27c7e4ee6092cfd1974bcba3e7bc417c8cc53d425c",
-                "php/phemex.php": "795f8816704b410a56d9a8245577e0b797f6dd3865e93c5831201f5e4173dccc"
+                "php/phemex.php": "982fd26587eb12696859e5c0404f0b02da94c7c2e08d6dfd6cd2d8c2332f5366"
             },
-            "source_fingerprint": "29612e7202f65874d5cdc4d1f29f1fcc9d3f2d22216da7ff3d2c3d89daa22152",
+            "source_fingerprint": "806d9d44f68e72fdb91cf63742652966a4b013629b7bf261eb9127d0e709fa30",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -3402,11 +3402,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/poloniex.php": "ba061d2100997e28dc7fb37ca5faa5a411c3e4a5655dc36e1e7b0c287412f49b",
-                "php/poloniex.php": "26bfb1b1ed59cdc71c36bd56bdbf2592c7540799a54e89046ee4b092910a3cb2"
+                "php/poloniex.php": "ccdbbe04c8a9a25fa7123075fb2659f61370f302c8d7c004a19c609f1d84bf1c"
             },
-            "source_fingerprint": "9d91398f21636671f8c9e8d200effd5cb55ea0d256286f1464467d0fd0f13a0e",
+            "source_fingerprint": "1a0979d01ec3f4206b64dad0b196f892eb020a3513dbd1a8b2fabf003d011d04",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -3439,11 +3439,11 @@
                 "privateKey"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/polymarket.php": "9148fa93507d53e7adedb14deadb139804cbd143f01b9784f131b1e80192dae2",
-                "php/polymarket.php": "7d6c61a971b1e6611d144bb149e306016304b187645599d6825880f21efa91b9"
+                "php/polymarket.php": "f93cbf519bf4050726ae94339fa57c6bc7c7d541f7e2957df7d30aadc62fdcc6"
             },
-            "source_fingerprint": "32f296aa4996a079d8e010cf468372721e8745eb9728419d9f7a0f435c62c79a",
+            "source_fingerprint": "cd77379063ec6e519bfe95b951fba0f85819fdfb3e1cefbe7ad7b96d2c954fb1",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
@@ -3478,11 +3478,11 @@
                 "privateKey"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/revolutx.php": "63d008096e7388a57314e56f317fa9fe9684b95860a9e077a4f58112e8156825",
-                "php/revolutx.php": "b355f7bf9465d8ff8e5479a38687ab1cb86d884112e46bca525e37cac6443859"
+                "php/revolutx.php": "45da22b0dba0966659940934853b0b00699480f1e22f9af2494b40a83264878d"
             },
-            "source_fingerprint": "d86f9e1d349d958d49c00614103ca29d45b23c2399ed4a4077336eeee9d7a253",
+            "source_fingerprint": "1009c622a4fd5be72045d82bb9f05b2b4fe2d2887aec1e4055d25a5c874e98aa",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -3520,11 +3520,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/tokocrypto.php": "b912219672ef9a6ca82eff86a601f617fc4db99520178788fb84599cf70b3e49",
-                "php/tokocrypto.php": "203a3a4df4ee0a515cfc0c826aa3f79610b2b759f34ca534add6efe0d6c61e3b"
+                "php/tokocrypto.php": "cd18c600506924164f32e45701b93e0b9728ed69f87172f34066718b10c5ce3d"
             },
-            "source_fingerprint": "8cc4911bdf3b243d4495baea038ba81c287921b68fb73d2f4e8128d4ce0ee9b8",
+            "source_fingerprint": "cb3747d6ea880d81209ff5b9086eaeef0fa969cb86be50f101f92ebfed831303",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -3561,11 +3561,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/toobit.php": "e6d7689d1f7725d25b218053b6e550b8ee44995edbc584011e32c941a2ef9e92",
-                "php/toobit.php": "b75ec26df24c2e65eacb8be9c8cd3667a5dae527c5a5bd30e0ac8b40992a32bc"
+                "php/toobit.php": "e524887bb05f8d13a30e169e0d210b7ebb4dbeca635b7b075ae18972b6938872"
             },
-            "source_fingerprint": "d2f48e4f6d7d00d65a1d5266fd06582a46299a44c7202fcac7dcf5dff6b394c5",
+            "source_fingerprint": "acad7b564420ca28d5456166475fcf3ba7f2a169844a4152852ed2dd4e1b196f",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -3604,11 +3604,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/upbit.php": "981808ccc2cde11d03df3e5f1f59c49e37e73a7cf9ebd51fab6d71cb97d982d1",
-                "php/upbit.php": "20e6ba88fe58ff7c9f48406aca99c269e0ff09e8dd3bcd582d5e9d3665f3d3cb"
+                "php/upbit.php": "3daa82a1fa404c605978707e668f4bd691a5e6cfd0b944a856836e51adfa273a"
             },
-            "source_fingerprint": "ee77adec3bdfbcfa772a6c6ce831dead39a8beb10cd3a4c9fb995a8642d5ea9b",
+            "source_fingerprint": "2d90ca6dfd755703d3a2c0d236ff86e348d9bc4ab04858ca0fe60268aca8c609",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -3645,11 +3645,11 @@
                 "password"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/weex.php": "cb225e5a833f5fbb499b11aeceeb95288791f32a6d45118bb5dd63d8e8d77f1e",
-                "php/weex.php": "8fd52706e69edcbc98fbd2a80d5aeb9b7bc55ed401165c3f8eb6ceb87b60a0d1"
+                "php/weex.php": "688dbb33a23df7c2ea2cd7288e780fe87261c75cb058b2f0d12a8435a5a2f33a"
             },
-            "source_fingerprint": "3c694556e8a84fc839f391e2990998172536319aa98398bf0bb02e9cd75f38e8",
+            "source_fingerprint": "7939d8e28170016c056835526e7c9bfe77f0a1de52175290af335a368552ad65",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -3687,11 +3687,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/whitebit.php": "a8f884dbb31d9f9b4f3a6a60c4ebf0f316e8583ee355369e210b8be3d1ee0157",
-                "php/whitebit.php": "c8394eaf86bf2ddca7c28b3018f1c8038103260957638a6a0bf7600733ab3e77"
+                "php/whitebit.php": "f19cfa4c6bf9379e9adb286cc1970ba0d7f2c7eb3d1ec9d9e4aba36d323e4694"
             },
-            "source_fingerprint": "6f92138acc75965dd26ebec8511b0dfa000ed7af610fe6f895d1105d4637e412",
+            "source_fingerprint": "4530f98c7c34eac345b5f3bada136646c6e152c59d8f699ba1494c6d028fcb24",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -3725,11 +3725,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/woo.php": "d092abb5a55ac865d797abfb2662d745e74294fde01e0bccf4c546812a6f01c9",
-                "php/woo.php": "a2c1ae57a1c59e083366a23941f77a9bf14ddcfad7814b6ef1f2579f9efcb8b3"
+                "php/woo.php": "54f125b077ea9eb8aa103a27219dff8df0e70efffa22ec3e578c7e4bba2f259f"
             },
-            "source_fingerprint": "96e39d00bc058198015979a404589ab378bf373bfe8100113b22730de54b31b9",
+            "source_fingerprint": "f446de097e17bd5c43c8a4e516c5730f08f1d6b842320f6b85ecf6822892c693",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -3764,11 +3764,11 @@
                 "accountId"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/woofipro.php": "03e9960a3777fbddcb47c60716b4031544b741fab64467617c2794676df44154",
-                "php/woofipro.php": "2b7d6eb97df529da740273eb1457fb9da9a7bc2b91d0efc7369b027c715d9999"
+                "php/woofipro.php": "56584e819a490aa374bb7c23e7c0101e864a03e34eb35b4381c3593fa24ac7fc"
             },
-            "source_fingerprint": "237b4984f49edbb3b1ce503a8c02e8f3531d58434f20796744388904460c3dda",
+            "source_fingerprint": "ede3637a3fb1921ea8c2c9cd1f7a13e67627dbe9256e488cd4e8abedfa392839",
             "access": {
                 "state": "unknown",
                 "markets": "unknown",
@@ -3804,11 +3804,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/xt.php": "1f7feea60b4a610aa9a615c9d646784ea223e37a76ed7b047c93b1da58e11ae7",
-                "php/xt.php": "55611eaeae23e58e60ac3fc81c4ab5e835c444e03d8d50b4a1ecca64c6feae32"
+                "php/xt.php": "53e9d855d90f2cbbbcee51cddc3fa8ccecf3b20fca6f94e1b175c331d59f66cf"
             },
-            "source_fingerprint": "45988f86529f722a9824208395d7b9d8830b1d89e40b93f193132d5834cc02ed",
+            "source_fingerprint": "f2ed78d4b28f2861df8e7c706ce17433621fe3050f469b54ef5597ed62f88cc1",
             "access": {
                 "state": "public",
                 "markets": "public",
@@ -3830,11 +3830,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/zaif.php": "b379119fcb25abb5dd9506494796f7e8411588a93b28ffcbc35f33e19abce185",
-                "php/zaif.php": "7c26da69cd41e5fddcced2c96bbbe4f675ed525161eaf5a6f46b5c039b1a7f96"
+                "php/zaif.php": "cce1fb10d06197f547a34f4d40e213c1a55b18dc4417680cbf79720660572942"
             },
-            "source_fingerprint": "4fbc9c27c40ba2ebd06c4c9721a107bba270c9bf1250f739bb4bd1d267d9d75f",
+            "source_fingerprint": "c74ca279912c4b12fe33a39eabb7e7aafc4b005277095e0195f0805b0002d0f5",
             "access": {
                 "state": "unknown",
                 "markets": "public",
@@ -3867,11 +3867,11 @@
                 "secret"
             ],
             "source_files": {
-                "php/Exchange.php": "f3f076deaa6c5eac41fe9f8845b4a1a4f618d4601ed89737c466e50f72aee346",
+                "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
                 "php/abstract/zebpay.php": "e793b56e04428a2af6737bb48223522f34e69c502c21101d42e5091af329e78d",
-                "php/zebpay.php": "c559d1703298beb9315ff8b4bc6f75dc0b789fe3ddc1220346c402ccc8506626"
+                "php/zebpay.php": "12d3b7048aa90799cef076cad34173a9813b73989f8139b67827cb49648e865e"
             },
-            "source_fingerprint": "3ea6c747f20a8cb923c173e9777f815241bc12a91230a00981cf41720faaa13a",
+            "source_fingerprint": "aa125a043abce3fe80e8664beede84734a2d6bba8ff14147187be2d6ba02680d",
             "access": {
                 "state": "public",
                 "markets": "public",

@@ -64,7 +64,7 @@ The repository intentionally does **not** document private trading strategy deta
 
 The [Server catalogue](resources/data/ccxt-exchanges.json) lists **75 exchanges** for spot market data. **73** use public endpoints. **Alpaca** requires a key for market discovery and **Luno** requires one for candles. See [Client exchange support](https://github.com/Trademinator/client#exchange-support) for trade execution.
 
-_Reviewed 2026-12-17 · CCXT 4.5.94_
+_Access reviewed offline on 2026-12-18 · CCXT 4.5.98 · Live test labels retained from 2026-12-17_
 
 **Testing status**
 

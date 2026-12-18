@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "9967e0884d6d18dbf879d2cdfe7b0f0c",
+    "content-hash": "47e11ca684c57b1ee782b7d796f13800",
     "packages": [
         {
             "name": "amphp/amp",
@@ -1103,16 +1103,16 @@
         },
         {
             "name": "ccxt/ccxt",
-            "version": "dev-trademinator-4.5.94-composer",
+            "version": "dev-trademinator-4.5.98-composer",
             "source": {
                 "type": "git",
                 "url": "https://github.com/daniel-lucio/ccxt.git",
-                "reference": "3b6820067fccdfd1fe8a47dc7f269b0e117d234a"
+                "reference": "9fd9d83e5f78c7114a698c7aebf8475dad2a20a3"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/daniel-lucio/ccxt/zipball/3b6820067fccdfd1fe8a47dc7f269b0e117d234a",
-                "reference": "3b6820067fccdfd1fe8a47dc7f269b0e117d234a",
+                "url": "https://api.github.com/repos/daniel-lucio/ccxt/zipball/9fd9d83e5f78c7114a698c7aebf8475dad2a20a3",
+                "reference": "9fd9d83e5f78c7114a698c7aebf8475dad2a20a3",
                 "shasum": ""
             },
             "require": {
@@ -1323,7 +1323,7 @@
                 "zec"
             ],
             "support": {
-                "source": "https://github.com/daniel-lucio/ccxt/tree/trademinator-4.5.94-composer"
+                "source": "https://github.com/daniel-lucio/ccxt/tree/trademinator-4.5.98-composer"
             },
             "funding": [
                 {
@@ -1331,7 +1331,7 @@
                     "url": "https://opencollective.com/ccxt"
                 }
             ],
-            "time": "2026-11-24T17:48:28+00:00"
+            "time": "2026-12-18T14:27:08+00:00"
         },
         {
             "name": "clue/http-proxy-react",
@@ -13703,9 +13703,9 @@
     "aliases": [
         {
             "package": "ccxt/ccxt",
-            "version": "dev-trademinator-4.5.94-composer",
-            "alias": "4.5.94",
-            "alias_normalized": "4.5.94.0"
+            "version": "dev-trademinator-4.5.98-composer",
+            "alias": "4.5.98",
+            "alias_normalized": "4.5.98.0"
         }
     ],
     "minimum-stability": "stable",
@@ -13723,5 +13723,5 @@
     "platform-dev": {
         "ext-pdo_sqlite": "*"
     },
-    "plugin-api-version": "2.11.0"
+    "plugin-api-version": "2.9.0"
 }
