@@ -113,7 +113,7 @@ final class MarketDataSynchronizer
             $nativeCorrections = [];
             foreach ($this->tickers->streamHistory($exchange, $symbol, $period, $correctionFrom, $to * 1000) as $at => $bar) {
                 if (isset($before[$at]) && ! isset($before[$at]['reconstruction']) && ! isset($bar['reconstruction'])
-                    && $before[$at] !== $bar && (new CandleTimeframe)->next($at, $period) <= now()->getTimestampMs()) {
+                    && ! HistoryChanges::sameBar($before[$at], $bar) && (new CandleTimeframe)->next($at, $period) <= now()->getTimestampMs()) {
                     $nativeCorrections[] = $at;
                 }
             }

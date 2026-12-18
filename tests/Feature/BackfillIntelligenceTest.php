@@ -23,6 +23,7 @@ use App\Models\MarketSubscription;
 use App\Models\User;
 use App\Repositories\ExchangeRepository;
 use App\Repositories\TickerRepository;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -79,6 +80,10 @@ function importTrainingHistory(bool $empty = false): string
     (new BackfillMarketHistory($state->history_id, $state->lease_token))->handle(
         app(MarketHistoryBackfill::class), $repository, app(TickerRepository::class), $metadata, app(BackfillIntelligence::class));
 
+    $thisTime = now()->addMinutes(15);
+    Carbon::setTestNow($thisTime);
+    app(BackfillIntelligence::class)->dispatchDue();
+
     return $state->history_id;
 }
 
@@ -110,7 +115,7 @@ it('coalesces successful imports into a feature rebuild followed by one fresh KN
     backfillTrainingFeed();
     Bus::fake([BackfillMarketHistory::class, RebuildBackfilledIntelligence::class]);
     $id = importTrainingHistory();
-    $this->travel(1)->minutes();
+    $this->travel(30)->minutes();
     importTrainingHistory();
     $this->assertDatabaseCount('market_features', 0);
     $this->assertDatabaseHas('market_history_backfills', ['history_revision' => 2, 'trained_revision' => 0, 'build_stage' => 'features']);
@@ -168,7 +173,7 @@ it('restarts stale prepared features without publishing an obsolete revision', f
     Bus::fake([BackfillMarketHistory::class, RebuildBackfilledIntelligence::class]);
     $id = importTrainingHistory();
     runBackfillTrainingStep($id);
-    $this->travel(1)->minutes();
+    $this->travel(30)->minutes();
     importTrainingHistory();
 
     runBackfillTrainingStep($id);
@@ -241,7 +246,7 @@ it('retains pending training while intelligence is disabled and recovers stale b
     $stale = new RebuildBackfilledIntelligence($id, $first->build_lease_token);
     expect(app(BackfillIntelligence::class)->renew($id, $first->build_lease_token))->toBeTrue();
     $this->assertDatabaseHas('market_history_backfills', [
-        'history_id' => $id, 'build_lease_until' => '2024-01-10 04:10:00',
+        'history_id' => $id, 'build_lease_until' => now()->addMinutes(250)->toDateTimeString(),
     ]);
     $this->travel(21)->minutes();
     expect(app(BackfillIntelligence::class)->dispatchDue())->toBe(0);

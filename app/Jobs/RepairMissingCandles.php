@@ -8,6 +8,7 @@ use App\Domain\MarketData\CandleGapRepairs;
 use App\Domain\MarketData\CandleReconstructor;
 use App\Domain\MarketData\CandleTimeframe;
 use App\Domain\MarketData\ExchangeMetadata;
+use App\Domain\MarketData\MarketHistoryBackfill;
 use App\Models\MarketFeed;
 use App\Repositories\ExchangeRepository;
 use App\Repositories\TickerRepository;
@@ -206,7 +207,7 @@ final class RepairMissingCandles implements ShouldQueue
                 if ($afterMissing > 0) {
                     $repairs->reconcileInterval($feed, $fromMs, $toMs);
                 }
-                $intelligence->dispatchDue($exchange->class, $market->symbol, $state->period);
+                // The scheduled revision check coalesces successful repairs.
 
                 return;
             }
@@ -220,7 +221,7 @@ final class RepairMissingCandles implements ShouldQueue
                 'empty_attempts' => $emptyAttempts,
                 'failures' => 0,
                 'last_error' => null,
-                'next_attempt_at' => $unavailable ? null : now()->addSeconds($repairs->emptyRetryDelay($emptyAttempts)),
+                'next_attempt_at' => $unavailable ? null : now()->addSeconds(max($repairs->emptyRetryDelay($emptyAttempts), 60 * MarketHistoryBackfill::intervalMinutes((int) $state->to_ms))),
             ], $repairs->emptyRetryDelay($emptyAttempts));
         } catch (Throwable $error) {
             $repairs->failure($this->gapId, $this->leaseToken, $error);

@@ -27,7 +27,17 @@ class ImportKrakenHistory extends Command
 
     private const PERIODS = ['1m' => 1, '5m' => 5, '15m' => 15, '1h' => 60, '4h' => 240, '12h' => 720, '1d' => 1440];
 
-    private function feeds()
+    public static function selectionChanged(): bool
+    {
+        return self::selection(self::feeds()->get()) !== @file_get_contents(storage_path('framework/kraken-selection'));
+    }
+
+    private static function selection($feeds): string
+    {
+        return $feeds->map(fn ($feed) => $feed->market_id.':'.$feed->selected_period)->sort()->implode('|');
+    }
+
+    private static function feeds()
     {
         return MarketFeed::query()->whereIn('selected_period', array_keys(self::PERIODS))
             ->whereHas('market.exchange', fn ($q) => $q->where('class', 'kraken'))
@@ -41,7 +51,13 @@ class ImportKrakenHistory extends Command
         foreach ($feeds as $feed) {
             $this->line($feed->market->symbol.' '.$feed->selected_period);
         }
-        if ($feeds->isEmpty() || $this->option('dry-run')) {
+        if ($this->option('dry-run')) {
+            return self::SUCCESS;
+        }
+        File::ensureDirectoryExists(storage_path('framework'));
+        if ($feeds->isEmpty()) {
+            file_put_contents(storage_path('framework/kraken-selection'), '');
+
             return self::SUCCESS;
         }
         $lock = Cache::lock('kraken-ohlcvt-import', 86400);
@@ -100,6 +116,10 @@ class ImportKrakenHistory extends Command
                     $this->error($e->getMessage());
                     report($e);
                 }
+            }
+
+            if (! $failed) {
+                file_put_contents(storage_path('framework/kraken-selection'), self::selection($feeds), LOCK_EX);
             }
 
             return $failed ? self::FAILURE : self::SUCCESS;

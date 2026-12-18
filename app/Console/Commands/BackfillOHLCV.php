@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 
 final class BackfillOHLCV extends Command
 {
-    protected $signature = 'trademinator:backfill-ohlcv {--exchange=} {--symbol=} {--period=} {--status} {--resume} {--recover-boundaries}';
+    protected $signature = 'trademinator:backfill-ohlcv {--exchange=} {--symbol=} {--period=} {--audit} {--scheduled} {--status} {--resume} {--recover-boundaries}';
 
     protected $description = 'Queue resumable older OHLCV history for subscribed markets, or inspect and resume paused backfills';
 
@@ -59,14 +59,26 @@ final class BackfillOHLCV extends Command
             $rewound = $history->recoverBoundaries($exchange, $symbol, $period);
             $this->info("Rewound {$rewound} paused boundary backfills to their oldest recorded candle.");
         }
+        if ($this->option('audit')) {
+            foreach ($gaps->feeds()->lazyById(100, 'market_id') as $feed) {
+                try {
+                    $gaps->scanFeed($feed);
+                } catch (\Throwable $error) {
+                    report($error);
+                }
+            }
+
+            return self::SUCCESS;
+        }
         $forceGapScan = $exchange !== null || $symbol !== null || $period !== null;
-        $scanned = $gaps->scan($exchange, $symbol, $period, $forceGapScan);
+        $scheduled = $this->option('scheduled');
+        $scanned = $scheduled ? $gaps->scanRecent() : $gaps->scan($exchange, $symbol, $period, $forceGapScan);
         $repairs = $gaps->dispatchDue($exchange, $symbol, $period);
         $this->info("Scanned {$scanned} market feeds and queued {$repairs} missing-candle repairs on the ".config('history_backfill.queue').' queue.');
 
         $count = $history->dispatchDue($exchange, $symbol, $period, (bool) $this->option('resume'));
         $this->info("Queued {$count} shared-market history backfills on the ".config('history_backfill.queue').' queue.');
-        $builds = $intelligence->dispatchDue($exchange, $symbol, $period);
+        $builds = ! $scheduled || now()->minute % 15 === 0 ? $intelligence->dispatchDue($exchange, $symbol, $period) : 0;
         $this->info("Queued {$builds} backfill intelligence rebuild steps on the ".config('intelligence.queue').' queue.');
 
         return self::SUCCESS;

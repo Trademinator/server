@@ -165,6 +165,7 @@ final class BuildMarketFeatures implements ShouldBeUnique, ShouldQueue
                 ->where('symbol', $this->symbol)->where('period', $this->period)
                 ->where('version', FeatureEngine::VERSION)->max('microtimestamp');
             if ($completed !== null) {
+                RecordMarketSignal::wake($this->exchange, $this->symbol, $this->period);
                 app(KnowledgeRequestJournal::class)
                     ->markSatisfied($this->exchange, $this->symbol, $this->period, 'features', (int) $completed);
             }

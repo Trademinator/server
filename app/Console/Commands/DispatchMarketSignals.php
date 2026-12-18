@@ -33,9 +33,12 @@ final class DispatchMarketSignals extends Command
         }
         try {
             $count = 0;
-            foreach (MarketFeed::query()->whereNotNull('selected_period')
+            foreach (MarketFeed::query()->with('market.exchange')->whereNotNull('selected_period')
                 ->whereHas('market.subscriptions', fn ($query) => $query->where('active', true))
                 ->lazyById(100, column: 'market_id') as $feed) {
+                if ($feed->signal_input_hash && RecordMarketSignal::inputs($feed->market, $feed->selected_period)[0] === $feed->signal_input_hash) {
+                    continue;
+                }
                 dispatch(new RecordMarketSignal($feed->market_id));
                 $count++;
             }

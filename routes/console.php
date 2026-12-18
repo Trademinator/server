@@ -1,5 +1,6 @@
 <?php
 
+use App\Console\Commands\ImportKrakenHistory;
 use App\Domain\Commercial\AccountClosure;
 use App\Domain\Commercial\CreditLedger;
 use App\Domain\Commercial\PaidAvailability;
@@ -34,7 +35,7 @@ $scheduleArtisan('trademinator:commercial-renew-hours')
     ->everyMinute()->onOneServer()->withoutOverlapping(10)->runInBackground();
 
 $scheduleArtisan('trademinator:commercial-reconcile --scheduled')
-    ->everyMinute()->onOneServer()->withoutOverlapping(10)->runInBackground();
+    ->everyTenMinutes()->onOneServer()->withoutOverlapping(10)->runInBackground();
 
 // Dispatch fresh-candle shadow wakeups early; the work stays on the tournament queue.
 $scheduleArtisan('trademinator:fair-shadow capture')
@@ -46,56 +47,59 @@ $scheduleArtisan('trademinator:dispatch-market-feeds')
     ->everyMinute()->onOneServer()->withoutOverlapping(5);
 
 $scheduleArtisan('trademinator:kraken-history')
-    ->dailyAt('02:15')->onOneServer()->withoutOverlapping(1440)->runInBackground();
+    ->hourlyAt(15)->when(fn () => (now()->isMonday() && now()->hour === 2) || ImportKrakenHistory::selectionChanged())->onOneServer()->withoutOverlapping(1440)->runInBackground();
 
-$scheduleArtisan('trademinator:backfill-ohlcv')
-    ->everyMinute()->onOneServer()->withoutOverlapping(5);
+$scheduleArtisan('trademinator:backfill-ohlcv --scheduled')
+    ->everyFiveMinutes()->onOneServer()->withoutOverlapping(5);
+
+$scheduleArtisan('trademinator:backfill-ohlcv --audit')
+    ->everySixHours(11)->onOneServer()->withoutOverlapping(350)->runInBackground();
 
 // Due, outdated and pending selections are reevaluated in small shared-market batches.
 // The current selected period remains live until a replacement fully qualifies.
 $scheduleArtisan('trademinator:evaluate-candle-period --outdated-only')
-    ->everyFifteenMinutes()->onOneServer()->withoutOverlapping(15);
+    ->hourlyAt(23)->onOneServer()->withoutOverlapping(15);
 
 $scheduleArtisan('trademinator:collect-market-context')
     ->hourly()->onOneServer()->withoutOverlapping(60);
 
-// GDELT publishes a new GKG batch roughly every 15 minutes. Poll cheaply every
-// five minutes; the collector downloads a ZIP only when lastupdate.txt changes.
+// GDELT publishes a new GKG batch roughly every 15 minutes. Poll every
+// fifteen minutes; the collector downloads a ZIP only when lastupdate.txt changes.
 $scheduleArtisan('trademinator:collect-market-events')
-    ->everyFiveMinutes()->onOneServer()->withoutOverlapping(15)->runInBackground();
+    ->cron('3,18,33,48 * * * *')->onOneServer()->withoutOverlapping(15)->runInBackground();
 
 // Reconcile missing feature requests; live candle collection also requests updates.
 $scheduleArtisan('trademinator:dispatch-market-features')
-    ->everyMinute()->onOneServer()->withoutOverlapping(5);
+    ->cron('2,17,32,47 * * * *')->onOneServer()->withoutOverlapping(5);
 
 $scheduleArtisan('trademinator:dispatch-market-signals')
-    ->everyMinute()->onOneServer()->withoutOverlapping(5);
+    ->cron('4,19,34,49 * * * *')->onOneServer()->withoutOverlapping(5);
 
 $scheduleArtisan('trademinator:refresh-market-discovery')
     ->hourlyAt(10)->onOneServer()->withoutOverlapping(15)->runInBackground();
 
 // Every node has its own installed source and runtime metadata file. The command
 // uses a local file lock and a shared cache lock around database synchronization.
-$scheduleArtisan('trademinator:refresh-exchanges')->dailyAt('03:20');
+$scheduleArtisan('trademinator:refresh-exchanges')->hourlyAt(20)->when(fn () => (now()->isTuesday() && now()->hour === 3) || @filemtime(base_path('vendor/composer/installed.php')) > @filemtime(storage_path('framework/ccxt-refresh.ok')));
 
 // Refresh the current policy after the Saturday switch and before new comparisons.
 $scheduleArtisan('trademinator:dispatch-market-intelligence')
     ->cron(TrainMarketIntelligence::CRON)->timezone(WeeklyTournament::ZONE)->onOneServer()->withoutOverlapping(10);
 
 $scheduleArtisan('trademinator:dispatch-market-intelligence --expired')
-    ->hourly()->onOneServer()->withoutOverlapping(10);
+    ->everySixHours(37)->onOneServer()->withoutOverlapping(10);
 
 // Refit empirical cross-exchange evidence and its downstream model together.
 $scheduleArtisan('trademinator:dispatch-lead-lag')
-    ->dailyAt('03:45')->onOneServer()->withoutOverlapping(10);
+    ->weeklyOn(3, '03:45')->onOneServer()->withoutOverlapping(10);
 
 $scheduleArtisan('trademinator:prune-access-statistics')
-    ->dailyAt('02:40')->onOneServer()->withoutOverlapping(60);
+    ->weeklyOn(2, '02:40')->onOneServer()->withoutOverlapping(60);
 
 // M4.3 exports and independently verifies complete old months. It never
 // deletes hot rows; archive pruning remains deliberately disabled.
 $scheduleArtisan('trademinator:archive-eligible-tickers')
-    ->dailyAt('04:10')->onOneServer()->withoutOverlapping(120)->runInBackground();
+    ->weeklyOn(4, '04:10')->onOneServer()->withoutOverlapping(120)->runInBackground();
 
 // Prune expired multipart export/import staging files and metadata, never permanent archives.
 $scheduleArtisan('trademinator:prune-portable-archives')
@@ -103,16 +107,17 @@ $scheduleArtisan('trademinator:prune-portable-archives')
 
 // The coordinator advances evidence all week. Activation and new cycles use the Toronto Saturday window.
 $scheduleArtisan('trademinator:tournament-weekly')
-    ->everyFiveMinutes()->onOneServer()->withoutOverlapping(20)->runInBackground();
+    ->everyFiveMinutes()->when(fn () => WeeklyTournament::switchWindow() || now()->minute % 15 === 0)->onOneServer()->withoutOverlapping(20)->runInBackground();
 
 // Replenish distributed evaluation steps for manual and weekly runs.
 $scheduleArtisan('trademinator:tournament-work')
-    ->everyMinute()->onOneServer()->withoutOverlapping(5);
+    ->everyMinute()->when(fn () => now()->minute % 5 === 0 ||
+        DB::table('tournament_distributed_runs')->whereNotNull('active_market_key')->exists())->onOneServer()->withoutOverlapping(5);
 
 $scheduleArtisan('trademinator:fair-shadow score')
-    ->everyFifteenMinutes()->onOneServer()->withoutOverlapping(15);
+    ->everyThirtyMinutes()->onOneServer()->withoutOverlapping(15);
 $scheduleArtisan('trademinator:fair-shadow labels')
-    ->everyFifteenMinutes()->onOneServer()->withoutOverlapping(15);
+    ->cron('7,37 * * * *')->onOneServer()->withoutOverlapping(15);
 
 // Legacy shadow research remains separate from weekly qualification.
 // Jobs run on separate tournament workers via the scheduler's asynchronous connection.
@@ -124,7 +129,7 @@ $scheduleArtisan('trademinator:shadow predict')
 $scheduleArtisan('trademinator:shadow score')
     ->hourly()->onOneServer()->withoutOverlapping(20);
 
-$scheduleArtisan('trademinator:commercial-finance')->hourly()->onOneServer()->withoutOverlapping(30);
+$scheduleArtisan('trademinator:commercial-finance')->everySixHours(43)->onOneServer()->withoutOverlapping(30);
 $scheduleArtisan('trademinator:commercial-finance --full')->dailyAt('03:15')->timezone('UTC')->onOneServer()->withoutOverlapping(60);
 
 Artisan::command('trademinator:commercial-availability', function (PaidAvailability $availability) {

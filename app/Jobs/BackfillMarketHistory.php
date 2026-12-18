@@ -6,6 +6,7 @@ use App\Domain\Commercial\MarketDemand;
 use App\Domain\Intelligence\BackfillIntelligence;
 use App\Domain\MarketData\CandleTimeframe;
 use App\Domain\MarketData\ExchangeMetadata;
+use App\Domain\MarketData\HistoryChanges;
 use App\Domain\MarketData\HistoryDepth;
 use App\Domain\MarketData\MarketHistoryBackfill;
 use App\Models\MarketFeed;
@@ -206,7 +207,17 @@ final class BackfillMarketHistory implements ShouldQueue
                     if ($owned->lockForUpdate()->first() === null) {
                         return false;
                     }
-                    $tickers->saveTickers($exchange->class, $market->symbol, $state->period, array_values($closed));
+                    if ($closed !== []) {
+                        $before = iterator_to_array($tickers->streamHistory($exchange->class, $market->symbol, $state->period,
+                            array_key_first($closed), array_key_last($closed)));
+                        $different = array_filter($closed, fn ($bar, $at) => ! isset($before[$at]) ||
+                            ! HistoryChanges::sameBar($before[$at], $bar), ARRAY_FILTER_USE_BOTH);
+                        if ($different !== []) {
+                            $tickers->saveTickers($exchange->class, $market->symbol, $state->period, array_values($different));
+                            app(HistoryChanges::class)->record($state->market_id, $state->period,
+                                array_key_first($different), array_key_last($different), 'backfill');
+                        }
+                    }
                     $owned->update($changes);
 
                     return true;
@@ -234,9 +245,6 @@ final class BackfillMarketHistory implements ShouldQueue
                 }
                 if ($changes['status'] === 'paused' || $changes['window_start_ms'] === null) {
                     $history->release($this->historyId, $this->leaseToken, ['status' => $changes['status']]);
-                    if ($feed->selected_period === $state->period) {
-                        $intelligence->dispatchDue($exchange->class, $market->symbol, $state->period);
-                    }
 
                     return;
                 }
@@ -297,7 +305,6 @@ final class BackfillMarketHistory implements ShouldQueue
             'window_end_ms' => $finished ? null : $state->window_end_ms,
             'next_since_ms' => $finished ? null : $next, 'window_rows' => $finished ? 0 : $rows,
             'candles_received' => $state->candles_received + count($candles),
-            'history_revision' => $state->history_revision + ($finished && $rows > 0 ? 1 : 0),
             'empty_windows' => $empty, 'failures' => 0, 'last_error' => null,
             'status' => $paused ? 'paused' : 'active', 'reason' => $paused ? 'no_older_data' : null,
             'updated_at' => now(),

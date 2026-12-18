@@ -9,6 +9,7 @@ use App\Domain\MarketData\CandleTimeframe;
 use App\Domain\MarketData\ExchangeMetadata;
 use App\Domain\MarketData\MarketCatalogException;
 use App\Domain\MarketData\MarketDataSynchronizer;
+use App\Domain\MarketData\MarketHistoryBackfill;
 use App\Domain\Operations\ActionLog;
 use App\Models\MarketFeed;
 use App\Repositories\TickerRepository;
@@ -99,6 +100,10 @@ final class CollectMarketFeed implements ShouldQueue
             $to = intdiv($toMs, 1000);
             if ($from <= $to) {
                 $synchronizer->sync($exchange->class, $market->symbol, $period, $from, $to, false, false, 90);
+            }
+            if ($feed->last_pulled_at === null && ! in_array(config('queue.default'), ['sync', 'null'], true)) {
+                app(MarketHistoryBackfill::class)->dispatchDue($exchange->class, $market->symbol, $period);
+                RecordMarketSignal::wake($exchange->class, $market->symbol, $period);
             }
             $completedAt = now()->getTimestampMs();
             $grace = max(0, min(300, (int) config('queue_management.feed_publication_grace_seconds', 5)));
