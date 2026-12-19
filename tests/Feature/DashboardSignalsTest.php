@@ -145,6 +145,9 @@ it('keeps one waiting signal across a long backlog and permits another recording
     $this->assertDatabaseHas('market_signals', ['market_id' => $market->getKey(), 'reason' => 'no_model']);
 
     $this->artisan('trademinator:dispatch-market-signals')->assertSuccessful();
+    $this->assertDatabaseCount('jobs', 0);
+    $market->feed()->update(['selected_period' => '1h']);
+    $this->artisan('trademinator:dispatch-market-signals')->assertSuccessful();
 
     $this->assertDatabaseCount('jobs', 1);
     $this->assertDatabaseHas('jobs', ['queue' => 'market-signals']);

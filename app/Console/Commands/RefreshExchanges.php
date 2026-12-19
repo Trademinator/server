@@ -61,6 +61,10 @@ final class RefreshExchanges extends Command
                     : 'Added '.$report['rows_added'].' missing exchange rows. Existing settings and user data preserved.');
             }
 
+            if (! $this->option('check')) {
+                touch(storage_path('framework/ccxt-refresh.ok'));
+            }
+
             return self::SUCCESS;
         } finally {
             flock($lock, LOCK_UN);

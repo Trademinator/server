@@ -21,7 +21,9 @@ final class BackfillIntelligence
             return 0;
         }
         $count = 0;
-        foreach ($this->history->feeds($exchange, $symbol, $period)->lazyById(100, 'market_id') as $feed) {
+        foreach ($this->history->feeds($exchange, $symbol, $period)
+            ->whereIn('market_id', DB::table('market_history_backfills')->select('market_id')->whereColumn('history_revision', '>', 'trained_revision'))
+            ->lazyById(100, 'market_id') as $feed) {
             if ($period !== null && $feed->selected_period !== $period) {
                 continue;
             }

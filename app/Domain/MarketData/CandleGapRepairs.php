@@ -37,6 +37,44 @@ final class CandleGapRepairs
             ->when($period !== null, fn ($query) => $query->where('selected_period', $period));
     }
 
+    public function scanRecent(): int
+    {
+        $count = 0;
+        foreach ($this->feeds()->with('market.exchange')->lazyById(100, 'market_id') as $feed) {
+            $lock = Cache::lock('trademinator:market-feed:'.$feed->market_id, 720);
+            if (! $lock->get()) {
+                continue;
+            }
+            try {
+                $period = $feed->selected_period;
+                $market = $feed->market;
+                $now = now()->getTimestampMs();
+                $latest = $this->tickers->latestClosedTimestamp($market->exchange->class, $market->symbol, $period, $now);
+                if ($latest === null) {
+                    continue;
+                }
+                $end = (new CandleFeedSchedule)->lastClosedOpening($period, $now - 5000, $latest);
+                $start = $end;
+                while ($this->timeframe->previous($start, $period) >= $now - 86400000) {
+                    $start = $this->timeframe->previous($start, $period);
+                }
+                if ($end >= $now - 86400000) {
+                    $available = $this->tickers->timestamps($market->exchange->class, $market->symbol, $period, $start, $end);
+                    if ($available !== [] || $latest < $start) {
+                        $this->reconcileInterval($feed, $available === [] ? $start : min($available), $end);
+                    }
+                    $count++;
+                }
+            } catch (Throwable $error) {
+                report($error);
+            } finally {
+                $lock->release();
+            }
+        }
+
+        return $count;
+    }
+
     public function scan(?string $exchange = null, ?string $symbol = null, ?string $period = null, bool $force = false): int
     {
         $scanned = 0;

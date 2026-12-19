@@ -206,3 +206,15 @@ it('runs automatic gap discovery from the scheduled backfill command', function 
     expect(Artisan::output())->toContain('Scanned 1 market feeds and queued 1 missing-candle repairs on the history queue.');
     Bus::assertDispatchedTimes(RepairMissingCandles::class, 1);
 });
+
+it('checks recent gaps without opening repairs before the first candle or closing older gaps', function () {
+    $this->travelTo('2026-10-01 10:05:30 UTC');
+    $start = strtotime('2026-10-01 10:00:00 UTC') * 1000;
+    $feed = gapRepairFeed('1m', [$start, $start + 120000]);
+    $gaps = app(CandleGapRepairs::class);
+    $gaps->reconcileInterval($feed, $start - 172800000, $start - 172800000);
+    expect($gaps->scanRecent())->toBe(1);
+    $this->assertDatabaseCount('candle_gap_repairs', 3);
+    $this->assertDatabaseHas('candle_gap_repairs', ['from_ms' => $start - 172800000, 'status' => 'pending']);
+    $this->assertDatabaseHas('candle_gap_repairs', ['from_ms' => $start + 60000, 'to_ms' => $start + 60000]);
+});

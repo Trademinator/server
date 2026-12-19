@@ -105,7 +105,7 @@ it('resumes a full day of minute candles across bounded jobs and makes them usab
 
     for ($i = 0; $i < 4; $i++) {
         runHistory(claimHistory(), $repository);
-        $this->travel(1)->minutes();
+        $this->travel(15)->minutes();
     }
     app(FeatureBuilder::class)->build('kraken', 'BTC/USD', '1m');
 
@@ -186,7 +186,7 @@ it('pauses after three empty or clamped windows and can explicitly continue furt
 
     for ($i = 0; $i < 3; $i++) {
         runHistory(claimHistory(), $repository);
-        $this->travel(1)->minutes();
+        $this->travel(15)->minutes();
     }
 
     expect(app(MarketHistoryBackfill::class)->dispatchDue())->toBe(0);
@@ -212,7 +212,7 @@ it('continues through quiet days and clears the no-progress counter when older t
 
     for ($i = 0; $i < 3; $i++) {
         runHistory(claimHistory(), $repository);
-        $this->travel(1)->minutes();
+        $this->travel(15)->minutes();
     }
 
     $this->assertDatabaseHas('market_history_backfills', ['status' => 'active', 'empty_windows' => 0, 'candles_received' => 1]);
@@ -254,6 +254,9 @@ it('rolls back candle inserts if a page fails before its checkpoint is committed
     $repository = historyRepository();
     $repository->shouldReceive('fetchHistoryPage')->once()->andReturn([historyCandle($end - 3600000)]);
     $tickers = Mockery::mock(TickerRepository::class);
+    $tickers->shouldReceive('streamHistory')->once()->andReturnUsing(function () {
+        yield from [];
+    });
     $tickers->shouldReceive('saveTickers')->once()->andReturnUsing(function (...$args): int {
         (new TickerRepository)->saveTickers(...$args);
         throw new RuntimeException('Interrupted page transaction');

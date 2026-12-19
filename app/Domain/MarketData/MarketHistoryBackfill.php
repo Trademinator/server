@@ -21,6 +21,21 @@ use Throwable;
 
 final class MarketHistoryBackfill
 {
+    public static function intervalMinutes(int $timestamp): int
+    {
+        $today = now('UTC')->toImmutable();
+        foreach ([5 => $today->subDay(), 15 => $today->subWeek(), 30 => $today->subMonthNoOverflow(),
+            60 => $today->subMonthsNoOverflow(3), 120 => $today->subMonthsNoOverflow(6),
+            240 => $today->subYearNoOverflow(), 480 => $today->subYearsNoOverflow(2),
+            960 => $today->subYearsNoOverflow(4)] as $minutes => $boundary) {
+            if ($timestamp > $boundary->getTimestampMs()) {
+                return $minutes;
+            }
+        }
+
+        return 1440;
+    }
+
     public function feeds(?string $exchange = null, ?string $symbol = null, ?string $period = null): Builder
     {
         return MarketFeed::query()->with('market.exchange')->whereNotNull('selected_period')
@@ -211,6 +226,12 @@ final class MarketHistoryBackfill
 
     public function release(string $id, string $token, array $changes = [], int $delay = 60): void
     {
+        if ($delay === 60 && ($changes['status'] ?? 'active') === 'active') {
+            $cursor = $this->owned($id, $token)->value('before_ms');
+            if ($cursor !== null) {
+                $delay = 60 * self::intervalMinutes((int) $cursor);
+            }
+        }
         $updated = $this->owned($id, $token)->update(array_merge([
             'lease_token' => null, 'lease_until' => null, 'next_attempt_at' => now()->addSeconds($delay),
             'status' => 'active', 'updated_at' => now(),

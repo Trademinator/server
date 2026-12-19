@@ -5,6 +5,7 @@ namespace App\Domain\Intelligence;
 use App\Domain\Features\FeatureEngine;
 use App\Domain\Operations\ActionLog;
 use App\Domain\Research\FeatureSchema;
+use App\Jobs\RecordMarketSignal;
 use Closure;
 use Composer\InstalledVersions;
 use Illuminate\Support\Collection;
@@ -290,6 +291,13 @@ final class ModelStore
                     DB::table('intelligence_heads')->upsert([
                         'market_key' => $key, 'model_id' => $id, 'updated_at' => now(),
                     ], ['market_key'], ['model_id', 'updated_at']);
+                    DB::afterCommit(function () use ($artifact): void {
+                        try {
+                            RecordMarketSignal::wake($artifact['exchange'], $artifact['symbol'], $artifact['period']);
+                        } catch (Throwable $error) {
+                            report($error);
+                        }
+                    });
                 }
             });
         } catch (Throwable $error) {

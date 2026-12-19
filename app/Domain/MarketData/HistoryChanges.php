@@ -9,6 +9,22 @@ use InvalidArgumentException;
 /** A transactionally versioned record of actual source changes, separate from snapshots. */
 final class HistoryChanges
 {
+    public static function sameBar(array $a, array $b): bool
+    {
+        foreach (['open', 'high', 'low', 'close', 'volume'] as $field) {
+            if ((string) ($a[$field] ?? '') !== (string) ($b[$field] ?? '')) {
+                $left = (string) ($a[$field] ?? '');
+                $right = (string) ($b[$field] ?? '');
+                if (! preg_match('/^-?\d+(\.\d+)?$/D', $left) || ! preg_match('/^-?\d+(\.\d+)?$/D', $right)
+                    || bccomp($left, $right, max(strlen($left), strlen($right))) !== 0) {
+                    return false;
+                }
+            }
+        }
+
+        return isset($a['reconstruction']) === isset($b['reconstruction']);
+    }
+
     public function record(string $marketId, string $period, ?int $fromMs = null, ?int $toMs = null,
         string $source = 'gap_repair', bool $immediate = false): int
     {
