@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Features\FeatureEngine;
 use App\Domain\Intelligence\AlgorithmRegistry;
 use App\Domain\Intelligence\IntelligenceTrainer;
 use App\Domain\Intelligence\ModelStore;
@@ -7,6 +8,8 @@ use App\Domain\Intelligence\ResearchTournament;
 use App\Models\ClientApiKey;
 use App\Models\Exchange;
 use App\Models\Market;
+use App\Models\MarketFeed;
+use App\Models\MarketSignal;
 use App\Models\MarketSubscription;
 use App\Models\Ticker;
 use App\Models\User;
@@ -291,4 +294,89 @@ it('pins a single hypothetical Action candle to a private replay without publish
     foreach (['market_features', 'market_signals', 'intelligence_heads', 'tournament_shadow_predictions', 'tickers'] as $table) {
         $this->assertDatabaseCount($table, 0);
     }
+});
+
+it('returns 401, 404 and 409 for missing, foreign and inactive chart access', function (): void {
+    [$secret, $subscription] = m4ReplayAccount();
+    [$other] = m4ReplayAccount();
+    $url = '/api/v1/client/markets/'.$subscription->getKey().'/chart?period=1m';
+    $this->getJson($url)->assertUnauthorized();
+    $this->withToken($other)->getJson($url)->assertNotFound();
+    $subscription->update(['active' => false]);
+    $this->withToken($secret)->getJson($url)->assertConflict();
+});
+
+it('returns 422 for invalid paging and 409 while waiting for the first winning period', function (): void {
+    [$secret, $subscription] = m4ReplayAccount();
+    $url = '/api/v1/client/markets/'.$subscription->getKey().'/chart';
+    $this->withToken($secret)->getJson($url.'?count=301&before=-1&period=unknown')
+        ->assertUnprocessable()->assertJsonValidationErrors(['count', 'before', 'period']);
+    $this->withToken($secret)->getJson($url.'?period=1m')
+        ->assertConflict()->assertJsonPath('code', 'waiting_for_winner');
+});
+
+it('pages only closed candles on the last winning period without consulting a different exchange', function (): void {
+    [$secret, $subscription] = m4ReplayAccount();
+    MarketSignal::query()->create([
+        'market_id' => $subscription->market_id, 'snapshot_key' => hash('sha256', 'previous'),
+        'period' => '1m', 'model_id' => (string) Str::uuid7(), 'decision_at_ms' => 180000,
+        'recorded_at_ms' => 180000, 'is_change' => true, 'action' => 'buy', 'reason' => 'supported', 'payload' => [],
+    ]);
+    foreach ([60000, 120000, 240000, now()->getTimestampMs() - 1000] as $timestamp) {
+        Ticker::query()->create([
+            'exchange' => 'bitso', 'symbol' => 'BTC/USD', 'period' => '1m', 'microtimestamp' => $timestamp,
+            'payload' => json_encode(['microtimestamp' => $timestamp, 'open' => '100', 'high' => '102', 'low' => '99',
+                'close' => '101.000000001', 'volume' => '10']),
+        ]);
+    }
+    $url = '/api/v1/client/markets/'.$subscription->getKey().'/chart';
+    $this->withToken($secret)->getJson($url.'?period=4h')->assertConflict()->assertJsonPath('code', 'chart_period_changed');
+    $this->withToken($secret)->getJson($url.'?period=1m&count=2&owner=1&exchange=binance')
+        ->assertOk()->assertJsonPath('exchange', 'bitso')->assertJsonPath('owner', false)
+        ->assertJsonPath('has_winner', false)->assertJsonPath('has_older', true)->assertJsonCount(2, 'candles')
+        ->assertJsonPath('candles.0.0', 120000)->assertJsonPath('candles.1.4', '101.000000001');
+    $this->withToken($secret)->getJson($url.'?period=1m&count=2&before=120000')
+        ->assertOk()->assertJsonPath('has_older', false)->assertJsonCount(1, 'candles')->assertJsonPath('candles.0.0', 60000);
+});
+
+it('projects only stored indicators from the winning model for an owner key', function (): void {
+    [$secret, $subscription] = m4ReplayAccount();
+    $timestamp = 120000;
+    $modelId = (string) Str::uuid7();
+    $key = ModelStore::marketKey('bitso', 'BTC/USD', '1m');
+    config(['research.path' => config('intelligence.path').'/research']);
+    $manifest = IntelligenceFixtures::snapshot(exchange: 'bitso');
+    $report = [
+        'model_id' => $modelId, 'period' => '1m', 'feature_version' => FeatureEngine::VERSION,
+        'training_data' => ['schema' => 'custom'], 'keys' => ['momentum.rsi_14'],
+        'trained_as_of_ms' => now()->getTimestampMs() - 1000, 'rubix_ml_major' => \Rubix\ML\VERSION,
+        'action' => ['status' => 'ready'], 'validation_version' => IntelligenceTrainer::VERSION,
+    ];
+    MarketFeed::query()->updateOrCreate(['market_id' => $subscription->market_id], ['selected_period' => '1m']);
+    DB::table('intelligence_models')->insert([
+        'model_id' => $modelId, 'dataset_id' => $manifest['dataset_id'], 'market_key' => $key,
+        'status' => 'ready', 'sha256' => hash('sha256', 'test'), 'report' => json_encode($report), 'created_at' => now(),
+    ]);
+    DB::table('intelligence_heads')->insert(['market_key' => $key, 'model_id' => $modelId, 'updated_at' => now()]);
+    Ticker::query()->create([
+        'exchange' => 'bitso', 'symbol' => 'BTC/USD', 'period' => '1m', 'microtimestamp' => $timestamp,
+        'payload' => json_encode(['microtimestamp' => $timestamp, 'open' => '100', 'high' => '102',
+            'low' => '99', 'close' => '101', 'volume' => '10']),
+    ]);
+    DB::table('market_features')->insert([
+        'feature_id' => (string) Str::uuid7(), 'exchange' => 'bitso', 'symbol' => 'BTC/USD', 'period' => '1m',
+        'microtimestamp' => $timestamp, 'available_at_ms' => 180000, 'version' => FeatureEngine::VERSION,
+        'payload' => json_encode(['indicators' => ['rsi(14)' => '52.5', 'cci(20)' => '10']]),
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+
+    $path = '/api/v1/client/markets/'.$subscription->getKey().'/chart?period=1m';
+    $this->withToken($secret)->getJson('/api/v1/client/markets')->assertOk()
+        ->assertJsonPath('markets.0.has_winner', true)->assertJsonPath('markets.0.chart_period', '1m');
+    $this->withToken($secret)->getJson($path.'&owner=1')->assertOk()
+        ->assertJsonPath('owner', false)->assertJsonPath('indicators', [])->assertJsonMissingPath('algorithm');
+    config(['operations.owner_uuid' => $subscription->user_id]);
+    $this->withToken($secret)->getJson($path)->assertOk()
+        ->assertJsonPath('owner', true)->assertJsonCount(1, 'indicators')
+        ->assertJsonPath('indicators.0.name', 'rsi(14)')->assertJsonPath('indicators.0.values.0', [120000, 52.5]);
 });

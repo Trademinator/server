@@ -2275,12 +2275,8 @@
                     "type": "tidelift"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-17T00:46:39+00:00",
             "published-time": "2026-12-17T00:47:48+00:00"
-=======
-            "time": "2026-12-17T00:46:39+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "guzzlehttp/promises",
@@ -2484,12 +2480,8 @@
                     "type": "tidelift"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-15T23:17:28+00:00",
             "published-time": "2026-12-15T23:18:08+00:00"
-=======
-            "time": "2026-12-15T23:17:28+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "guzzlehttp/uri-template",
@@ -2980,12 +2972,8 @@
                 "issues": "https://github.com/laravel/framework/issues",
                 "source": "https://github.com/laravel/framework"
             },
-<<<<<<< HEAD
             "time": "2026-12-16T15:02:24+00:00",
             "published-time": "2026-12-16T15:02:34+00:00"
-=======
-            "time": "2026-12-16T15:02:24+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "laravel/prompts",
@@ -3043,12 +3031,8 @@
             "support": {
                 "source": "https://github.com/laravel/prompts/tree/v0.3.29"
             },
-<<<<<<< HEAD
             "time": "2026-12-07T15:51:45+00:00",
             "published-time": "2026-12-08T16:31:50+00:00"
-=======
-            "time": "2026-12-07T15:51:45+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "laravel/serializable-closure",
@@ -3282,12 +3266,8 @@
                     "type": "github"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-18T04:09:16+00:00",
             "published-time": "2026-12-18T04:16:28+00:00"
-=======
-            "time": "2026-12-18T04:09:16+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "league/config",
@@ -3917,12 +3897,8 @@
                     "type": "tidelift"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-15T21:55:19+00:00",
             "published-time": "2026-12-15T21:56:52+00:00"
-=======
-            "time": "2026-12-15T21:55:19+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "nesbot/carbon",
@@ -4024,12 +4000,8 @@
                     "type": "opencollective"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-17T21:43:21+00:00",
             "published-time": "2026-12-17T21:57:37+00:00"
-=======
-            "time": "2026-12-17T21:43:21+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "nette/schema",
@@ -6776,12 +6748,8 @@
                     "type": "tidelift"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-15T14:03:18+00:00",
             "published-time": "2026-12-16T08:38:58+00:00"
-=======
-            "time": "2026-12-15T14:03:18+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "symfony/css-selector",
@@ -6850,12 +6818,8 @@
                     "type": "tidelift"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-10T11:03:41+00:00",
             "published-time": "2026-12-10T12:17:37+00:00"
-=======
-            "time": "2026-12-10T11:03:41+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "symfony/deprecation-contracts",
@@ -7008,12 +6972,8 @@
                     "type": "tidelift"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-14T17:05:42+00:00",
             "published-time": "2026-12-16T08:38:00+00:00"
-=======
-            "time": "2026-12-14T17:05:42+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "symfony/event-dispatcher",
@@ -7101,12 +7061,8 @@
                     "type": "tidelift"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-05T12:51:48+00:00",
             "published-time": "2026-12-10T12:18:04+00:00"
-=======
-            "time": "2026-12-05T12:51:48+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "symfony/event-dispatcher-contracts",
@@ -7255,12 +7211,8 @@
                     "type": "tidelift"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-14T11:32:11+00:00",
             "published-time": "2026-12-16T08:38:22+00:00"
-=======
-            "time": "2026-12-14T11:32:11+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "symfony/http-client",
@@ -7363,12 +7315,8 @@
                     "type": "tidelift"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-16T07:05:10+00:00",
             "published-time": "2026-12-16T08:30:00+00:00"
-=======
-            "time": "2026-12-16T07:05:10+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "symfony/http-client-contracts",
@@ -7533,12 +7481,8 @@
                     "type": "tidelift"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-16T07:35:04+00:00",
             "published-time": "2026-12-16T08:39:52+00:00"
-=======
-            "time": "2026-12-16T07:35:04+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "symfony/http-kernel",
@@ -7661,12 +7605,8 @@
                     "type": "tidelift"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-16T08:36:26+00:00",
             "published-time": "2026-12-16T08:39:36+00:00"
-=======
-            "time": "2026-12-16T08:36:26+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "symfony/mailer",
@@ -7757,12 +7697,8 @@
                     "type": "tidelift"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-15T18:50:07+00:00",
             "published-time": "2026-12-16T08:38:30+00:00"
-=======
-            "time": "2026-12-15T18:50:07+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "symfony/mailgun-mailer",
@@ -7835,12 +7771,8 @@
                     "type": "tidelift"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-05T15:13:25+00:00",
             "published-time": "2026-12-10T12:09:22+00:00"
-=======
-            "time": "2026-12-05T15:13:25+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "symfony/mime",
@@ -7933,12 +7865,8 @@
                     "type": "tidelift"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-16T07:35:04+00:00",
             "published-time": "2026-12-16T08:39:23+00:00"
-=======
-            "time": "2026-12-16T07:35:04+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "symfony/polyfill-ctype",
@@ -9018,12 +8946,8 @@
                     "type": "tidelift"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-15T16:58:10+00:00",
             "published-time": "2026-12-16T08:39:58+00:00"
-=======
-            "time": "2026-12-15T16:58:10+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "symfony/routing",
@@ -9113,12 +9037,8 @@
                     "type": "tidelift"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-16T07:35:04+00:00",
             "published-time": "2026-12-16T08:39:32+00:00"
-=======
-            "time": "2026-12-16T07:35:04+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "symfony/service-contracts",
@@ -9296,12 +9216,8 @@
                     "type": "tidelift"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-15T16:58:10+00:00",
             "published-time": "2026-12-16T08:39:13+00:00"
-=======
-            "time": "2026-12-15T16:58:10+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "symfony/translation",
@@ -9400,12 +9316,8 @@
                     "type": "tidelift"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-15T16:58:10+00:00",
             "published-time": "2026-12-16T08:38:18+00:00"
-=======
-            "time": "2026-12-15T16:58:10+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "symfony/translation-contracts",
@@ -9572,12 +9484,8 @@
                     "type": "tidelift"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-05T09:25:43+00:00",
             "published-time": "2026-12-10T12:19:39+00:00"
-=======
-            "time": "2026-12-05T09:25:43+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "symfony/var-dumper",
@@ -9665,12 +9573,8 @@
                     "type": "tidelift"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-11-28T16:34:09+00:00",
             "published-time": "2026-12-10T12:18:55+00:00"
-=======
-            "time": "2026-11-28T16:34:09+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "tijsverkoyen/css-to-inline-styles",
@@ -10286,12 +10190,8 @@
                     "type": "github"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-15T21:34:37+00:00",
             "published-time": "2026-12-15T21:35:17+00:00"
-=======
-            "time": "2026-12-15T21:34:37+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "composer/xdebug-handler",
@@ -10353,12 +10253,8 @@
                     "type": "github"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-15T11:02:00+00:00",
             "published-time": "2026-12-15T11:27:50+00:00"
-=======
-            "time": "2026-12-15T11:02:00+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "doctrine/deprecations",
@@ -10605,12 +10501,8 @@
                     "type": "github"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-14T00:10:13+00:00",
             "published-time": "2026-12-14T00:10:49+00:00"
-=======
-            "time": "2026-12-14T00:10:13+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "hamcrest/hamcrest-php",
@@ -10795,12 +10687,8 @@
                 "issues": "https://github.com/laravel/boost/issues",
                 "source": "https://github.com/laravel/boost"
             },
-<<<<<<< HEAD
             "time": "2026-12-18T07:46:33+00:00",
             "published-time": "2026-12-18T07:47:41+00:00"
-=======
-            "time": "2026-12-18T07:46:33+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "laravel/mcp",
@@ -10877,12 +10765,8 @@
                 "issues": "https://github.com/laravel/mcp/issues",
                 "source": "https://github.com/laravel/mcp"
             },
-<<<<<<< HEAD
             "time": "2026-12-10T16:54:13+00:00",
             "published-time": "2026-12-10T17:37:10+00:00"
-=======
-            "time": "2026-12-10T16:54:13+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "laravel/pail",
@@ -11033,12 +10917,8 @@
                 "issues": "https://github.com/laravel/pint/issues",
                 "source": "https://github.com/laravel/pint"
             },
-<<<<<<< HEAD
             "time": "2026-12-15T22:50:58+00:00",
             "published-time": "2026-12-15T22:54:23+00:00"
-=======
-            "time": "2026-12-15T22:50:58+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "laravel/roster",
@@ -11100,12 +10980,8 @@
                 "issues": "https://github.com/laravel/roster/issues",
                 "source": "https://github.com/laravel/roster"
             },
-<<<<<<< HEAD
             "time": "2026-12-16T09:52:45+00:00",
             "published-time": "2026-12-16T11:57:25+00:00"
-=======
-            "time": "2026-12-16T09:52:45+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "laravel/sail",
@@ -11168,12 +11044,8 @@
                 "issues": "https://github.com/laravel/sail/issues",
                 "source": "https://github.com/laravel/sail"
             },
-<<<<<<< HEAD
             "time": "2026-12-07T15:36:17+00:00",
             "published-time": "2026-12-08T16:32:54+00:00"
-=======
-            "time": "2026-12-07T15:36:17+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "mockery/mockery",
@@ -11473,12 +11345,8 @@
                 "issues": "https://github.com/orchestral/sidekick/issues",
                 "source": "https://github.com/orchestral/sidekick/tree/v1.2.24"
             },
-<<<<<<< HEAD
             "time": "2026-12-17T07:13:39+00:00",
             "published-time": "2026-12-17T07:14:49+00:00"
-=======
-            "time": "2026-12-17T07:13:39+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "pestphp/pest",
@@ -12384,12 +12252,8 @@
                     "type": "thanks_dev"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-16T08:45:55+00:00",
             "published-time": "2026-12-16T08:50:19+00:00"
-=======
-            "time": "2026-12-16T08:45:55+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "phpunit/php-file-iterator",
@@ -12911,12 +12775,8 @@
                     "type": "thanks_dev"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-14T09:35:54+00:00",
             "published-time": "2026-12-14T09:40:00+00:00"
-=======
-            "time": "2026-12-14T09:35:54+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "sebastian/complexity",
@@ -12982,12 +12842,8 @@
                     "type": "thanks_dev"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-15T13:29:35+00:00",
             "published-time": "2026-12-15T13:30:36+00:00"
-=======
-            "time": "2026-12-15T13:29:35+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "sebastian/diff",
@@ -13841,12 +13697,8 @@
                     "type": "tidelift"
                 }
             ],
-<<<<<<< HEAD
             "time": "2026-12-16T07:52:44+00:00",
             "published-time": "2026-12-16T08:39:52+00:00"
-=======
-            "time": "2026-12-16T07:52:44+00:00"
->>>>>>> refs/remotes/origin/main
         },
         {
             "name": "ta-tikoma/phpunit-architecture-test",
@@ -14023,12 +13875,8 @@
                 "issues": "https://github.com/webmozarts/assert/issues",
                 "source": "https://github.com/webmozarts/assert/tree/2.6.0"
             },
-<<<<<<< HEAD
             "time": "2026-12-09T11:00:09+00:00",
             "published-time": "2026-12-09T11:00:28+00:00"
-=======
-            "time": "2026-12-09T11:00:09+00:00"
->>>>>>> refs/remotes/origin/main
         }
     ],
     "aliases": [

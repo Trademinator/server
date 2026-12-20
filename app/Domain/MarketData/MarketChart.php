@@ -2,14 +2,153 @@
 
 namespace App\Domain\MarketData;
 
+use App\Domain\Features\FeatureEngine;
+use App\Domain\Intelligence\ModelStore;
 use App\Models\Market;
+use App\Models\MarketFeature;
 use App\Models\MarketSignal;
 use App\Repositories\TickerRepository;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 final class MarketChart
 {
     public function __construct(private CandleTimeframe $timeframe, private TickerRepository $tickers) {}
+
+    /**
+     * A selected feed alone does not establish a winning Action model.
+     * Read the published heads together and retain the last supported period
+     * for markets without one. Reports never leave this service.
+     *
+     * @param  iterable<Market>  $markets
+     * @return array<string, array{period:?string,has_winner:bool,report:?array}>
+     */
+    public function clientPeriods(iterable $markets): array
+    {
+        $keys = [];
+        foreach ($markets as $market) {
+            $period = $market->feed?->selected_period;
+            $keys[$market->getKey()] = in_array($period, CandleTimeframe::SUPPORTED, true)
+                ? ModelStore::marketKey($market->exchange->class, $market->symbol, $period) : null;
+        }
+
+        $ready = [];
+        foreach (array_chunk(array_filter($keys), 100) as $chunk) {
+            $heads = DB::table('intelligence_heads as heads')
+                ->join('intelligence_models as models', 'models.model_id', '=', 'heads.model_id')
+                ->whereColumn('heads.market_key', 'models.market_key')->whereIn('heads.market_key', $chunk)
+                ->select('heads.market_key')->selectRaw(ModelStore::readinessReportSql('models.report').' as report')->get();
+            foreach ($heads as $head) {
+                $report = json_decode($head->report, true, flags: JSON_THROW_ON_ERROR);
+                if (ModelStore::isReadyReport($report)) {
+                    $ready[$head->market_key] = $report;
+                }
+            }
+        }
+
+        $selection = [];
+        $missing = [];
+        foreach ($keys as $id => $key) {
+            $report = $ready[$key] ?? null;
+            if ($report === null) {
+                $missing[] = $id;
+            }
+            $selection[$id] = ['period' => $report['period'] ?? null, 'has_winner' => $report !== null, 'report' => $report];
+        }
+        foreach (array_chunk($missing, 100) as $ids) {
+            $prior = MarketSignal::query()->select('period')->whereColumn('market_signals.market_id', 'markets.market_id')
+                ->whereNotNull('model_id')->whereIn('reason', ['supported', 'degraded_action_only'])
+                ->whereIn('period', CandleTimeframe::SUPPORTED)->where('recorded_at_ms', '<=', now()->getTimestampMs())
+                ->orderByDesc('recorded_at_ms')->orderByDesc('market_signal_id')->limit(1);
+            $rows = Market::query()->whereKey($ids)->select('market_id')->selectSub($prior, 'last_period')->get();
+            foreach ($rows as $row) {
+                $selection[$row->getKey()]['period'] = $row->last_period;
+            }
+        }
+
+        return $selection;
+    }
+
+    /**
+     * Preserve decimal OHLCV as text. Read only closed bars strictly before the cursor.
+     *
+     * @param  array{period:string,has_winner:bool,report:?array}  $selection
+     */
+    public function clientPage(Market $market, array $selection, bool $owner, int $before, int $count): array
+    {
+        $period = $selection['period'];
+        $now = now()->getTimestampMs();
+        $until = $before > 0 ? min($before, $now) : $now;
+        $timestamps = $this->tickers->pageTimestamps(
+            $market->exchange->class, $market->symbol, $period, 'latest', null, $until - 1, $count + 2
+        );
+        $candles = [];
+        foreach ($this->rows($market, $period, $timestamps) as $time => $bar) {
+            if ($this->timeframe->next($time, $period) <= $now && $this->valid($time, $bar)) {
+                $candles[] = [$time, (string) $bar['open'], (string) $bar['high'], (string) $bar['low'],
+                    (string) $bar['close'], (string) $bar['volume']];
+            }
+        }
+        $result = [
+            'api_version' => 1, 'exchange' => $market->exchange->class, 'symbol' => $market->symbol,
+            'period' => $period, 'has_winner' => $selection['has_winner'], 'owner' => $owner,
+            'candles' => array_slice($candles, -$count), 'has_older' => count($candles) > $count || count($timestamps) === $count + 2,
+            'indicators' => [],
+        ];
+        if ($owner && $selection['has_winner']) {
+            $report = $selection['report'];
+            $result['algorithm'] = $report['action']['algorithmic']['algorithm'] ?? null;
+            $result['indicators'] = $this->indicatorSeries($market, $period, array_column($result['candles'], 0), $report['keys']);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Project the model's inputs from persisted FeatureEngine data. Missing
+     * measurements stay missing; never rebuild proprietary input with defaults.
+     *
+     * @return list<array{name:string,pane:int,values:list<array{int,float}>}>
+     */
+    private function indicatorSeries(Market $market, string $period, array $times, array $keys): array
+    {
+        $wanted = [];
+        foreach ($keys as $key) {
+            $inputs = match ($key) {
+                'trend.ema_3_12', 'trend.direction' => ['ema(3,close)', 'ema(12,close)'],
+                'momentum.rsi_3' => ['rsi(3)'],
+                'momentum.rsi_14' => ['rsi(14)'],
+                'momentum.cci_20' => ['cci(20)'],
+                'momentum.stoch_rsi_14' => ['stoch_rsi(14,14)'],
+                'volatility.atrp_3' => ['atrp(3)'],
+                'volatility.atrp_14' => ['atrp(14)'],
+                'return.4', 'return.12' => ['return('.substr($key, 7).',close)'],
+                'return.24h', 'return.7d', 'return.30d' => ['return('.substr($key, 7).')'],
+                default => [],
+            };
+            foreach ($inputs as $name) {
+                $wanted[$name] = ['name' => $name, 'pane' => str_starts_with($name, 'ema(') ? 0 : 1, 'values' => []];
+            }
+        }
+        if (! $wanted || ! $times) {
+            return [];
+        }
+
+        $rows = MarketFeature::query()->where('exchange', $market->exchange->class)->where('symbol', $market->symbol)
+            ->where('period', $period)->where('version', FeatureEngine::VERSION)->whereIn('microtimestamp', $times)
+            ->where('available_at_ms', '<=', now()->getTimestampMs())->orderBy('microtimestamp')->get(['microtimestamp', 'payload']);
+        foreach ($rows as $row) {
+            $values = $row->payload['indicators'] ?? [];
+            foreach ($wanted as $name => $item) {
+                $value = $values[$name] ?? null;
+                if (is_numeric($value) && is_finite((float) $value)) {
+                    $wanted[$name]['values'][] = [$row->microtimestamp, (float) $value];
+                }
+            }
+        }
+
+        return array_values(array_filter($wanted, fn (array $series): bool => $series['values'] !== []));
+    }
 
     public function data(Market $market, int $limit = 360): array
     {

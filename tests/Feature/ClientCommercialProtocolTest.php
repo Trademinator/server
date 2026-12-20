@@ -200,3 +200,21 @@ it('returns an authenticated JSON error with credits when the Client omits the A
 
     $this->assertDatabaseEmpty('commercial_market_terms');
 });
+
+it('reports ownership from the authenticated Trademinator Key and rechecks the registry', function (): void {
+    $user = User::factory()->create();
+    $key = marketHoursApiKey($user);
+    $instance = (string) Str::uuid7();
+    $subscription = marketHoursSubscription($user);
+    app(MarketHours::class)->claim($user, $subscription->getKey(), $instance);
+    $path = '/api/v1/client/commercial';
+    config(['operations.owner_uuid' => $user->getKey(), 'operations.owner_uuids' => []]);
+
+    $this->withToken($key)->getJson($path.'?instance_id='.$instance)
+        ->assertOk()->assertJsonPath('owner', true)->assertDontSee($key);
+    $this->withToken($key)->postJson($path.'/heartbeat', ['instance_id' => $instance])
+        ->assertOk()->assertJsonPath('owner', true);
+    config(['operations.owner_uuid' => null]);
+    $this->withToken($key)->postJson($path.'/heartbeat', ['instance_id' => $instance, 'owner' => true])
+        ->assertOk()->assertJsonPath('owner', false);
+});

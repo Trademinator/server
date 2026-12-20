@@ -6,6 +6,8 @@ use App\Domain\Client\ClientMarketAccess;
 use App\Domain\Client\ClientSignalPayload;
 use App\Domain\Client\HypotheticalInference;
 use App\Domain\Commercial\CommercialEntitlements;
+use App\Domain\MarketData\CandleTimeframe;
+use App\Domain\MarketData\MarketChart;
 use App\Http\Controllers\Controller;
 use App\Models\ClientMarketSetting;
 use App\Models\MarketSubscription;
@@ -15,21 +17,49 @@ use Illuminate\Validation\Rule;
 
 final class ClientMarketController extends Controller
 {
-    public function index(Request $request, ClientMarketAccess $access): JsonResponse
+    public function index(Request $request, ClientMarketAccess $access, MarketChart $chart): JsonResponse
     {
         $ids = app(CommercialEntitlements::class)->marketIds($request->user());
-        $items = $access->subscriptions($request->user())
-            ->orderByDesc('active')->orderBy('created_at')->get()->map(fn ($subscription): array => [
-                'market_id' => $subscription->market_id,
-                'subscription_id' => $subscription->getKey(),
-                'active' => $subscription->active && ($request->hasHeader('X-Trademinator-Instance') ? ! $subscription->pending_target : $this->visible($subscription, $ids)),
-                'exchange' => ['class' => $subscription->market->exchange->class, 'name' => $subscription->market->exchange->name],
-                'symbol' => $subscription->market->symbol,
-                'period' => $subscription->market->feed?->selected_period,
-                'latest_signal_id' => $this->visible($subscription, $ids) ? $subscription->market->latestSignal?->getKey() : null,
-            ]);
+        $subscriptions = $access->subscriptions($request->user())
+            ->orderByDesc('active')->orderBy('created_at')->get();
+        $markets = $subscriptions->filter(fn ($item): bool => $item->active && $this->visible($item, $ids))->pluck('market');
+        $periods = $chart->clientPeriods($markets);
+
+        $items = $subscriptions->map(fn ($subscription): array => [
+            'market_id' => $subscription->market_id,
+            'subscription_id' => $subscription->getKey(),
+            'active' => $subscription->active && ($request->hasHeader('X-Trademinator-Instance') ? ! $subscription->pending_target : $this->visible($subscription, $ids)),
+            'exchange' => ['class' => $subscription->market->exchange->class, 'name' => $subscription->market->exchange->name],
+            'symbol' => $subscription->market->symbol,
+            'period' => $subscription->market->feed?->selected_period,
+            'has_winner' => $periods[$subscription->market_id]['has_winner'] ?? false,
+            'chart_period' => $periods[$subscription->market_id]['period'] ?? null,
+            'latest_signal_id' => $this->visible($subscription, $ids) ? $subscription->market->latestSignal?->getKey() : null,
+        ]);
 
         return response()->json(['api_version' => 1, 'markets' => $items]);
+    }
+
+    public function chart(Request $request, string $subscription, ClientMarketAccess $access, CommercialEntitlements $entitlements, MarketChart $chart): JsonResponse
+    {
+        $user = $request->user();
+        $item = $access->active($user, $subscription);
+        abort_unless($this->visible($item, $entitlements->marketIds($user)), 403, 'Chart unavailable for this subscription.');
+        $data = $request->validate([
+            'period' => ['required', 'string', Rule::in(CandleTimeframe::SUPPORTED)],
+            'before' => ['sometimes', 'integer', 'min:0', 'max:9999999999999'],
+            'count' => ['sometimes', 'integer', 'min:1', 'max:300'],
+        ]);
+        $selection = $chart->clientPeriods([$item->market])[$item->market_id];
+        if ($selection['period'] !== $data['period']) {
+            return response()->json([
+                'api_version' => 1, 'period' => $selection['period'],
+                'code' => $selection['period'] === null ? 'waiting_for_winner' : 'chart_period_changed',
+            ], 409);
+        }
+
+        return response()->json($chart->clientPage($item->market, $selection, $user->isOwner(),
+            (int) ($data['before'] ?? 0), (int) ($data['count'] ?? 90)));
     }
 
     public function show(Request $request, string $subscription, ClientMarketAccess $access, ClientSignalPayload $signals): JsonResponse
