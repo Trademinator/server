@@ -82,9 +82,8 @@ final class AlgorithmRegistry
         return $definition instanceof ProductionLearnerDefinition
             && in_array($id, self::PRODUCTION_APPROVED, true)
             && in_array($target, $definition->targets(), true)
-            // Only the existing common private model storage is implemented.
-            && $definition->productionStorage() === KnnModelStorage::class
-            && $definition->productionStorageFormat() === KnnModelStorage::FORMAT_VERSION;
+            && is_subclass_of($definition->productionStorage(), ProductionModelStorage::class)
+            && $definition->productionStorageFormat() !== '';
     }
 
     public function production(string $target, mixed $id): ProductionLearnerDefinition
@@ -94,6 +93,19 @@ final class AlgorithmRegistry
         }
 
         return $this->get($id);
+    }
+
+    /** Only code-approved definitions can name a storage implementation. */
+    public function storage(string $target, string $id): ProductionModelStorage
+    {
+        $definition = $this->production($target, $id);
+        $storage = app($definition->productionStorage());
+        if (! $storage instanceof ProductionModelStorage || $storage->formatVersion() !== $definition->productionStorageFormat()
+            || ! $storage->supportsFormat($storage->formatVersion())) {
+            throw new InvalidArgumentException('Incompatible production storage contract.');
+        }
+
+        return $storage;
     }
 
     public function describe(array $intelligence): array

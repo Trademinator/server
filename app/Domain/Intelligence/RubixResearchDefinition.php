@@ -5,10 +5,11 @@ namespace App\Domain\Intelligence;
 use Rubix\ML\Datasets\Labeled;
 use Rubix\ML\Datasets\Unlabeled;
 use Rubix\ML\Learner;
+use Rubix\ML\Online;
 use Rubix\ML\Probabilistic;
 use RuntimeException;
 
-abstract class RubixResearchDefinition implements ResearchLearnerDefinition
+abstract class RubixResearchDefinition implements ResearchLearnerDefinition, ResearchStateCodec
 {
     abstract protected function estimator(): Learner&Probabilistic;
 
@@ -42,9 +43,45 @@ abstract class RubixResearchDefinition implements ResearchLearnerDefinition
     public function fit(array $training, string $target, array $settings): array
     {
         $model = $this->estimatorForSettings($settings);
-        $model->train(new Labeled(array_column($training, 'vector'), array_column($training, 'label')));
+        $size = $this->trainingBatchSize($settings);
+        if ($size === null) {
+            $model->train(new Labeled(array_column($training, 'vector'), array_column($training, 'label')));
+        } else {
+            if (! $model instanceof Online) {
+                throw new RuntimeException('Batched training requires an online learner.');
+            }
+            foreach (ResearchPipeline::batches($training, $size) as $index => $batch) {
+                $data = new Labeled(array_column($batch, 'vector'), array_column($batch, 'label'));
+                if ($index === 0) {
+                    $model->train($data);
+                } else {
+                    $model->partial($data);
+                }
+            }
+        }
 
         return ['estimator' => $model, 'training' => []];
+    }
+
+    /** Only opt in when the registered training policy explicitly uses partial fits.
+     * The MLP manages its own mini-batches internally. */
+    protected function trainingBatchSize(array $settings): ?int
+    {
+        return null;
+    }
+
+    public function exportState(array $state): array
+    {
+        $this->fitted($state);
+
+        return $state;
+    }
+
+    public function restoreState(array $payload): array
+    {
+        $this->fitted($payload);
+
+        return $payload;
     }
 
     protected function fitted(array $state): Probabilistic

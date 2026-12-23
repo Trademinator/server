@@ -77,11 +77,7 @@ final class FairCandidateEvaluator
         $start = hrtime(true);
         try {
             mt_srand($input['seed'], MT_RAND_MT19937);
-            $training = array_map(static fn (array $row): array => [
-                'vector' => $row['vector'],
-                'feature_weights' => $row['feature_weights'] ?: array_fill(0, count($row['vector']), 1.0),
-                'decision_at_ms' => $row['decision_at_ms'], 'label_available_at_ms' => $row[$timeKey], 'label' => $row[$target],
-            ], $train);
+            $training = ResearchPipeline::training($train, $target);
             $state = $definition->fit($training, $target, $settings);
             unset($training);
             $fit = null;
@@ -95,12 +91,9 @@ final class FairCandidateEvaluator
             $predictAt = hrtime(true);
             // Test labels and their availability are deliberately absent from
             // learner input. The common scorer alone sees ground truth.
-            foreach (array_chunk($test, 50) as $batch) {
-                $queries = array_map(static fn (array $row): array => array_intersect_key($row, array_flip(['vector', 'feature_weights', 'decision_at_ms'])), $batch);
-                $probs = $definition->probabilities($state, $queries, $target, $settings);
-                if (! array_is_list($probs) || count($probs) !== count($batch)) {
-                    throw new RuntimeException('Learner did not return exactly one distribution per observation.');
-                }
+            $predict = ResearchPipeline::predictor($definition, $state, $target, $settings, count($train[0]['vector']));
+            foreach (ResearchPipeline::batches($test) as $batch) {
+                $probs = $predict($batch);
                 foreach ($batch as $i => $row) {
                     $observations[] = FairTournamentMetrics::observation($row, $target, $classes, $probs[$i], $input['minimum_probability']);
                 }
@@ -108,11 +101,8 @@ final class FairCandidateEvaluator
             $actions = null;
             if (isset($input['balance_times'])) {
                 $signals = array_column($observations, 'predicted', 'decision_at_ms');
-                foreach (array_chunk($input['balance_queries'], 50) as $queries) {
-                    $probabilities = $definition->probabilities($state, $queries, $target, $settings);
-                    if (! array_is_list($probabilities) || count($probabilities) !== count($queries)) {
-                        throw new RuntimeException('Incomplete balance predictions.');
-                    }
+                foreach (ResearchPipeline::batches($input['balance_queries']) as $queries) {
+                    $probabilities = $predict($queries);
                     foreach ($queries as $i => $row) {
                         $signals[$row['decision_at_ms']] = FairTournamentMetrics::prediction($classes, $probabilities[$i], $input['minimum_probability'])['predicted'];
                     }

@@ -5,7 +5,7 @@ namespace App\Domain\Intelligence;
 use InvalidArgumentException;
 use RuntimeException;
 
-final class WeightedKnnDefinition implements ProductionLearnerDefinition, TunableResearchLearner
+final class WeightedKnnDefinition implements PreparesInference, ProductionLearnerDefinition, ResearchStateCodec, TunableResearchLearner
 {
     public function id(): string
     {
@@ -71,18 +71,43 @@ final class WeightedKnnDefinition implements ProductionLearnerDefinition, Tunabl
 
     public function probabilities(array $state, array $batch, string $target, array $settings): array
     {
+        return $this->prepareInference($state, $target, $settings)($batch);
+    }
+
+    public function exportState(array $state): array
+    {
+        if (! is_array($state['training'] ?? null) || ! is_int($state['k'] ?? null) || $state['k'] < 1 || ($state['estimator'] ?? null) !== null) {
+            throw new RuntimeException('Invalid research KNN rows or neighbour count.');
+        }
+
+        return $state;
+    }
+
+    public function restoreState(array $payload): array
+    {
+        $state = $this->exportState($payload);
+        (new WeightedKnn)->validatePreparedRows($state['training']);
+
+        return $state;
+    }
+
+    public function prepareInference(array $state, string $target, array $settings): \Closure
+    {
         $knn = new WeightedKnn((float) $settings['max_distance'], (float) $settings['min_effective_neighbors'], (float) $settings['min_confidence']);
         $training = $state['training'];
         $knn->validatePreparedRows($training);
         $k = (int) $state['k'];
-        $probs = [];
-        foreach ($batch as $record) {
-            $neighbors = $knn->neighborsPrepared($training, $record['vector'], $k, $record['decision_at_ms'], $record['feature_weights']);
-            $result = $target === 'action' ? $knn->vote($neighbors, $k) : (new OutcomeKnn($settings))->vote($neighbors, $k);
-            $probs[] = $result['reason'] === 'supported' ? $result['votes'] : [];
-        }
+        $voter = $target === 'action' ? $knn : new OutcomeKnn($settings);
 
-        return $probs;
+        return static function (array $batch) use ($knn, $training, $k, $voter): array {
+            $probs = [];
+            foreach ($knn->neighborBatchesPrepared($training, $batch, $k) as $entry) {
+                $result = $voter->vote($entry['neighbors'], $k);
+                $probs[] = $result['reason'] === 'supported' ? $result['votes'] : [];
+            }
+
+            return $probs;
+        };
     }
 
     public function statistics(array $state): array

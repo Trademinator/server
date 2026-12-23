@@ -16,6 +16,7 @@ final class EvaluatedResearchFit
 
     public static function freeze(array $state, array $input): array
     {
+        $learner = AlgorithmRegistry::current()->research($input['algorithm'], $input['target']);
         $artifact = [
             'version' => self::VERSION, 'evaluator_version' => $input['version'],
             'algorithm' => $input['algorithm'], 'target' => $input['target'],
@@ -26,7 +27,7 @@ final class EvaluatedResearchFit
             'training_rows' => count($input['train']),
             'trained_until_ms' => max(array_column($input['train'], $input['target'] === 'action' ? 'action_label_available_at_ms' : 'label_available_at_ms')),
             'minimum_probability' => $input['minimum_probability'],
-            'state' => $state,
+            'state' => $learner instanceof ResearchStateCodec ? $learner->exportState($state) : $state,
         ];
         $bytes = serialize($artifact);
         // KNN retains the training vectors. Keep the stored limit and the exact fitted state.
@@ -65,6 +66,10 @@ final class EvaluatedResearchFit
         if ($artifact['policy'] !== $definition->researchPolicy()
             || ComparisonDigest::hash($artifact['parameters']) !== ComparisonDigest::hash($definition->parameters($artifact['training_rows'], $artifact['settings']))) {
             throw new RuntimeException('Evaluated fit learner policy mismatch.');
+        }
+
+        if ($definition instanceof ResearchStateCodec) {
+            $artifact['state'] = $definition->restoreState($artifact['state']);
         }
 
         return $artifact;

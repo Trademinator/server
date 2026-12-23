@@ -20,6 +20,29 @@ final class ModelStore
 {
     public function __construct(private ProductionModelStorage $payloads) {}
 
+    /** A common envelope holds both targets. Weekly Action embeds its own verified fit. */
+    private function storageFor(array $artifact): ProductionModelStorage
+    {
+        $registry = AlgorithmRegistry::current();
+        $outcome = ProductionTargetSelector::storedIdentity($artifact, 'outcome');
+        $action = ProductionTargetSelector::storedIdentity($artifact, 'action');
+        $weekly = ($artifact['action']['algorithmic']['provenance']['policy'] ?? null) === WeeklyAction::POLICY;
+        // Legacy Action remains usable even when the diagnostic Outcome has retired.
+        // An unavailable target must never choose the reader for an existing model.
+        if (! $registry->supportsProduction('outcome', $outcome)) {
+            return $weekly ? $this->payloads : $registry->storage('action', $action);
+        }
+        $storage = $registry->storage('outcome', $outcome);
+        if (! $weekly) {
+            $definition = $registry->production('action', $action);
+            if ($definition->productionStorage() !== $storage::class || $definition->productionStorageFormat() !== $storage->formatVersion()) {
+                throw new InvalidArgumentException('Incompatible target storage formats.');
+            }
+        }
+
+        return $storage;
+    }
+
     public static function marketKey(string $exchange, string $symbol, string $period): string
     {
         return hash('sha256', "$exchange|$symbol|$period");
@@ -228,7 +251,8 @@ final class ModelStore
         $id = (string) Str::uuid7();
         $artifact['model_id'] = $id;
         $artifact['created_at'] = now()->toIso8601String();
-        $artifact['format_version'] = $this->payloads->formatVersion();
+        $storage = $this->storageFor($artifact);
+        $artifact['format_version'] = $storage->formatVersion();
         $artifact['rubix_ml_major'] = \Rubix\ML\VERSION;
         $artifact['rubix_ml_version'] = InstalledVersions::getPrettyVersion('rubix/ml');
         $path = $this->path($id);
@@ -236,9 +260,9 @@ final class ModelStore
             throw new RuntimeException('Cannot create private model directory.');
         }
 
-        $sidecars = [...$this->payloads->paths($id), $this->coinGeckoPath($id)];
+        $sidecars = [...$storage->paths($id), $this->coinGeckoPath($id)];
         try {
-            $this->payloads->publish($id, $artifact);
+            $storage->publish($id, $artifact);
             // Persist the compact optional forest separately, keeping model metadata
             // and the report free of estimator objects during HTTP reads.
             if (($artifact['coingecko_insight']['estimator'] ?? null) instanceof RandomForest) {
@@ -361,7 +385,7 @@ final class ModelStore
     public function load(string $id): array
     {
         $artifact = $this->loadArtifact($id);
-        $this->payloads->hydrate($artifact);
+        $this->storageFor($artifact)->hydrate($artifact);
 
         return $artifact;
     }
@@ -564,19 +588,19 @@ SQL;
 
     public function knowledge(array $artifact): iterable
     {
-        return $this->payloads->knowledge($artifact);
+        return $this->storageFor($artifact)->knowledge($artifact);
     }
 
     public function humanKnowledge(array $artifact, string $source): iterable
     {
-        return $this->payloads->humanKnowledge($artifact, $source);
+        return $this->storageFor($artifact)->humanKnowledge($artifact, $source);
     }
 
     /** Verify all three knowledge digests without growing the PHP heap with rows. */
     public function verify(string $id): void
     {
         $artifact = $this->loadArtifact($id);
-        $this->payloads->verify($artifact);
+        $this->storageFor($artifact)->verify($artifact);
         $this->coinGeckoEstimator($artifact);
     }
 
@@ -606,7 +630,7 @@ SQL;
         // Only our private artifacts, authenticated by the independently stored DB digest, are decoded.
         // Never accept arbitrary uploaded or user-supplied serialized models.
         $artifact = unserialize($bytes);
-        if (! is_array($artifact) || ! $this->payloads->supportsFormat(is_string($artifact['format_version'] ?? null) ? $artifact['format_version'] : null)
+        if (! is_array($artifact) || ! $this->storageFor($report)->supportsFormat(is_string($artifact['format_version'] ?? null) ? $artifact['format_version'] : null)
             || ($artifact['model_id'] ?? null) !== $id) {
             throw new RuntimeException('Unsupported intelligence artifact.');
         }

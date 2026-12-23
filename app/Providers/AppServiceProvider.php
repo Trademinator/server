@@ -6,7 +6,7 @@ use App\Domain\Commercial\Billing\InternalInvoiceProvider;
 use App\Domain\Commercial\Billing\InvoiceProvider;
 use App\Domain\Commercial\Billing\Taxes;
 use App\Domain\Commercial\CommercialEntitlements;
-use App\Domain\Intelligence\KnnModelStorage;
+use App\Domain\Intelligence\AlgorithmRegistry;
 use App\Domain\Intelligence\ProductionAlgorithm;
 use App\Domain\Intelligence\ProductionModelStorage;
 use App\Domain\Intelligence\WeightedKnnAlgorithm;
@@ -34,7 +34,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(InvoiceProvider::class, InternalInvoiceProvider::class);
         $this->app->bind(MarketSubscriptionEntitlement::class, CommercialEntitlements::class);
         $this->app->bind(ProductionAlgorithm::class, WeightedKnnAlgorithm::class);
-        $this->app->bind(ProductionModelStorage::class, KnnModelStorage::class);
+        $this->app->bind(ProductionModelStorage::class, static fn (): ProductionModelStorage => AlgorithmRegistry::current()->storage('outcome', WeightedKnnAlgorithm::ID));
     }
 
     /**

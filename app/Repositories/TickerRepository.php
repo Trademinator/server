@@ -16,6 +16,7 @@ use App\Domain\Operations\ActionLog;
 use App\Models\Market;
 use App\Models\Ticker;
 use ccxt\Exchange;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -79,8 +80,10 @@ class TickerRepository extends BaseRepository
         $toMs ??= PHP_INT_MAX;
 
         if ($bounded && $this->historyCache()->shouldCacheRange($period, $fromMs, $toMs)) {
-            $cached = $this->historyCache()->range($exchange, $symbol, $period, $fromMs, $toMs);
-            if ($cached !== null) {
+            $cache = $this->historyCache();
+            $key = $cache->key($exchange, $symbol, $period, 'range:'.$fromMs.':'.$toMs);
+            $cached = $cache->read($key);
+            if (is_array($cached)) {
                 foreach ($cached as $timestamp => $payload) {
                     yield (int) $timestamp => $payload;
                 }
@@ -88,14 +91,27 @@ class TickerRepository extends BaseRepository
                 return;
             }
 
-            $rows = iterator_to_array(
-                $this->streamUncachedHistory($exchange, $symbol, $period, $fromMs, $toMs),
-                true
-            );
-            $this->historyCache()->putRange($exchange, $symbol, $period, $fromMs, $toMs, $rows);
-
-            foreach ($rows as $timestamp => $payload) {
-                yield (int) $timestamp => $payload;
+            // Preserve validation of the entire bounded range before exposing a hit.
+            // Irregular feeds can exceed the theoretical row count. Stop buffering
+            // at the limit and never cache an incomplete or oversized page.
+            $rows = [];
+            $limit = (int) config('market_data.history_cache.max_rows', 2000);
+            $overflow = false;
+            foreach ($this->streamUncachedHistory($exchange, $symbol, $period, $fromMs, $toMs) as $timestamp => $payload) {
+                if (! $overflow && count($rows) >= $limit) {
+                    $overflow = true;
+                    yield from $rows;
+                    $rows = [];
+                }
+                if ($overflow) {
+                    yield $timestamp => $payload;
+                } else {
+                    $rows[$timestamp] = $payload;
+                }
+            }
+            if (! $overflow) {
+                yield from $rows;
+                $cache->write($key, $rows);
             }
 
             return;
@@ -126,7 +142,10 @@ class TickerRepository extends BaseRepository
 
         $scopeParts = [$direction, $anchorMs, $untilMs, $limit];
         $scope = 'page:'.hash('sha256', json_encode($scopeParts, JSON_THROW_ON_ERROR));
-        $cached = $this->historyCache()->metadata($exchange, $symbol, $period, $scope);
+        $cache = $this->historyCache();
+        $key = $limit <= (int) config('market_data.history_cache.max_rows', 2000)
+            ? $cache->key($exchange, $symbol, $period, $scope) : null;
+        $cached = $cache->read($key);
         if (is_array($cached)) {
             return array_map('intval', $cached);
         }
@@ -151,7 +170,7 @@ class TickerRepository extends BaseRepository
             $timestamps = array_reverse($timestamps);
         }
 
-        $this->historyCache()->putMetadata($exchange, $symbol, $period, $scope, $timestamps);
+        $cache->write($key, $timestamps);
 
         return $timestamps;
     }
@@ -171,13 +190,14 @@ class TickerRepository extends BaseRepository
         int $fromMs,
         int $toMs
     ): \Generator {
-        $query = Ticker::query()->where('exchange', $exchange)->where('symbol', $symbol)->where('period', $period)
-            ->whereBetween('microtimestamp', [$fromMs, $toMs])->orderBy('microtimestamp');
+        $query = $this->hotHistory($exchange, $symbol, $period, $fromMs, $toMs);
         if (App::hasDebugModeEnabled()) {
             Log::debug('Hot ticker SQL: '.$query->toRawSql());
         }
         $hot = (function () use ($query): \Generator {
-            foreach ($query->lazy(500) as $ticker) {
+            // Unique per market and period. Seek past the last row instead of
+            // rescanning growing offsets or hydrating unused Eloquent attributes.
+            foreach ($query->lazyById(500, 'microtimestamp') as $ticker) {
                 $payload = json_decode($ticker->payload, true, flags: JSON_THROW_ON_ERROR);
                 $payload['microtimestamp'] = (int) $ticker->microtimestamp;
                 yield (int) $ticker->microtimestamp => $payload;
@@ -224,7 +244,9 @@ class TickerRepository extends BaseRepository
 
     public function latestTimestamp(string $exchange, string $symbol, string $period): ?int
     {
-        $cached = $this->historyCache()->metadata($exchange, $symbol, $period, 'latest');
+        $cache = $this->historyCache();
+        $key = $cache->key($exchange, $symbol, $period, 'latest');
+        $cached = $cache->read($key);
         if (is_int($cached)) {
             return $cached;
         }
@@ -240,7 +262,7 @@ class TickerRepository extends BaseRepository
         }
 
         $latest = max((int) ($timestamp ?? 0), (int) ($archived ?? 0));
-        $this->historyCache()->putMetadata($exchange, $symbol, $period, 'latest', $latest);
+        $cache->write($key, $latest);
 
         return $latest;
     }
@@ -387,7 +409,7 @@ class TickerRepository extends BaseRepository
         $affected = 0;
 
         foreach (array_chunk($tickers, 100) as $chunk) {
-            $affected += DB::transaction(function () use ($exchange, $symbol, $period, $chunk, $unique, $update): int {
+            $savedChunk = DB::transaction(function () use ($exchange, $symbol, $period, $chunk, $unique, $update): int {
                 $timestamps = array_column($chunk, 'microtimestamp');
                 $wanted = array_fill_keys($timestamps, true);
                 $before = [];
@@ -440,10 +462,10 @@ class TickerRepository extends BaseRepository
 
                 return $saved;
             });
-        }
-
-        if ($affected > 0) {
-            $this->invalidateHistory($exchange, $symbol, $period);
+            if ($savedChunk > 0) {
+                $affected += $savedChunk;
+                $this->invalidateHistory($exchange, $symbol, $period);
+            }
         }
 
         return $affected;
@@ -462,6 +484,22 @@ class TickerRepository extends BaseRepository
     public function setTicker(Ticker $ticker): void
     {
         $this->ticker = $ticker;
+    }
+
+    private function hotHistory(string $exchange, string $symbol, string $period, int $fromMs, int $toMs): Builder
+    {
+        return Ticker::query()->where('exchange', $exchange)->where('symbol', $symbol)->where('period', $period)
+            ->whereBetween('microtimestamp', [$fromMs, $toMs])->orderBy('microtimestamp')->toBase()->select(['microtimestamp', 'payload']);
+    }
+
+    public function historyPlans(string $exchange, string $symbol, string $period): array
+    {
+        $until = now()->getTimestampMs();
+
+        return [
+            'history' => $this->hotHistory($exchange, $symbol, $period, $until - 86400000, $until)->limit(500)->explain(),
+            'derived' => Ticker::query()->where(compact('exchange', 'symbol', 'period'))->where(fn ($q) => $q->whereNull('derived_from')->orWhere('derived_from', '!=', '1m'))->select('derived_from')->limit(1)->toBase()->explain(),
+        ];
     }
 
     private function historyCache(): TickerHistoryCache

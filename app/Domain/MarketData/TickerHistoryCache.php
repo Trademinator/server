@@ -4,6 +4,7 @@ namespace App\Domain\MarketData;
 
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -45,26 +46,16 @@ final class TickerHistoryCache
         return false;
     }
 
-    public function range(string $exchange, string $symbol, string $period, int $fromMs, int $toMs): ?array
+    /** Capture once, before loading. Late fills can only populate their original generation. */
+    public function key(string $exchange, string $symbol, string $period, string $scope): ?string
     {
-        $value = $this->read($exchange, $symbol, $period, 'range:'.$fromMs.':'.$toMs);
+        // Transactional snapshots may predate a correction or contain uncommitted rows.
+        if (! $this->enabled() || DB::transactionLevel() > 0) {
+            return null;
+        }
+        $generation = $this->generation($exchange, $symbol, $period);
 
-        return is_array($value) ? $value : null;
-    }
-
-    public function putRange(string $exchange, string $symbol, string $period, int $fromMs, int $toMs, array $rows): void
-    {
-        $this->write($exchange, $symbol, $period, 'range:'.$fromMs.':'.$toMs, $rows);
-    }
-
-    public function metadata(string $exchange, string $symbol, string $period, string $scope): mixed
-    {
-        return $this->read($exchange, $symbol, $period, 'meta:'.$scope);
-    }
-
-    public function putMetadata(string $exchange, string $symbol, string $period, string $scope, mixed $value): void
-    {
-        $this->write($exchange, $symbol, $period, 'meta:'.$scope, $value);
+        return $generation === null ? null : $this->valueKey($exchange, $symbol, $period, $generation, $scope);
     }
 
     public function invalidate(string $exchange, string $symbol, string $period): void
@@ -73,6 +64,16 @@ final class TickerHistoryCache
             return;
         }
 
+        if (DB::transactionLevel() > 0) {
+            DB::afterCommit(fn () => $this->rotate($exchange, $symbol, $period));
+
+            return;
+        }
+        $this->rotate($exchange, $symbol, $period);
+    }
+
+    private function rotate(string $exchange, string $symbol, string $period): void
+    {
         try {
             $this->store()->forever($this->generationKey($exchange, $symbol, $period), (string) Str::uuid7());
         } catch (Throwable) {
@@ -80,30 +81,28 @@ final class TickerHistoryCache
         }
     }
 
-    private function read(string $exchange, string $symbol, string $period, string $scope): mixed
+    public function read(?string $key): mixed
     {
-        $generation = $this->generation($exchange, $symbol, $period);
-        if ($generation === null) {
+        if ($key === null) {
             return null;
         }
 
         try {
-            return $this->store()->get($this->valueKey($exchange, $symbol, $period, $generation, $scope));
+            return $this->store()->get($key);
         } catch (Throwable) {
             return null;
         }
     }
 
-    private function write(string $exchange, string $symbol, string $period, string $scope, mixed $value): void
+    public function write(?string $key, mixed $value): void
     {
-        $generation = $this->generation($exchange, $symbol, $period);
-        if ($generation === null) {
+        if ($key === null) {
             return;
         }
 
         try {
             $this->store()->put(
-                $this->valueKey($exchange, $symbol, $period, $generation, $scope),
+                $key,
                 $value,
                 now()->addSeconds((int) config('market_data.history_cache.ttl_seconds', 30))
             );
@@ -114,10 +113,6 @@ final class TickerHistoryCache
 
     private function generation(string $exchange, string $symbol, string $period): ?string
     {
-        if (! $this->enabled()) {
-            return null;
-        }
-
         try {
             $store = $this->store();
             $key = $this->generationKey($exchange, $symbol, $period);
@@ -125,7 +120,13 @@ final class TickerHistoryCache
 
             if (! is_string($generation) || $generation === '') {
                 $generation = (string) Str::uuid7();
-                $store->forever($key, $generation);
+                // Redis ADD atomically initializes missing keys. Never overwrite a concurrent invalidation.
+                if (! $store->add($key, $generation, 86400)) {
+                    $generation = $store->get($key);
+                    if (! is_string($generation) || $generation === '') {
+                        return null;
+                    }
+                }
             }
 
             return $generation;

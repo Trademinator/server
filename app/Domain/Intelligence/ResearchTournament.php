@@ -424,13 +424,7 @@ final class ResearchTournament
                 count(array_unique(array_column($train, $task))) < 2) {
                 return $describe(['status' => 'insufficient_history', 'score' => null, 'coverage' => 0, 'trace' => []]);
             }
-            $training = array_map(static fn (array $row): array => [
-                'vector' => $row['vector'],
-                'feature_weights' => $row['feature_weights'] === [] ? array_fill(0, count($row['vector']), 1.0) : $row['feature_weights'],
-                'decision_at_ms' => $row['decision_at_ms'],
-                'label_available_at_ms' => $row[$task === 'action' ? 'action_label_available_at_ms' : 'label_available_at_ms'],
-                'label' => $row[$task],
-            ], $train);
+            $training = ResearchPipeline::training($train, $task);
             $model = $definition->fit($training, $task, $settings);
             unset($training);
             $fitMs = round((hrtime(true) - $start) / 1_000_000, 1);
@@ -442,8 +436,9 @@ final class ResearchTournament
             $directional = 0;
             $directionalCorrect = 0;
             $validPredictions = 0;
-            foreach (array_chunk($test, 50) as $batch) {
-                $probs = $definition->probabilities($model, $batch, $task, $settings);
+            $predict = ResearchPipeline::predictor($definition, $model, $task, $settings, count($train[0]['vector']));
+            foreach (ResearchPipeline::batches($test) as $batch) {
+                $probs = $predict($batch);
                 foreach ($batch as $i => $row) {
                     $scores = $probs[$i] ?? [];
                     arsort($scores);

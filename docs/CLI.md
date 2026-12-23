@@ -75,6 +75,7 @@ Each link contains the exact signature, parameter meanings, execution/side-effec
 | Candles and history | [`trademinator:candle-gaps`](#trademinatorcandle-gaps) |
 | Candles and history | [`trademinator:select-candle-period`](#trademinatorselect-candle-period) |
 | Candles and history | [`trademinator:evaluate-candle-period`](#trademinatorevaluate-candle-period) |
+| Performance | [`trademinator:performance-benchmark`](#trademinatorperformance-benchmark) |
 | Features and external context | [`trademinator:build-features`](#trademinatorbuild-features) |
 | Features and external context | [`trademinator:create-indicators`](#trademinatorcreate-indicators) |
 | Features and external context | [`trademinator:dispatch-market-features`](#trademinatordispatch-market-features) |
@@ -840,6 +841,19 @@ php artisan trademinator:dispatch-lead-lag
 ```
 
 Implementation: [`DispatchLeadLagIntelligence.php`](../app/Console/Commands/DispatchLeadLagIntelligence.php).
+
+## trademinator:performance-benchmark
+
+Signature: `trademinator:performance-benchmark {--rows=256 : Synthetic training rows and candles (120 to 2000)} {--plans : Include read-only database EXPLAIN plans} {--exchange=kraken} {--symbol=BTC/USD} {--period=1m} {--json : Emit machine-readable diagnostics}`
+
+Description: Profile registered learners and technical indicators using synthetic data without publishing models
+
+    php artisan trademinator:performance-benchmark --rows=256 --json
+    php artisan trademinator:performance-benchmark --rows=1000 --plans --exchange=ndax --symbol=BTC/CAD --period=5m --json
+
+The benchmark prepares synthetic chronological vectors once per target. For each registered research learner it times training, in-memory storage and restoration, and 50 predictions. A mismatch between the original and restored predictions fails the command. Peak extra bytes cover the fitted model, round trip and prediction work. Each indicator receives a fresh copy of the same indexed candles. Timings include dependencies. Compare the hashes on matching runtimes and inputs. A seed alone cannot guarantee deterministic native tensor operations.
+
+The default output is formatted JSON. Use `--json` for one compact line. The optional `--plans` flag runs read-only EXPLAIN statements against the configured database. Only the plans use the exchange, symbol and period. Review the chosen keys and row estimates on production-like data before changing indexes. Benchmarking never selects a winner, updates a model head or dispatches training jobs.
 
 ## trademinator:algorithms
 
