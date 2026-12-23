@@ -5,6 +5,7 @@ use App\Domain\Commercial\Billing\Reconciliation;
 use App\Domain\Commercial\Billing\Refunds;
 use App\Domain\Commercial\Billing\Taxes;
 use App\Domain\Commercial\BillingCurrencies;
+use App\Domain\Commercial\CommercialMonitor;
 use App\Domain\Commercial\CreditLedger;
 use App\Domain\Commercial\CreditPackages;
 use App\Domain\Commercial\Emergency;
@@ -515,4 +516,64 @@ it('rejects a provider billing country that differs from the immutable tax snaps
     expect(fn () => $taxes->verifyCountry($purchase, '', 'live'))->toThrow(InvalidArgumentException::class);
     $taxes->verifyCountry($purchase, 'CA', 'live');
     expect(app(CreditLedger::class)->balance($user))->toBe(0);
+});
+
+it('rechecks provider money automatically and escalates only persistent differences', function (bool $recover) {
+    $this->freezeTime();
+    Notification::fake();
+    $user = financeUser();
+    $purchase = financePurchase($user);
+    $state = financeFixture($purchase, 'stripe');
+    $actual = $state->amount;
+    $state->amount = 900;
+    app(Reconciliation::class)->purchase($purchase->id);
+    $monitor = app(CommercialMonitor::class);
+    $monitor->run($user, 'payments');
+    $monitor->run($user, 'payments');
+    $rows = DB::table('commercial_diagnostics')->where('category', 'payments');
+    expect($rows->max('attempts'))->toBe(1)->and($rows->pluck('status')->unique()->all())->toBe(['retrying']);
+    if ($recover) {
+        $state->amount = $actual;
+    }
+    foreach ([1, 2, 3] as $_) {
+        $this->travel(15)->minutes();
+        $monitor->run($user, 'payments');
+    }
+    expect($rows->pluck('status')->unique()->all())->toBe([$recover ? 'resolved' : 'review'])
+        ->and(DB::table('commercial_finance_reviews')->whereNull('resolved_at')->count())->toBe($recover ? 0 : 1)
+        ->and(app(CreditLedger::class)->balance($user))->toBe(750);
+    Http::assertNotSent(fn ($r) => $r->method() !== 'GET');
+})->with([true, false]);
+
+it('restores only missing dispute controls after fresh provider confirmation', function () {
+    Notification::fake();
+    $user = financeUser();
+    $purchase = financePurchase($user);
+    $state = financeFixture($purchase, 'stripe');
+    $state->disputes = [['reference' => 'hold1', 'status' => 'active', 'amount_minor' => 1000]];
+    app(Reconciliation::class)->purchase($purchase->id);
+    DB::table('emergency_controls')->where('action', 'CANCEL_MANAGED_ORDERS')->update(['released_at' => now()]);
+    foreach ([1, 2] as $_) {
+        app(CommercialMonitor::class)->run($user->fresh(), 'payments');
+    }
+    expect(Emergency::missingDisputeControls($user->getKey()))->toBe([])
+        ->and(DB::table('emergency_controls')->where('source', 'dispute')->whereNull('released_at')->count())->toBe(5);
+});
+
+it('restores a missing future renewal date from the verified paid cycle', function () {
+    $this->freezeTime();
+    Notification::fake();
+    $user = financeUser();
+    $service = app(RecurringSubscriptions::class);
+    $purchase = $service->start($user, 'starter', 'USD');
+    $receipt = ['provider' => 'stripe', 'environment' => 'sandbox', 'reference' => 'pi_'.str_replace('-', '', $purchase->id),
+        'amount_minor' => (int) $purchase->total_minor, 'currency' => 'USD', 'occurred_at' => now('UTC')->toIso8601ZuluString()];
+    $purchase = $service->confirmPayment($user, $purchase->id, $receipt);
+    financeFixture($purchase, 'stripe');
+    app(Reconciliation::class)->purchase($purchase->id);
+    $date = $service->current($user)->next_renewal_at;
+    DB::table('commercial_recurring_subscriptions')->update(['next_renewal_at' => null]);
+    app(CommercialMonitor::class)->run($user, 'payments');
+    expect($service->current($user)->next_renewal_at)->toBe($date)->and(DB::table('commercial_credit_entries')->count())->toBe(1);
+    Http::assertNotSent(fn ($request) => $request->method() !== 'GET');
 });

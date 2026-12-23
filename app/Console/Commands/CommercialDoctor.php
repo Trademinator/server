@@ -2,21 +2,29 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Commercial\CommercialAudit;
+use App\Domain\Commercial\CommercialHealth;
 use App\Domain\Commercial\CommercialSettings;
+use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use PDOException;
 
 final class CommercialDoctor extends Command
 {
-    protected $signature = 'trademinator:commercial-doctor {--json : Print the result as JSON}';
+    protected $signature = 'trademinator:commercial-doctor {--user= : Email or UUID} {--hours= : Recent market hours} {--category= : financial, billing, ownership, payments, emergency or health} {--json : Print the result as JSON}';
 
     protected $description = 'Check commercial schema, catalogue, accounts and reservations without changing data';
 
     private const SCHEMA = [
+        'commercial_credit_wallets' => ['balance', 'revision'], 'commercial_credit_entries' => ['sequence', 'delta', 'balance_after'], 'commercial_credit_allocations' => ['entry_id', 'lot_id'], 'commercial_credit_lots' => ['source_hash'], 'commercial_credit_lot_balances' => ['remaining'],
+        'commercial_market_access' => ['identity_hash', 'paid_until'], 'commercial_market_terms' => ['entry_id', 'starts_at', 'ends_at'], 'commercial_client_instances' => ['instance_id', 'last_seen_at'], 'commercial_coverage_states' => ['state'], 'emergency_controls' => ['action'], 'emergency_receipts' => ['state'], 'commercial_credit_purchases' => ['receipt'], 'commercial_money_states' => ['purchase_id'],
+        'commercial_renewal_evidence' => ['term_id', 'executed_at'], 'commercial_diagnostics' => ['code', 'status'], 'commercial_repairs' => ['action'], 'commercial_monitor' => ['name', 'seen_at'],
         'commercial_settings' => ['id', 'mode', 'revision', 'default_currency', 'confirmation_days', 'grace_days', 'recovery_days', 'transition_days'],
         'commercial_currencies' => ['code', 'enabled'],
         'commercial_audit' => ['revision'],
@@ -40,13 +48,54 @@ final class CommercialDoctor extends Command
 
     public function handle(): int
     {
+        $findings = [];
+        $summary = [];
+        $filter = $this->option('user');
+        $hours = $this->option('hours');
+        $category = $this->option('category');
+        $record = function ($item, $id = null) use (&$findings, &$summary, &$checks) {
+            $s = $item['severity'];
+            $summary[$s] = ($summary[$s] ?? 0) + 1;
+            if (count($findings) < 500) {
+                $findings[] = ['user' => $id] + $item;
+            }
+            if (in_array($s, ['critical', 'error'])) {
+                $checks[$item['code']] = false;
+            }
+        };
         try {
             $checks = [];
             foreach (self::SCHEMA as $table => $columns) {
                 $checks['schema.'.$table] = Schema::hasColumns($table, $columns);
             }
             if (! in_array(false, $checks, true)) {
-                $checks += $this->catalogueChecks() + $this->accountChecks() + $this->reservationChecks();
+                if (! $filter && ! $category) {
+                    $checks += $this->catalogueChecks() + $this->accountChecks() + $this->reservationChecks();
+                }
+                $users = User::query();
+                if ($filter !== null) {
+                    $checks['user'] = $filter !== '' && $users->where(Str::isUuid($filter) ? 'user_id' : 'email', $filter)->exists();
+                }
+                $checks['options'] = ($hours === null || (ctype_digit($hours) && $hours > 0 && $hours <= 87600)) && ($category === null || isset(CommercialAudit::GROUPS[$category]));
+                if (($checks['user'] ?? true) && $checks['options']) {
+                    $from = $hours ? CarbonImmutable::now('UTC')->subHours((int) $hours) : null;
+                    $groups = $category ? [$category] : array_keys(CommercialAudit::GROUPS);
+                    if (in_array('health', $groups)) {
+                        foreach (app(CommercialHealth::class)->inspect() as $item) {
+                            $record($item);
+                        }
+                    }
+                    $groups = array_diff($groups, ['health']);
+                    if ($groups) {
+                        foreach ($users->lazyById(100, 'user_id') as $user) {
+                            foreach ($groups as $group) {
+                                foreach (app(CommercialAudit::class)->inspect($user, $group, $from) as $item) {
+                                    $record($item, $user->getKey());
+                                }
+                            }
+                        }
+                    }
+                }
             }
         } catch (PDOException) {
             $checks['database'] = false;
@@ -54,8 +103,12 @@ final class CommercialDoctor extends Command
 
         $ok = ! in_array(false, $checks, true);
         if ($this->option('json')) {
-            $this->line(json_encode(compact('ok', 'checks'), JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
+            $this->line(json_encode(compact('ok', 'checks', 'summary', 'findings'), JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
         } else {
+            foreach ($findings as $item) {
+                $this->line(json_encode($item, JSON_THROW_ON_ERROR));
+            }
+            $this->line('Totals '.json_encode($summary).' (up to 500 details)');
             foreach ($checks as $name => $passed) {
                 if (! $passed) {
                     $this->error("FAIL {$name}");

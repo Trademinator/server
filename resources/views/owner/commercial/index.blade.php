@@ -1,6 +1,7 @@
 <x-owner.layout title="Commercial settings">
     <div class="commerce">
         <nav class="owner-nav" aria-label="Commercial">
+            <a href="{{ route('owner.commercial.diagnostics') }}">Commercial diagnostics</a>
             <a href="{{ route('owner.commercial.emergency') }}">Emergency controls and API quotas</a>
             <a href="{{ route('owner.commercial.credits') }}">Reports, campaigns and credit grants</a>
             <a href="{{ route('owner.commercial.billing.index') }}">{{ __('Billing, taxes and reconciliation') }}</a>

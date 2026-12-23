@@ -16,13 +16,15 @@ final class PaymentProviderController extends Controller
 {
     public function index(): View
     {
+        $escalated = DB::table('commercial_diagnostics')->where('category', 'payments')->where('status', 'review')->select('reference');
+
         return view('owner.commercial.providers', [
             'revision' => app(CommercialSettings::class)->current()->revision,
             'providers' => DB::table('commercial_payment_providers')->get(['id', 'provider', 'environment', 'enabled', 'recurring_enabled', 'currencies'])->keyBy('id'),
             'currencies' => DB::table('commercial_currencies')->where('enabled', true)->orderBy('code')->pluck('code'),
-            'reviews' => DB::table('commercial_payment_checkouts')->where('status', 'review')
+            'reviews' => DB::table('commercial_payment_checkouts')->where('status', 'review')->whereIn(DB::raw('COALESCE(purchase_id, id)'), $escalated)
                 ->get(['id', 'user_id', 'provider', 'environment', 'purchase_id', 'remote_id', 'review_reason'])
-                ->concat(DB::table('commercial_payment_attempts')->where('status', 'review')
+                ->concat(DB::table('commercial_payment_attempts')->where('status', 'review')->whereIn(DB::raw('COALESCE(purchase_id, id)'), $escalated)
                     ->get(['id', 'user_id', 'provider', 'environment', 'purchase_id', 'remote_id', 'review_reason'])),
         ]);
     }

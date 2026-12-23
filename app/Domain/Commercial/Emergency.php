@@ -53,6 +53,7 @@ final class Emergency
         $old = self::version() - 1;
         DB::afterCommit(function () use ($user, $old) {
             try {
+                self::store()->forget('commercial:diagnostic-summary');
                 self::store()->forget("f2:limits:$old");
                 if ($user) {
                     $revision = DB::table('commercial_credit_wallets')->useWritePdo()->where('user_id', $user)->value('revision');
@@ -89,10 +90,20 @@ final class Emergency
         });
     }
 
+    private const HOLD_ACTIONS = ['SUSPEND_ACCOUNT', 'SUSPEND_TRADING', 'CANCEL_MANAGED_ORDERS', 'FREEZE_CREDITS', 'SUSPEND_RENEWALS'];
+
+    public static function missingDisputeControls(string $user): array
+    {
+        $active = DB::table('emergency_controls')->where('user_id', $user)->where('source', 'dispute')
+            ->whereNull('released_at')->whereNull('expires_at')->whereNull('instance_id')->whereNull('exchange')->whereNull('symbol')->pluck('action')->all();
+
+        return array_diff(self::HOLD_ACTIONS, $active);
+    }
+
     public static function suspend(string $user, string $reason, string $source): void
     {
         DB::transaction(function () use ($user, $reason, $source) {
-            foreach (['SUSPEND_ACCOUNT', 'SUSPEND_TRADING', 'CANCEL_MANAGED_ORDERS', 'FREEZE_CREDITS', 'SUSPEND_RENEWALS'] as $action) {
+            foreach (self::HOLD_ACTIONS as $action) {
                 self::issue($user, $action, $reason, source: $source);
             }
         });

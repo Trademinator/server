@@ -38,6 +38,10 @@ final class ClientPresence
         DB::transaction(function () use ($user, $instanceId): void {
             DB::table('users')->where('user_id', $user->getKey())->lockForUpdate()->firstOrFail();
             $now = CarbonImmutable::now('UTC');
+            $prior = DB::table('commercial_client_instances')->where('user_id', $user->getKey())->where('instance_id', $instanceId)->first();
+            if ($prior && ! $this->online($prior, $now)) {
+                DB::table('commercial_market_access')->where('user_id', $user->getKey())->where('instance_id', $instanceId)->update(['updated_at' => $now]);
+            }
             $changed = DB::table('commercial_client_instances')->where('user_id', $user->getKey())
                 ->where('instance_id', $instanceId)->whereNull('stopped_at')->update(['last_seen_at' => $now]);
             if ($changed) {

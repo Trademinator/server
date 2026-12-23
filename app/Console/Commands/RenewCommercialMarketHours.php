@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Commercial\CommercialHealth;
 use App\Domain\Commercial\CreditWarnings;
 use App\Domain\Commercial\MarketHours;
 use App\Models\User;
@@ -23,7 +24,7 @@ final class RenewCommercialMarketHours extends Command
         $charged = $failed = 0;
         foreach (User::query()->whereIn('user_id', $due)->whereNull('suspended_at')->whereNotNull('email_verified_at')->lazyById(100, 'user_id') as $user) {
             try {
-                $charged += $hours->renew($user);
+                $charged += $hours->scheduledRenew($user);
             } catch (Throwable $error) {
                 report($error);
                 $failed++;
@@ -43,6 +44,10 @@ final class RenewCommercialMarketHours extends Command
             }
         }
         $this->info("Purchased {$charged} market hours. Failed {$failed} accounts.");
+
+        if (! $failed) {
+            CommercialHealth::beat('renewals');
+        }
 
         return $failed ? self::FAILURE : self::SUCCESS;
     }

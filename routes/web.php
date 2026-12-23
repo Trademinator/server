@@ -20,6 +20,7 @@ use App\Http\Controllers\Owner\ArchiveController;
 use App\Http\Controllers\Owner\BillingController;
 use App\Http\Controllers\Owner\CoinGeckoMappingController;
 use App\Http\Controllers\Owner\CommercialController;
+use App\Http\Controllers\Owner\CommercialDiagnosticsController;
 use App\Http\Controllers\Owner\CommercialGrantController;
 use App\Http\Controllers\Owner\CommercialPlanController;
 use App\Http\Controllers\Owner\CreditPackageController;
@@ -147,6 +148,7 @@ Route::prefix('human-training')->name('human-training.')->middleware(['auth', 'v
 
 Route::prefix('owner')->name('owner.')->middleware(['auth', 'verified', 'server-owner', 'throttle:60,1'])->group(function () {
     Route::prefix('commercial')->name('commercial.')->middleware('password.confirm')->group(function (): void {
+        Route::get('diagnostics', CommercialDiagnosticsController::class)->name('diagnostics');
         Route::get('emergency', [EmergencyController::class, 'index'])->name('emergency');
         Route::post('emergency', [EmergencyController::class, 'save'])->name('emergency.save');
         Route::get('credits', [CreditReportController::class, 'owner'])->name('credits');

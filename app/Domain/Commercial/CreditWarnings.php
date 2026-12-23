@@ -128,10 +128,10 @@ final class CreditWarnings
                 $id = (string) Str::uuid7();
                 $message = $this->message($forecast);
                 $state['event'] = ['id' => $id, 'issued_at' => now()->timestamp, 'instance' => $forecast['leader'], 'code' => $code, 'severity' => $level, 'title' => $title, 'message' => $message];
-                $user->notifications()->create(['id' => $id, 'type' => CommercialNotice::class, 'data' => compact('title', 'message', 'code') + ['severity' => $level]]);
-                DB::afterCommit(function () use ($user, $preference, $title, $message) {
+                $user->notifications()->create(['id' => $id, 'type' => CommercialNotice::class, 'data' => compact('title', 'message', 'code') + ['severity' => $level, 'mandatory_mail' => ! $preference]]);
+                DB::afterCommit(function () use ($user, $preference, $title, $message, $id) {
                     if (! $preference || $this->subscribed($user, $preference)) {
-                        CommercialNotice::sendSafely($user, $title, $message, mailOnly: true);
+                        CommercialNotice::sendSafely($user, $title, $message, mailOnly: true, deliveryKey: "mail:{$user->getKey()}:$id");
                     }
                 });
             }

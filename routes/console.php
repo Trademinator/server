@@ -2,6 +2,8 @@
 
 use App\Console\Commands\ImportKrakenHistory;
 use App\Domain\Commercial\AccountClosure;
+use App\Domain\Commercial\CommercialHealth;
+use App\Domain\Commercial\CommercialMonitor;
 use App\Domain\Commercial\CreditLedger;
 use App\Domain\Commercial\PaidAvailability;
 use App\Domain\Intelligence\WeeklyTournament;
@@ -27,6 +29,11 @@ $scheduleArtisan = static fn (string $command) => Schedule::exec(sprintf(
     ConsoleApplication::artisanBinary(),
     $command,
 ));
+
+Artisan::command('trademinator:commercial-monitor', function (CommercialMonitor $monitor) {
+    $monitor->schedule();
+})->purpose('Run health checks and queue due commercial audits');
+$scheduleArtisan('trademinator:commercial-monitor')->everyMinute()->onOneServer()->withoutOverlapping(5)->runInBackground();
 
 $scheduleArtisan('trademinator:commercial-payments')
     ->everyMinute()->onOneServer()->withoutOverlapping(10)->runInBackground();
@@ -135,6 +142,7 @@ $scheduleArtisan('trademinator:commercial-finance --full')->dailyAt('03:15')->ti
 Artisan::command('trademinator:commercial-availability', function (PaidAvailability $availability) {
     $availability->sample();
     $availability->reconcile();
+    CommercialHealth::beat('availability');
 })->purpose('Sample Action intelligence availability and review completed paid hours');
 $scheduleArtisan('trademinator:commercial-availability')->everyMinute()->onOneServer()->withoutOverlapping(5)->runInBackground();
 

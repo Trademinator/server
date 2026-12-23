@@ -99,6 +99,10 @@ final class Reconciliation
             }
             $purchase = $this->subscriptions->recoverPayment($user, $id, $receipt);
             $this->invoices->issue($purchase);
+            // Only a fresh, validated capture can clear these transient discrepancies.
+            DB::table('commercial_finance_reviews')->where('purchase_id', $id)->whereNull('resolved_at')
+                ->whereIn('reason', ['captured_amount_or_currency_mismatch', 'confirmed_payment_no_longer_captured'])
+                ->update(['resolution' => 'Automatically verified capture '.$observation->id, 'resolved_at' => now('UTC'), 'updated_at' => now('UTC')]);
             if ($reversed > 0 && $receipt['amount_minor'] > 0) {
                 $quantity = (int) bcdiv(bcadd(bcmul((string) $purchase->credits, (string) $reversed, 0), (string) ($receipt['amount_minor'] - 1), 0), (string) $receipt['amount_minor'], 0);
                 $this->ledger->revokePurchase($user, $purchase->credit_entry_id, $quantity, 'provider-reversal:'.$id.':'.$quantity);
@@ -262,6 +266,8 @@ final class Reconciliation
     {
         $encoded = json_encode($evidence, JSON_THROW_ON_ERROR);
         $id = hash('sha256', $purchaseId.':'.$reason.':'.$encoded);
+        DB::table('commercial_finance_reviews')->where('id', $id)->where('resolution', 'like', 'Automatically verified capture %')
+            ->whereNull('actor_id')->update(['resolved_at' => null, 'resolution' => null, 'updated_at' => now('UTC')]);
         DB::table('commercial_finance_reviews')->insertOrIgnore(['id' => $id, 'purchase_id' => $purchaseId, 'reason' => $reason,
             'evidence' => $encoded, 'created_at' => now('UTC'), 'updated_at' => now('UTC')]);
     }

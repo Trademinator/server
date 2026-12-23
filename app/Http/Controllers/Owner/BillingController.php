@@ -33,7 +33,11 @@ final class BillingController extends Controller
         return view('owner.commercial.billing', ['documents' => $documents, 'environment' => $environment,
             'settings' => $settings, 'issuer' => json_decode($settings->issuer, true),
             'rules' => DB::table('commercial_tax_rules')->orderByDesc('effective_at')->limit(100)->get(),
-            'reviews' => DB::table('commercial_finance_reviews')->whereNull('resolved_at')->orderBy('created_at')->limit(100)->get(),
+            'reviews' => DB::table('commercial_finance_reviews')->whereNull('resolved_at')
+                ->where(fn ($q) => $q->whereNull('purchase_id')->orWhereExists(fn ($d) => $d->selectRaw('1')->from('commercial_diagnostics')
+                    ->whereColumn('reference', 'commercial_finance_reviews.purchase_id')->where('category', 'payments')->where('status', 'review'))
+                    ->orWhereNotExists(fn ($p) => $p->selectRaw('1')->from('commercial_credit_purchases')->whereColumn('id', 'commercial_finance_reviews.purchase_id')))
+                ->orderBy('created_at')->limit(100)->get(),
             'refunds' => DB::table('commercial_refund_requests')->orderByDesc('created_at')->limit(100)->get(),
             'disputes' => DB::table('commercial_disputes')->where('environment', $environment)->orderByDesc('updated_at')->limit(100)->get()]);
     }

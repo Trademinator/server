@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Domain\Commercial\CommercialHealth;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -17,12 +18,14 @@ final class CommercialNotice extends Notification implements ShouldQueue
 
     public array $backoff = [60, 300, 1800];
 
-    public static function sendSafely(User $user, string $title, string $message, bool $mailOnly = false): void
+    public static function sendSafely(User $user, string $title, string $message, bool $mailOnly = false, ?string $deliveryKey = null): void
     {
-        DB::afterCommit(function () use ($user, $title, $message, $mailOnly) {
+        DB::afterCommit(function () use ($user, $title, $message, $mailOnly, $deliveryKey) {
             try {
-                $user->notify((new self($title, $message, $mailOnly))->onQueue('commercial'));
+                self::track($deliveryKey, 'queued');
+                $user->notify((new self($title, $message, $mailOnly, $deliveryKey))->onQueue('commercial'));
             } catch (\Throwable $error) {
+                self::track($deliveryKey, 'failed');
                 report($error);
             }
         });
@@ -30,12 +33,25 @@ final class CommercialNotice extends Notification implements ShouldQueue
 
     public function failed(\Throwable $error): void
     {
+        self::track($this->deliveryKey ?? null, 'failed');
         logger()->error('Commercial notice delivery failed', ['notice_id' => $this->id, 'exception_type' => $error::class]);
     }
 
-    public function __construct(public readonly string $title, public readonly string $message, public readonly bool $mailOnly = false)
+    public function __construct(public readonly string $title, public readonly string $message, public readonly bool $mailOnly = false, public readonly ?string $deliveryKey = null)
     {
         $this->afterCommit();
+    }
+
+    public static function track(?string $key, string $state): void
+    {
+        if (! $key) {
+            return;
+        }
+        try {
+            CommercialHealth::beat($key, $state);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     public function via(object $notifiable): array

@@ -155,6 +155,115 @@ final class MarketHours
         });
     }
 
+    /** Only ordinary authenticated reads can request early verification. A busy
+     * renewer permits a bounded provisional response, never a new paid term. */
+    public function boundary(User $user, string $instance): void
+    {
+        if (! Str::isUuid($instance)) {
+            return;
+        }
+        $now = CarbonImmutable::now('UTC');
+        if ($now->minute !== 0 && ! ($now->minute === 1 && $now->second === 0)) {
+            return;
+        }
+        if (! DB::table('commercial_market_access')->where('user_id', $user->getKey())->where('instance_id', $instance)
+            ->where('state', 'active')->whereBetween('paid_until', [$now->subSeconds(60), $now])->exists()) {
+            return;
+        }
+        $lock = null;
+        try {
+            $lock = Emergency::store()->lock('commercial:renew:'.$user->getKey(), 65);
+            $busy = ! $lock->get();
+        } catch (\Throwable) {
+            $busy = false;
+            $lock = null;
+        }
+        if (! $busy) {
+            try {
+                $this->renew($user);
+            } finally {
+                if ($lock) {
+                    try {
+                        $lock->release();
+                    } catch (\Throwable) {
+                    }
+                }
+            }
+
+            return;
+        }
+        if ($now->timestamp % 3600 >= 3) {
+            return;
+        }
+        $fallback = $this->fallbackIdentity($user);
+        if (! $fallback && CommercialSettings::creditsStarted()) {
+            return;
+        }
+        $balance = $this->ledger->balance($user);
+        if ($balance <= 0) {
+            return;
+        }
+        $due = $this->renewable($user, $fallback, $now, false)->filter(fn ($r) => ! $r->paid_until || CarbonImmutable::parse($r->paid_until, 'UTC')->lte($now))->take($balance);
+        $funded = $this->fundedAt($user, $due, $now);
+        $proof = $this->continuityProof($user, $due, $now);
+        foreach ($due->values() as $index => $row) {
+            if ($row->instance_id === $instance && $this->continuous($row, $now, $funded, $proof, $index)) {
+                request()->attributes->set('renewal_pending', true);
+                request()->attributes->set('provisional:'.$row->id, $now->startOfHour()->addSeconds(3));
+            }
+        }
+    }
+
+    private function continuityProof(User $user, Collection $due, CarbonImmutable $now): array
+    {
+        $end = $now->startOfHour();
+        if ($now->gt($end->addSeconds(60)) || $due->isEmpty()) {
+            return [[], [], 0];
+        }
+        $prior = DB::table('commercial_market_terms')->whereIn('access_id', $due->pluck('id'))->where('ends_at', $end)->pluck('access_id')->flip()->all();
+        $blocks = DB::table('emergency_controls')->where(fn ($q) => $q->whereNull('user_id')->orWhere('user_id', $user->getKey()))
+            ->where('created_at', '<=', $now)->where(fn ($q) => $q->whereNull('released_at')->orWhere('released_at', '>', $end))
+            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', $end))->get()->map(fn ($r) => (array) $r)->all();
+        $opening = DB::table('commercial_credit_entries')->where('user_id', $user->getKey())->where('created_at', '<=', $end->format('Y-m-d H:i:s.u'))->orderByDesc('sequence')->value('balance_after');
+
+        return [$prior, $blocks, (int) $opening];
+    }
+
+    private function continuous(object $row, CarbonImmutable $now, ?CarbonImmutable $fundedAt, array $proof, int $index): bool
+    {
+        if (! $row->paid_until) {
+            return false;
+        }
+        $end = CarbonImmutable::parse($row->paid_until, 'UTC');
+        if (! $end->equalTo($now->startOfHour()) || $now->gt($end->addSeconds(60)) || $fundedAt?->gt($end)
+           || CarbonImmutable::parse($row->updated_at, 'UTC')->gt($end)) {
+            return false;
+        }
+
+        return isset($proof[0][$row->id]) && $proof[2] > $index
+            && ! Emergency::blocked($proof[1], $row->exchange_class, $row->symbol, $row->instance_id, true);
+    }
+
+    public function scheduledRenew(User $user): int
+    {
+        try {
+            $lock = Emergency::store()->lock('commercial:renew:'.$user->getKey(), 65);
+            if (! $lock->get()) {
+                return 0;
+            }
+        } catch (\Throwable) {
+            return $this->renew($user);
+        }
+        try {
+            return $this->renew($user);
+        } finally {
+            try {
+                $lock->release();
+            } catch (\Throwable) {
+            }
+        }
+    }
+
     public function renew(User $user): int
     {
         return $this->locked($user, fn (): int => $this->renewLocked($user, CarbonImmutable::now('UTC')));
@@ -205,6 +314,14 @@ final class MarketHours
                 $paid = $row->paid_until !== null && CarbonImmutable::parse($row->paid_until, 'UTC')->gt($now);
                 $owned = $row->instance_id === $instanceId;
                 $active = ! Emergency::blocked($rules, $row->exchange_class, $row->symbol, $instanceId) && $enabled && $sub !== null && $row->state === 'active' && $owned;
+                $until = $row->paid_until === null ? null : CarbonImmutable::parse($row->paid_until, 'UTC');
+                $pending = request()->attributes->get('provisional:'.$row->id);
+                $provisional = ! $paid && $active && $pending && $pending->gt($now) && $balance > 0 && ! Emergency::blocked($rules, $row->exchange_class, $row->symbol, $instanceId, true);
+                if ($provisional) {
+                    $until = $pending;
+                    $paid = true;
+                    request()->attributes->set('provisional_deadline', $pending);
+                }
                 $free = ! $paid && $balance === 0 && $row->identity_hash === $fallback;
                 $online = $this->presence->online($instances->get($row->instance_id), $now);
 
@@ -212,7 +329,7 @@ final class MarketHours
                     'id' => $row->id, 'subscription_id' => $sub?->market_subscription_id,
                     'exchange' => $row->exchange_class, 'symbol' => $row->symbol, 'state' => $row->state,
                     'owned_by_this_instance' => $owned, 'priority' => $fallback !== null ? $index : ($row->priority === null ? null : (int) $row->priority),
-                    'paid_until' => $row->paid_until === null ? null : CarbonImmutable::parse($row->paid_until, 'UTC')->toIso8601ZuluString(),
+                    'paid_until' => $until?->toIso8601ZuluString(), 'provisional' => (bool) $provisional,
                     'paid' => $paid, 'free_fallback' => $free, 'online' => $online,
                     'renewal_enabled' => ! Emergency::blocked($rules, $row->exchange_class, $row->symbol, $row->instance_id, true) && $enabled && $sub !== null && $row->state === 'active' && $online,
                     'permissions' => [
@@ -228,14 +345,16 @@ final class MarketHours
     private function renewable(User $user, ?string $fallback, CarbonImmutable $now, bool $lock): Collection
     {
         $subscriptions = $this->subscriptions($user)->where('s.active', true)->whereNull('r.id')->get();
-        $identities = array_fill_keys($subscriptions->map(fn (object $s): string => $this->identity($user, $s->exchange_class, $s->symbol))->all(), true);
+        $identities = $subscriptions->mapWithKeys(fn ($s) => [$this->identity($user, $s->exchange_class, $s->symbol) => $s->market_subscription_id])->all();
         $instances = DB::table('commercial_client_instances')->where('user_id', $user->getKey())->get()->keyBy('instance_id');
         $rules = Emergency::rules($user->getKey());
 
         return $this->ordered($user, $fallback, $lock)->filter(fn (object $row): bool => ! Emergency::blocked($rules, $row->exchange_class, $row->symbol, $row->instance_id, true) && $row->state === 'active'
             && isset($identities[$row->identity_hash])
             && $this->presence->online($instances->get($row->instance_id), $now)
-        );
+        )->each(function ($row) use ($identities) {
+            $row->subscription_id = $identities[$row->identity_hash];
+        });
 
     }
 
@@ -305,18 +424,30 @@ final class MarketHours
             ->filter(fn ($row) => $row->paid_until === null || CarbonImmutable::parse($row->paid_until, 'UTC')->lte($now))->take($balance);
         $fundedAt = $this->fundedAt($user, $due, $now);
         $charged = 0;
+        if ($due->isEmpty()) {
+            return 0;
+        }
+        $revision = Emergency::version();
+        $proof = $this->continuityProof($user, $due, $now);
+        $seen = DB::table('commercial_client_instances')->where('user_id', $user->getKey())->pluck('last_seen_at', 'instance_id');
         foreach ($due as $row) {
             [$bonus,$end] = $this->term($row, $now, $fundedAt, $activationId);
+            $continuous = ! $bonus && $activationId !== $row->id && $this->continuous($row, $now, $fundedAt, $proof, $charged);
+            $start = $continuous ? $now->startOfHour() : $now;
+            $termId = (string) Str::uuid7();
             $entry = $this->ledger->debit($user, 'market-hour:'.$row->id.':'.$end->getTimestamp(), 1,
                 'Intelligence '.$row->exchange_class.' '.$row->symbol.' through '.$end->toIso8601ZuluString());
             DB::table('commercial_market_terms')->insert([
-                'id' => (string) Str::uuid7(), 'access_id' => $row->id, 'entry_id' => $entry->id,
-                'starts_at' => $now, 'paid_hour_starts_at' => $bonus ? $end->subHour() : $now,
+                'id' => $termId, 'access_id' => $row->id, 'entry_id' => $entry->id,
+                'starts_at' => $start, 'paid_hour_starts_at' => $bonus ? $end->subHour() : $start,
                 'ends_at' => $end, 'activation_bonus' => $bonus, 'created_at' => $now,
             ]);
             DB::table('commercial_market_access')->where('id', $row->id)->update([
                 'paid_until' => $end, 'last_bonus_at' => $bonus ? $now : $row->last_bonus_at, 'updated_at' => $now,
             ]);
+            DB::table('commercial_renewal_evidence')->insert(['term_id' => $termId, 'access_state' => $row->state, 'subscription_id' => $row->subscription_id, 'instance_id' => $row->instance_id, 'executed_at' => $now->format('Y-m-d H:i:s.u'),
+                'last_seen_at' => $seen[$row->instance_id], 'previous_end' => $row->paid_until, 'continuous' => $continuous, 'position' => $charged + 1, 'opening' => $balance,
+                'fallback' => $fallback === $row->identity_hash, 'policy_revision' => $revision, 'bonus_window' => config('commercial.activation_bonus_window_seconds'), 'offline_grace' => config('commercial.offline_grace_seconds')]);
             $charged++;
         }
 

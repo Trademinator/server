@@ -8,6 +8,7 @@ use App\Domain\Commercial\ClientQuota;
 use App\Domain\Commercial\CommercialEntitlements;
 use App\Domain\Commercial\CommercialSettings;
 use App\Domain\Commercial\Emergency;
+use App\Domain\Commercial\MarketHours;
 use App\Domain\Operations\ActionContext;
 use App\Models\ClientApiKey;
 use Closure;
@@ -99,6 +100,9 @@ final class AuthenticateClientApiKey
                 return $reply($this->error($denied['action'], 'Restricted by Server policy.', Emergency::ACTIONS[$denied['action']]));
             }
         }
+        if ($request->isMethod('GET') && is_string($instance) && ($request->is('*/commercial', '*/markets', '*/markets/*')) && ! $request->is('*/reports', '*/settings', '*/claim', '*/state')) {
+            app(MarketHours::class)->boundary($key->user, $instance);
+        }
         if ($market && CommercialSettings::creditsStarted() && ! $request->is('*/claim', '*/settings')) {
             $allowed = app(CommercialEntitlements::class)->marketIds($key->user);
             if ($allowed !== null && ! in_array($market->market_id, $allowed, true)) {
@@ -112,7 +116,7 @@ final class AuthenticateClientApiKey
         }
 
         $instanceId = $request->header('X-Trademinator-Instance');
-        if (is_string($instanceId) && Str::isUuid($instanceId)) {
+        if (! $request->attributes->get('renewal_pending') && is_string($instanceId) && Str::isUuid($instanceId)) {
             app(ClientPresence::class)->touch($key->user, $instanceId);
         }
 

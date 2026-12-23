@@ -60,6 +60,50 @@ final class PaidAvailability
             }, 't.id', 'id');
     }
 
+    public function eligible(object $term): bool
+    {
+        $start = CarbonImmutable::parse($term->paid_hour_starts_at, 'UTC');
+        $end = CarbonImmutable::parse($term->ends_at, 'UTC');
+        if (! $term->market_id || ! $start->eq($start->startOfMinute()) || ! $start->addHour()->eq($end) || $end->isFuture()) {
+            return false;
+        }
+        $samples = DB::table('commercial_availability')->where('market_id', $term->market_id)
+            ->where('minute', '>=', $start)->where('minute', '<', $end)->orderBy('minute')->get();
+        if ($samples->count() !== 60 || $samples->pluck('period')->unique()->count() !== 1) {
+            return false;
+        }
+        foreach ($samples as $offset => $sample) {
+            if ($sample->available || ! $start->addMinutes($offset)->eq($sample->minute)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public function recover(User $user, string $termId): bool
+    {
+        return DB::transaction(function () use ($user, $termId) {
+            $user = User::whereKey($user->getKey())->lockForUpdate()->firstOrFail();
+            if ($user->suspended_at || $user->commercial_closed_at || Emergency::frozen($user->getKey())) {
+                return false;
+            }
+            $term = $this->terms()->where('a.user_id', $user->getKey())->where('t.id', $termId)->first(['t.*', 'm.market_id']);
+            $key = 'outage:'.$termId;
+            if (! $term || ! $this->eligible($term) || DB::table('commercial_credit_entries')->where('operation_key', $key)->orWhere('reverses_entry_id', $term->entry_id)->exists()) {
+                return false;
+            }
+            if (! DB::table('commercial_credit_entries')->where('user_id', $user->getKey())->where('id', $term->entry_id)->where('kind', 'debit')->where('delta', -1)->exists()) {
+                return false;
+            }
+            $this->ledger->issue($user, $key, 1, ['origin' => 'compensation', 'reference' => $key], 'Full paid hour without Action intelligence');
+            DB::table('commercial_term_reviews')->insertOrIgnore(['term_id' => $termId, 'result' => 'compensated', 'reviewed_at' => now('UTC')]);
+            CommercialMonitor::record($user->getKey(), 'recover_outage', $termId, ['credits' => 1]);
+
+            return true;
+        }, 3);
+    }
+
     private function review(object $term): void
     {
         if (DB::table('commercial_credit_entries')->where('reverses_entry_id', $term->entry_id)->exists()) {
@@ -75,7 +119,7 @@ final class PaidAvailability
         $result = 'insufficient_evidence';
         if ($samples->healthy) {
             $result = 'available';
-        } elseif ($start->addHour()->equalTo($end) && (int) $samples->total === 60 && (int) $samples->periods === 1) {
+        } elseif ($this->eligible($term)) {
             $user = User::findOrFail($term->user_id);
             $key = 'outage:'.$term->id;
             $this->ledger->issue($user, $key, 1, ['origin' => 'compensation', 'reference' => $key], 'Full paid hour without Action intelligence');

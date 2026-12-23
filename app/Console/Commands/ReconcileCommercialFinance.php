@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Domain\Commercial\Billing\Reconciliation;
+use App\Domain\Commercial\CommercialHealth;
 use Illuminate\Console\Command;
 
 final class ReconcileCommercialFinance extends Command
@@ -15,6 +16,8 @@ final class ReconcileCommercialFinance extends Command
     {
         $count = $reconciliation->dispatch((bool) $this->option('full'));
         $this->info('Queued '.$count.' purchases for financial reconciliation.');
+
+        CommercialHealth::beat('finance');
 
         return self::SUCCESS;
     }

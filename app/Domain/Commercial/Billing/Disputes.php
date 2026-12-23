@@ -24,6 +24,16 @@ final class Disputes
             foreach ($disputes as $dispute) {
                 $id = hash('sha256', $receipt['provider'].':'.$receipt['environment'].':'.$dispute['reference']);
                 $previous = DB::table('commercial_disputes')->where('id', $id)->first();
+                if ($previous && $previous->purchase_id === $purchase->id && $previous->user_id === $user->getKey() && $previous->status === $dispute['status']) {
+                    if ($previous->status === 'active') {
+                        $this->freeze($user);
+                    }
+                    if ($previous->status === 'buyer_won') {
+                        $this->close($user);
+                    }
+
+                    continue;
+                }
                 if ($previous?->status === $dispute['status'] || ($previous && $previous->status !== 'active' && $dispute['status'] === 'active')) {
                     continue;
                 }
@@ -48,7 +58,17 @@ final class Disputes
     {
         $user = $user->fresh();
         $hold = DB::table('commercial_dispute_holds')->where('user_id', $user->getKey())->first();
-        if ($user->commercial_closed_at || ($hold && ! $hold->resolved_at)) {
+        if ($user->commercial_closed_at) {
+            return;
+        }
+        if ($hold && ! $hold->resolved_at) {
+            if (! $user->suspended_at) {
+                DB::table('users')->where('user_id', $user->getKey())->update(['suspended_at' => now('UTC')]);
+            }
+            foreach (Emergency::missingDisputeControls($user->getKey()) as $action) {
+                Emergency::issue($user->getKey(), $action, 'PAYMENT_DISPUTE_OPENED', source: 'dispute');
+            }
+
             return;
         }
         Emergency::suspend($user->getKey(), 'PAYMENT_DISPUTE_OPENED', 'dispute');

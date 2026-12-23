@@ -69,6 +69,12 @@ final class ClientCreditResponse
                 return response()->json(['status' => 503, 'error' => ['code' => 'policy_unavailable']], 503, ['Cache-Control' => 'private, no-store', 'Retry-After' => 15]);
             }
         }
+        if ($response->getStatusCode() === 200 && ($deadline = $request->attributes->get('provisional_deadline'))) {
+            if (now('UTC')->gte($deadline)) {
+                return response()->json(['status' => 409, 'error' => ['code' => 'RECHECK_RENEWAL']], 409, ['Cache-Control' => 'private, no-store']);
+            }
+            $data['meta']['provisional_until'] = $deadline->toIso8601ZuluString();
+        }
         $response->setData($data);
         $response->headers->set('Cache-Control', 'private, no-store');
         $response->headers->set('X-Trademinator-API-Version', '1');

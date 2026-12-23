@@ -316,6 +316,42 @@ final class RecurringSubscriptions
         }
     }
 
+    /** Restore only the unambiguous next future date of an unchanged, paid cycle. */
+    public function recoverSchedule(User $user, string $id): bool
+    {
+        return $this->accounts->locked($user, function () use ($user, $id) {
+            $current = $this->current($user);
+            $person = $user->fresh();
+            if (! $current || $current->id !== $id || $current->status !== 'active' || $person->suspended_at || $person->commercial_closed_at || Emergency::frozen($user->getKey())) {
+                return false;
+            }
+            $purchase = DB::table('commercial_credit_purchases as p')->join('commercial_money_states as m', 'm.purchase_id', '=', 'p.id')
+                ->where('p.subscription_id', $id)->where('p.user_id', $user->getKey())->where('p.status', 'confirmed')
+                ->where('p.subscription_revision', $current->revision - 1)->where('m.status', 'captured')->where('m.reversed_minor', 0)
+                ->select('p.*', 'm.reference', 'm.amount_minor as captured', 'm.currency as unit')->get();
+            if ($purchase->count() !== 1) {
+                return false;
+            }
+            $p = $purchase->first();
+            $receipt = json_decode($p->receipt, true, flags: JSON_THROW_ON_ERROR);
+            if (! $p->credit_entry_id || $p->reference !== $receipt['reference'] || $p->captured != ($p->total_minor ?? $p->amount_minor) || $p->unit !== $p->currency) {
+                return false;
+            }
+            if ($p->kind === 'renewal' && (! $current->anniversary_at || ! $p->scheduled_for)) {
+                return false;
+            }
+            $anchor = CarbonImmutable::parse($p->kind === 'renewal' ? $current->anniversary_at : $receipt['occurred_at'], 'UTC')->utc();
+            $cycle = $p->kind === 'renewal' ? CarbonImmutable::parse($p->scheduled_for, 'UTC') : $anchor;
+            $next = $this->nextAnniversary($cycle, $anchor);
+            if (! $next->isFuture() || ($current->next_renewal_at && CarbonImmutable::parse($current->next_renewal_at, 'UTC')->gte($anchor))) {
+                return false;
+            }
+            $this->save($user, ['anniversary_at' => $anchor, 'anniversary_day' => $anchor->day, 'next_renewal_at' => $next]);
+
+            return true;
+        });
+    }
+
     private function nextAnniversary(CarbonImmutable $cycle, CarbonImmutable $anchor): CarbonImmutable
     {
         $next = $cycle->startOfMonth()->addMonth();

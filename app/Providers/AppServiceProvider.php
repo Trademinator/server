@@ -44,6 +44,9 @@ class AppServiceProvider extends ServiceProvider
     {
         Event::listen(NotificationSent::class, function ($event) {
             if ($event->notification instanceof CommercialNotice || $event->notification instanceof CommercialInvoice) {
+                if ($event->channel === 'mail') {
+                    CommercialNotice::track($event->notification->deliveryKey ?? null, 'sent');
+                }
                 logger()->info('Commercial notification sent', ['notice_id' => $event->notification->id, 'channel' => $event->channel]);
             }
         });
