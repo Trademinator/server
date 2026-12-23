@@ -147,7 +147,7 @@ it('allows risk settings to be stored for an inactive subscription without makin
 
     $this->withToken($secret)
         ->getJson('/api/v1/client/markets/'.$subscription->getKey())
-        ->assertOk()->assertJsonPath('market.active', false);
+        ->assertStatus(409)->assertJsonPath('error.code', 'MARKET_INACTIVE')->assertJsonMissingPath('market');
 
     $this->withToken($secret)
         ->postJson('/api/v1/client/markets/'.$subscription->getKey().'/decision', [

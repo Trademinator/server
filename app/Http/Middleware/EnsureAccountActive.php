@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Domain\Commercial\Emergency;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -23,6 +24,11 @@ class EnsureAccountActive
                 $request->session()->regenerateToken();
             }
             abort(403, 'This account is suspended.');
+        }
+
+        if ($request->user() && ! $request->is('owner/*', 'logout', 'subscription', 'subscription/*', 'settings/*', 'user/*', 'confirm-password', 'login', 'register', 'email/*', 'password/*')) {
+            $rules = Emergency::rules($request->user()->getKey());
+            abort_if(Emergency::blocked($rules), 403, 'Access restricted by Server policy.');
         }
 
         return $next($request);

@@ -9,6 +9,7 @@ use App\Domain\Intelligence\ModelStore;
 use App\Domain\Intelligence\SignalJournal;
 use App\Domain\Intelligence\WeeklyTournament;
 use App\Domain\Research\DatasetStore;
+use App\Jobs\RecordMarketSignal;
 use App\Models\ClientApiKey;
 use App\Models\ClientMarketSetting;
 use App\Models\Exchange;
@@ -125,7 +126,12 @@ function drainAcceptanceQueue(string $run, bool $interrupt): void
         ->and((int) $steps->max('elapsed_ms'))->toBeLessThan(1000 * DistributedTournament::JOB_TIMEOUT)
         ->and((int) $steps->max('peak_memory_mib'))->toBeGreaterThan(0)->toBeLessThanOrEqual(512);
     expect(DB::table('tournament_evaluated_fits')->where('run_id', $run)->count())->toBe(8);
-    test()->assertDatabaseEmpty('jobs');
+    // Promotion can wake the independent signal worker. Leave its job queued.
+    test()->assertDatabaseMissing('jobs', ['queue' => 'tournament']);
+    foreach (DB::table('jobs')->get(['queue', 'payload']) as $pending) {
+        expect($pending->queue)->toBe(config('intelligence.signals.queue'))
+            ->and(json_decode($pending->payload, true, flags: JSON_THROW_ON_ERROR)['displayName'])->toBe(RecordMarketSignal::class);
+    }
     test()->assertDatabaseEmpty('failed_jobs');
 }
 

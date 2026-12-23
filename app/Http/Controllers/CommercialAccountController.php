@@ -6,6 +6,7 @@ use App\Domain\Commercial\BillingCurrencies;
 use App\Domain\Commercial\CommercialAccounts;
 use App\Domain\Commercial\CommercialEntitlements;
 use App\Domain\Commercial\CommercialSettings;
+use App\Domain\Commercial\CreditCoverage;
 use App\Domain\Commercial\CreditLedger;
 use App\Domain\Commercial\CreditPackages;
 use App\Domain\Commercial\MarketHours;
@@ -93,6 +94,7 @@ final class CommercialAccountController extends Controller
             ->first(['provider', 'environment', 'status', 'subscription_id']);
 
         return view('commercial.account', [
+            'coverage' => app(CreditCoverage::class)->forecast($user),
             'paymentAgreement' => $paymentAgreement,
             'paymentAuthorizationCurrent' => $paymentAgreement && $paymentAgreement->subscription_id === $recurringSubscription?->id
                 && app(ProviderSettings::class)->mayCharge($paymentAgreement->provider, $paymentAgreement->environment, $recurringSubscription->currency),

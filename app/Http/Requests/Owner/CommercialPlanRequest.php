@@ -9,6 +9,11 @@ use Illuminate\Validation\ValidationException;
 
 final class CommercialPlanRequest extends FormRequest
 {
+    public function attributes(): array
+    {
+        return ['market_slots' => 'market limit'];
+    }
+
     public function authorize(): bool
     {
         return $this->user()?->can('manage-server') ?? false;

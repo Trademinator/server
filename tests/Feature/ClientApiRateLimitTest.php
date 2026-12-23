@@ -83,11 +83,11 @@ it('returns 429 at the settings and paper write limits without spending the infe
     $this->getJson('/api/v1/client/markets')->assertOk();
 });
 
-it('counts report writes once toward the shared global limit and returns 429 after 120 mixed requests', function () {
+it('keeps reports independent of general traffic and limits the 121st report', function () {
     $this->freezeTime();
     $this->withToken(clientRateLimitBearer(User::factory()->create()));
 
-    for ($request = 0; $request < 100; $request++) {
+    for ($request = 0; $request < 120; $request++) {
         $this->postJson(clientRateLimitMarketPath('reports'))->assertNotFound();
     }
     for ($request = 0; $request < 20; $request++) {

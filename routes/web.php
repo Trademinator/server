@@ -23,6 +23,7 @@ use App\Http\Controllers\Owner\CommercialController;
 use App\Http\Controllers\Owner\CommercialGrantController;
 use App\Http\Controllers\Owner\CommercialPlanController;
 use App\Http\Controllers\Owner\CreditPackageController;
+use App\Http\Controllers\Owner\EmergencyController;
 use App\Http\Controllers\Owner\FailedJobController;
 use App\Http\Controllers\Owner\HistoryRecoveryController;
 use App\Http\Controllers\Owner\KnowledgeActionController;
@@ -146,6 +147,8 @@ Route::prefix('human-training')->name('human-training.')->middleware(['auth', 'v
 
 Route::prefix('owner')->name('owner.')->middleware(['auth', 'verified', 'server-owner', 'throttle:60,1'])->group(function () {
     Route::prefix('commercial')->name('commercial.')->middleware('password.confirm')->group(function (): void {
+        Route::get('emergency', [EmergencyController::class, 'index'])->name('emergency');
+        Route::post('emergency', [EmergencyController::class, 'save'])->name('emergency.save');
         Route::get('credits', [CreditReportController::class, 'owner'])->name('credits');
         Route::post('credits/grant', [CreditCampaignController::class, 'grant'])->name('credits.grant');
         Route::post('credits/campaigns', [CreditCampaignController::class, 'create'])->name('credits.create');

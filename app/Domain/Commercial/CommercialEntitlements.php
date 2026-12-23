@@ -119,6 +119,10 @@ final class CommercialEntitlements implements MarketSubscriptionEntitlement
         if ($user->suspended_at !== null || ! $user->hasVerifiedEmail()) {
             return [];
         }
+        $rules = Emergency::rules($user->getKey());
+        if (Emergency::blocked($rules, null, null, request()->header('X-Trademinator-Instance'))) {
+            return [];
+        }
         try {
             $instance = request()->header('X-Trademinator-Instance');
             if ($instance !== null) {

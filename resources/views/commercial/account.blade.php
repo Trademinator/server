@@ -28,6 +28,26 @@
             @endif
         </header>
         <div class="pair-guide">
+            @if ($coverage['renewing'])
+                <section class="guide-notice" aria-label="{{ __('Paid market coverage') }}">
+                    <h2>{{ __('Estimated paid market coverage') }}</h2>
+                    <p>{{ __(':credits credits available for :count renewing markets.', ['credits'=>number_format($coverage['balance']), 'count'=>$coverage['renewing']]) }}</p>
+                    @foreach (['first_at'=>'First loss of paid access','last_at'=>'End of all paid access'] as $field=>$label)
+                        <p>{{ __($label) }} ·
+                        @if ($coverage[$field] === null) {{ __('Beyond forecast range') }}
+                        @elseif ($coverage[$field] <= time()) {{ __('Already reached') }}
+                        @else <x-display-time :value="\Carbon\CarbonImmutable::createFromTimestampUTC($coverage[$field])" />
+                        @endif
+                        </p>
+                    @endforeach
+                    @if ($coverage['affected'])
+                        <p>{{ __('Markets affected at first loss') }} · {{ $coverage['affected'] }} · {{ $coverage['first_market'] }}</p>
+                    @endif
+                    <small>{{ __('Assumes unchanged market activity and excludes future purchases.') }}</small>
+                </section>
+            @else
+                <p>{{ __('No paid coverage forecast available.') }}</p>
+            @endif
             @if (session('status'))
                 <p role="status" class="guide-notice">{{ session('status') }}</p>
             @endif
@@ -46,7 +66,7 @@
             @else
             <div class="guide-grid">
                 <div class="dashboard-stat">
-                    <span>{{ __('Market slots used') }}</span>
+                    <span>{{ __('Markets in use') }}</span>
                     <strong>{{ $occupied }} / {{ $access['slots'] ?? __('Unlimited') }}</strong>
                     <small>{{ __(':count active markets', ['count' => count($active)]) }} · {{ __(':count pending', ['count' => $pending->count()]) }}</small>
                 </div>
@@ -79,11 +99,11 @@
                         <article class="dashboard-attention-row">
                             <h3>{{ $item->class }} · {{ $item->symbol }}</h3>
                             @if ($item->current_market_id)
-                                <p>{{ __('Active in this slot') }} · {{ $active[$item->current_market_id] ?? __('Unavailable') }}</p>
+                                <p>{{ __('Current market') }} · {{ $active[$item->current_market_id] ?? __('Unavailable') }}</p>
                             @endif
                             @if ($item->ready_at && $item->deadline_at && now()->lt($item->deadline_at))
                                 <p>{{ __('Ready. Confirm before') }} <x-display-time :value="$item->deadline_at" /></p>
-                                <p class="guide-help">{{ __('Confirming switches this slot. It does not authorize the Client to trade.') }}</p>
+                                <p class="guide-help">{{ __('Confirming replaces the current market. It does not authorize the Client to trade.') }}</p>
                             @elseif ($item->deadline_at && now()->gte($item->deadline_at))
                                 <p>{{ __('Confirmation expired. The current market stays active.') }}</p>
                             @else
@@ -124,7 +144,7 @@
             @if ($unavailable && $alternatives)
                 <section class="guide-panel">
                     <h2>{{ __('Use a temporary market') }}</h2>
-                    <p class="guide-help">{{ __('While intelligence is unavailable, follow a ready market in the same slot. We will notify you when the original market recovers.') }}</p>
+                    <p class="guide-help">{{ __('While intelligence is unavailable, temporarily follow a ready market. We will notify you when the original market recovers.') }}</p>
                     <x-form method="post" :action="route('subscription.temporary')">
                         <div class="guide-grid">
                             <label>{{ __('Unavailable market') }}
@@ -238,7 +258,7 @@
                     <h2>{{ __('Recent notifications') }}</h2>
                     @foreach ($notices as $notice)
                         <article class="dashboard-attention-row">
-                            <h3>{{ $notice->data['title'] }}</h3>
+                            <h3>@isset($notice->data['severity']){{ ucfirst($notice->data['severity']) }} · @endisset{{ $notice->data['title'] }}</h3>
                             <p>{{ $notice->data['message'] }}</p>
                             <div class="guide-inline">
                                 <x-display-time :value="$notice->created_at" class="guide-help" />

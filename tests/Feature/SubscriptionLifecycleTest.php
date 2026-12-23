@@ -101,7 +101,7 @@ it('applies a selected downgrade and interval switch only on verified renewal', 
     $this->assertDatabaseCount('market_subscriptions', 3);
 });
 
-it('expires exactly once, preserves a changed Free selection and restores the other paid slots through day thirty', function (): void {
+it('expires exactly once, preserves a changed Free selection and restores the previous market selections through day thirty', function (): void {
     $this->travelTo('2027-02-01 12:00 UTC');
     Notification::fake();
     $user = commercialPaidCustomer();

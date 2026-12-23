@@ -51,6 +51,20 @@ beforeEach(function (): void {
     });
 });
 
+it('allows multiple ready markets after credit activation without buying market hours', function (): void {
+    $user = slotCustomer('free');
+    DB::table('commercial_settings')->update(['credits_started_at' => now()]);
+    $first = slotMarket('BTC/USD');
+    $second = slotMarket('ETH/USD');
+    $this->readyMarkets = [$first->getKey(), $second->getKey()];
+
+    expect(assignSlot($user, $first))->toBeTrue()
+        ->and(assignSlot($user, $second))->toBeTrue()
+        ->and(app(MarketSlots::class)->active($user))->toHaveCount(2);
+    $this->assertDatabaseEmpty('commercial_market_terms');
+    $this->assertDatabaseEmpty('commercial_credit_entries');
+});
+
 it('checks capacity atomically and allows ready replacements without spending credits', function (): void {
     $user = slotCustomer('free');
     $a = slotMarket('BTC/USD');

@@ -21,7 +21,7 @@
         @if ($target)
             <div class="owner-grid">
                 <div class="owner-stat"><span>Current access</span><strong>{{ ucfirst($access['slug']) }}</strong><span>{{ $access['unrestricted'] ? 'Unrestricted' : ucfirst($account->type).' account' }}</span></div>
-                <div class="owner-stat"><span>Market capacity</span><strong>{{ $access['slots'] ?? 'Unlimited' }}</strong><span>Slots across all Clients</span></div>
+                <div class="owner-stat"><span>Market capacity</span><strong>{{ $access['slots'] ?? 'Unlimited' }}</strong><span>Across all Clients</span></div>
                 <div class="owner-stat"><span>Remaining onboardings</span><strong>{{ $summary['remaining'] ?? 'Unlimited' }}</strong><span>Resets <x-display-time :value="$summary['reset_at']" /></span></div>
             </div>
             <section class="owner-panel">
@@ -46,7 +46,7 @@
                             <select name="plan_version_id">
                                 <option value="">Custom overrides only</option>
                                 @foreach ($plans as $plan)
-                                    <option value="{{ $plan->id }}">{{ ucfirst($plan->slug) }} · v{{ $plan->version }} · {{ $plan->market_slots }} slots</option>
+                                    <option value="{{ $plan->id }}">{{ ucfirst($plan->slug) }} · v{{ $plan->version }} · {{ $plan->market_slots }} markets</option>
                                 @endforeach
                             </select>
                         </label>
@@ -55,8 +55,8 @@
                     <p class="owner-muted">Leave amounts blank to use the plan limits. Unlimited overrides the amount. Existing paid capacity is preserved. Eligibility never starts trading.</p>
                     <div class="owner-grid">
                         <div>
-                            <label>Market slots<input type="number" name="market_slots" min="1" max="1000000"></label>
-                            <label><input type="checkbox" name="unlimited_slots" value="1" style="display:inline"> Unlimited slots</label>
+                            <label>Market limit<input type="number" name="market_slots" min="1" max="1000000"></label>
+                            <label><input type="checkbox" name="unlimited_slots" value="1" style="display:inline"> Unlimited markets</label>
                         </div>
                         <div>
                             <label>Monthly onboardings<input type="number" name="monthly_onboardings" min="0" max="1000000"></label>
@@ -91,7 +91,7 @@
                                 <tr>
                                     <td>
                                         {{ $grant->slug ? ucfirst($grant->slug).' v'.$grant->version : 'Custom' }} · {{ ucfirst($grant->type) }}
-                                        <small>Slots · {{ $grant->unlimited_slots ? 'Unlimited' : ($grant->market_slots ?? 'Plan') }}</small>
+                                        <small>Market limit · {{ $grant->unlimited_slots ? 'Unlimited' : ($grant->market_slots ?? 'Plan') }}</small>
                                         <small>Onboardings · {{ $grant->unlimited_onboardings ? 'Unlimited' : ($grant->monthly_onboardings ?? 'Plan') }}</small>
                                         <small>Live eligibility · {{ $grant->live_trading === null ? 'Plan' : ($grant->live_trading ? 'Allowed' : 'Disabled') }}</small>
                                     </td>

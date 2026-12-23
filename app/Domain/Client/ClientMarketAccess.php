@@ -2,6 +2,7 @@
 
 namespace App\Domain\Client;
 
+use App\Domain\Commercial\Emergency;
 use App\Models\MarketSubscription;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -36,6 +37,10 @@ final class ClientMarketAccess
     /** A replay can name a pending market as either input, even via another subscription. */
     public function assertReplayAvailable(MarketSubscription $item, string ...$exchanges): void
     {
+        $rules = Emergency::rules($item->user_id);
+        foreach ($exchanges as $venue) {
+            abort_if(Emergency::blocked($rules, $venue, $item->market->symbol, request()->header('X-Trademinator-Instance')) !== null, 403);
+        }
         $pending = $item->pending_target || DB::table('commercial_reservations as r')
             ->join('markets as m', 'm.market_id', '=', 'r.target_market_id')
             ->join('exchanges as e', 'e.exchange_id', '=', 'm.exchange_id')

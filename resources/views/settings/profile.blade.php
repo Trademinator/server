@@ -9,6 +9,11 @@
             @foreach (['grants' => 'Credit grants', 'compensation' => 'Outage compensation', 'monthly' => 'Monthly balance', 'marketing' => 'Offers from OKay Inc.'] as $key => $label)
                 <label><input type="checkbox" name="{{ $key }}" value="1" @checked($preferences?->{$key} ?? false)> {{ $label }}</label>
             @endforeach
+            <input type="hidden" name="coverage_preferences" value="1">
+            @foreach (['credit_advisory'=>'Three days of paid coverage remaining','credit_warning'=>'One day of paid coverage remaining','credit_restored'=>'Full paid coverage restored'] as $key=>$label)
+                <label><input type="checkbox" name="{{ $key }}" value="1" @checked($preferences?->{$key} ?? true)> {{ __($label) }}</label>
+            @endforeach
+            <p>{{ __('One-hour warnings, partial loss and exhaustion emails are always sent.') }}</p>
             <button>Save preferences</button>
         </x-form>
         @unless (\App\Domain\Commercial\DocumentAcceptance::current($user, \App\Domain\Commercial\DocumentAcceptance::LIVE))

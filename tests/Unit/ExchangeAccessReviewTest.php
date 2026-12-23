@@ -20,6 +20,13 @@ it('requires a matching reviewed source before accepting any access classificati
         ->and(ExchangeMetadataBuilder::classify([...$entry, 'fetchOHLCV' => 'emulated'], $review)['state'])->toBe('unknown');
 });
 
+it('binds the reviewed NDAX adapter to its imported history traits', function () {
+    $entry = CcxtAdapterInspector::inspect('ndax');
+    $review = ExchangeMetadataBuilder::read(resource_path('data/ccxt-access-reviews.json'))['exchanges']['ndax'];
+    expect($entry['source_files'])->toHaveKeys(['php/NdaxAccountHistory.php', 'php/NdaxWithdrawalHistory.php'])
+        ->and(ExchangeMetadataBuilder::classify($entry, $review)['state'])->toBe('public');
+});
+
 it('detects edits to adapter parents and common code without loading classes', function () {
     $root = sys_get_temp_dir().'/ccxt-source-'.bin2hex(random_bytes(8));
     mkdir($root.'/php/abstract', 0755, true);

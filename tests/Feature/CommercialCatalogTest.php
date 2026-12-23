@@ -60,7 +60,7 @@ it('returns only current prices after a revision invalidates warmed public lists
     $this->getJson('/api/v1/plans')->assertOk()->assertJsonCount(6, 'plans')->assertJsonPath('plans.0.pricing.recurring', '10.50');
 });
 
-it('excludes legacy slot plans regardless of their publication metadata', function (array $change): void {
+it('excludes legacy access plans regardless of their publication metadata', function (array $change): void {
     DB::table('commercial_plans')->where('slug', 'solo')->update($change);
 
     $this->getJson('/api/v1/plans')->assertOk()->assertJsonCount(6, 'plans')->assertJsonMissing(['slug' => 'solo']);

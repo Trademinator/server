@@ -17,22 +17,35 @@ final class AccessFingerprint
         do {
             $path = $class->getFileName();
             $files[$path] ??= file($path);
+            // Include the complete source of imported traits in the review.
+            $traitFiles = [];
+            foreach ($class->getTraits() as $trait) {
+                $file = $trait->getFileName();
+                if (! $file || $trait->getTraits() !== []) {
+                    throw new RuntimeException('Unsupported adapter trait requires review.');
+                }
+                $files[$file] ??= file($file);
+                $traitFiles[$file] = true;
+            }
             foreach ($class->getMethods() as $method) {
                 if ($method->getDeclaringClass()->name !== $class->name) {
                     continue;
                 }
-                if ($method->getFileName() !== $path) {
+                $source = $method->getFileName();
+                if ($source !== $path && ! isset($traitFiles[$source])) {
                     throw new RuntimeException('External adapter method requires review.');
                 }
                 $start = $method->getStartLine() - 1;
                 $end = $method->getEndLine();
                 $body = '';
                 for ($i = $start; $i < $end; $i++) {
-                    if (! isset($files[$path][$i])) {
+                    if (! isset($files[$source][$i])) {
                         throw new RuntimeException('Overlapping method ranges.');
                     }
-                    $body .= $files[$path][$i];
-                    unset($files[$path][$i]);
+                    $body .= $files[$source][$i];
+                    if ($source === $path) {
+                        unset($files[$path][$i]);
+                    }
                 }
                 $methods[strtolower($method->name)][$class->name] = self::tokens('<?php '.$body);
             }

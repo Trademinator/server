@@ -1,8 +1,8 @@
 {
     "schema": 3,
     "ccxt_version": "dev-trademinator-4.5.98-composer",
-    "ccxt_reference": "9fd9d83e5f78c7114a698c7aebf8475dad2a20a3",
-    "reviews_sha256": "16a290ff7934ce9d7fb1169b7eb8eaa8e477ba10af7004737f121289f4f7137c",
+    "ccxt_reference": "b69fda9e7f0a07e4961f86aa59ddd0109ba38ca3",
+    "reviews_sha256": "cf497058044fe2e0560cf01e6765a1fe52a0035800a6e699023bc94b38e6010e",
     "exchanges": {
         "alpaca": {
             "name": "Alpaca",
@@ -3071,10 +3071,12 @@
             ],
             "source_files": {
                 "php/Exchange.php": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
+                "php/NdaxAccountHistory.php": "de1691fdc10b083e9562a0e1bf5a8f8c5c90e1e968042c3960508f65f5d2ef63",
+                "php/NdaxWithdrawalHistory.php": "bf4d41c3c2e106effed80d34c7beffcdce76ab1e896e5236fdf33000876ac5b0",
                 "php/abstract/ndax.php": "611446292baa0230cadf854e7c2ce59fd48fade2ecf3b396568b8452bc0433f8",
-                "php/ndax.php": "e845579b0d7f130fdca15f0ec0f551664ddb815b45879a3967474aa601a1d86a"
+                "php/ndax.php": "87b86e58ea5d2ad2f125c4302c1430f90b9462ef8a6a84c585b3f026ff1548c2"
             },
-            "source_fingerprint": "42c990f889e52a172a99f4ca0d68efa94a336cfa365b9183d12b4e08191da2e5",
+            "source_fingerprint": "89b829ee07166acc80a912bd56b0819e78356a22ac0a8b8bbf1753588403d38a",
             "access": {
                 "state": "public",
                 "markets": "public",

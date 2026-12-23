@@ -7,6 +7,7 @@ use App\Domain\Commercial\Billing\Taxes;
 use App\Domain\Commercial\BillingCurrencies;
 use App\Domain\Commercial\CommercialAccounts;
 use App\Domain\Commercial\CreditPackages;
+use App\Domain\Commercial\Emergency;
 use App\Domain\Commercial\RecurringSubscriptions;
 use App\Jobs\ProcessCommercialPayment;
 use App\Jobs\ReconcileCommercialFinance;
@@ -45,7 +46,7 @@ final class PaymentProcessing
     public function prepare(User $user, array $input, array $evidence): object
     {
         return $this->accounts->locked($user, function () use ($user, $input, $evidence): object {
-            if ($user->fresh()->suspended_at || ! $user->hasVerifiedEmail()) {
+            if (Emergency::frozen($user->getKey()) || $user->fresh()->suspended_at || ! $user->hasVerifiedEmail()) {
                 throw new InvalidArgumentException('An active verified account is required.');
             }
             $kind = $input['kind'];
@@ -295,7 +296,7 @@ final class PaymentProcessing
                     }
                     $this->accounts->locked($user, function () use ($user): void {
                         $agreement = DB::table('commercial_payment_agreements')->where('user_id', $user->getKey())->first();
-                        if (! $agreement || $agreement->status !== 'active' || $user->fresh()->suspended_at) {
+                        if (! $agreement || $agreement->status !== 'active' || $user->fresh()->suspended_at || Emergency::frozen($user->getKey())) {
                             return;
                         }
                         $subscription = $this->subscriptions->current($user);
@@ -394,7 +395,7 @@ final class PaymentProcessing
 
     private function checkoutCurrent(User $user, object $checkout): bool
     {
-        if ($user->fresh()->suspended_at || CarbonImmutable::parse($checkout->expires_at, 'UTC')->isPast()) {
+        if (Emergency::frozen($user->getKey()) || $user->fresh()->suspended_at || CarbonImmutable::parse($checkout->expires_at, 'UTC')->isPast()) {
             return false;
         }
         if ($checkout->kind !== 'one_time') {
@@ -423,7 +424,7 @@ final class PaymentProcessing
             return false;
         }
 
-        return ! $user->fresh()->suspended_at && $user->hasVerifiedEmail() && $purchase->status === 'pending'
+        return ! Emergency::frozen($user->getKey()) && ! $user->fresh()->suspended_at && $user->hasVerifiedEmail() && $purchase->status === 'pending'
             && in_array($purchase->currency, $this->currencies->eligible($user), true)
             && CarbonImmutable::parse($purchase->expires_at, 'UTC')->isFuture()
             && $agreement?->status === 'active' && $agreement->subscription_id === $purchase->subscription_id

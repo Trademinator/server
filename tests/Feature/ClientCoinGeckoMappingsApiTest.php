@@ -62,7 +62,7 @@ it('returns shared exchange-specific mappings without subscriptions or private f
                 'manually_mapped' => $mapping->manually_mapped, 'updated_at' => now()->toISOString(),
             ])->values()->all(),
             'next_cursor' => null,
-            'meta' => ['credits' => ['balance' => 0]],
+            'meta' => ['revision' => 1, 'instructions' => [], 'instance_id' => null, 'http_status' => 200, 'credits' => ['balance' => 0]],
         ])->assertHeader('X-Trademinator-API-Version', '1');
     expect($response->headers->get('Cache-Control'))->toContain('private')->toContain('no-store');
     expect(CoinGeckoMarketMapping::all()->toArray())->toBe($before);
@@ -82,7 +82,7 @@ it('reflects corrections unresolved states and deletion on the next pull', funct
         $this->getJson($url)->assertOk()->assertJsonPath('mappings.0.status', $status)->assertJsonPath('mappings.0.coin_id', null);
     }
     $mapping->delete();
-    $this->getJson($url)->assertOk()->assertExactJson(['api_version' => 1, 'mappings' => [], 'next_cursor' => null, 'meta' => ['credits' => ['balance' => 0]]]);
+    $this->getJson($url)->assertOk()->assertExactJson(['api_version' => 1, 'mappings' => [], 'next_cursor' => null, 'meta' => ['revision' => 1, 'instructions' => [], 'instance_id' => null, 'http_status' => 200, 'credits' => ['balance' => 0]]]);
 });
 
 it('pages the complete catalogue in stable ID order and validates cursors', function (): void {

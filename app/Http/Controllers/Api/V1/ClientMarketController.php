@@ -6,6 +6,7 @@ use App\Domain\Client\ClientMarketAccess;
 use App\Domain\Client\ClientSignalPayload;
 use App\Domain\Client\HypotheticalInference;
 use App\Domain\Commercial\CommercialEntitlements;
+use App\Domain\Commercial\Emergency;
 use App\Domain\MarketData\CandleTimeframe;
 use App\Domain\MarketData\MarketChart;
 use App\Http\Controllers\Controller;
@@ -22,6 +23,23 @@ final class ClientMarketController extends Controller
         $ids = app(CommercialEntitlements::class)->marketIds($request->user());
         $subscriptions = $access->subscriptions($request->user())
             ->orderByDesc('active')->orderBy('created_at')->get();
+        $rules = Emergency::rules($request->user()->getKey());
+        $subscriptions = $subscriptions->reject(fn ($item) => Emergency::blocked($rules, $item->market->exchange->class, $item->market->symbol, $request->header('X-Trademinator-Instance')) !== null)->values();
+        if ($request->hasAny(['exchange', 'symbol'])) {
+            $filters = $request->validate(['exchange' => 'sometimes|string|max:64', 'symbol' => 'sometimes|string|max:128']);
+            if (isset($filters['exchange'])) {
+                $subscriptions = $subscriptions->filter(fn ($s) => $s->market->exchange->class === $filters['exchange'])->values();
+                if ($subscriptions->isEmpty()) {
+                    return response()->json(['code' => 'EXCHANGE_NOT_FOUND'], 404);
+                }
+            }
+            if (isset($filters['symbol'])) {
+                $subscriptions = $subscriptions->filter(fn ($s) => $s->market->symbol === $filters['symbol'])->values();
+                if ($subscriptions->isEmpty()) {
+                    return response()->json(['code' => isset($filters['exchange']) ? 'MARKET_NOT_FOUND' : 'PAIR_NOT_FOUND'], 404);
+                }
+            }
+        }
         $markets = $subscriptions->filter(fn ($item): bool => $item->active && $this->visible($item, $ids))->pluck('market');
         $periods = $chart->clientPeriods($markets);
 
@@ -67,7 +85,16 @@ final class ClientMarketController extends Controller
         $item = $access->owned($request->user(), $subscription);
 
         $visible = $this->visible($item, app(CommercialEntitlements::class)->marketIds($request->user()));
-        $signal = $visible ? $signals->for($item) : null;
+        if ($item->pending_target) {
+            return response()->json(['code' => 'MARKET_PENDING'], 202, ['Retry-After' => 60]);
+        }
+        if (! $item->active) {
+            return response()->json(['code' => 'MARKET_INACTIVE'], 409);
+        }
+        if (! $visible) {
+            return response()->json(['code' => 'MARKET_ACCESS_DENIED'], 403);
+        }
+        $signal = $signals->for($item);
         if ($signal !== null) {
             $signal = app(HypotheticalInference::class)->attach($item, $signal);
         }
@@ -85,7 +112,7 @@ final class ClientMarketController extends Controller
     /** @param list<string>|null $ids */
     private function visible(MarketSubscription $item, ?array $ids): bool
     {
-        return ! $item->pending_target && ($ids === null || ($item->active && in_array($item->market_id, $ids, true)));
+        return $item->active && ! $item->pending_target && ($ids === null || in_array($item->market_id, $ids, true));
     }
 
     public function updateSettings(Request $request, string $subscription, ClientMarketAccess $access): JsonResponse

@@ -17,6 +17,7 @@
             <input type="hidden" name="revision" value="{{ $value('revision', $settings->revision) }}">
             <section class="owner-panel">
                 <h2>Catalogue settings</h2>
+                <p>These legacy access limits do not set credit prices. Manage purchases under Credit packages.</p>
                 <div class="owner-grid">
                     <label>Permanent slug
                         <input name="slug" required maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="starter"
@@ -47,7 +48,7 @@
             <section class="owner-panel">
                 <h2>Commercial terms @if ($plan)<span class="owner-badge">Version {{ $terms->version }}</span>@endif</h2>
                 <div class="owner-grid">
-                    @foreach (['market_slots' => 'Market slots', 'monthly_onboardings' => 'Monthly onboardings'] as $key => $label)
+                    @foreach (['market_slots' => 'Market limit', 'monthly_onboardings' => 'Monthly onboardings'] as $key => $label)
                         <label>{{ $label }}
                             <input type="number" name="{{ $key }}" min="{{ $key === 'market_slots' ? 1 : 0 }}" max="1000000" required value="{{ $value($key, $terms?->$key ?? 1) }}">
                         </label>
@@ -111,7 +112,7 @@
                 <h2>Recent versions</h2>
                 <div class="owner-scroll">
                     <table class="owner-table">
-                        <thead><tr><th>Version</th><th>Saved</th><th>Slots</th><th>Onboardings</th><th>Paper</th><th>Live eligibility</th><th>Monthly / Annual</th><th>Keep prior terms</th></tr></thead>
+                        <thead><tr><th>Version</th><th>Saved</th><th>Market limit</th><th>Onboardings</th><th>Paper</th><th>Live eligibility</th><th>Monthly / Annual</th><th>Keep prior terms</th></tr></thead>
                         <tbody>
                         @foreach ($versions as $version)
                             <tr>

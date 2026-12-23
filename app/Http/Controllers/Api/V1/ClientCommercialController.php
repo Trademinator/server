@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Domain\Commercial\CommercialAccounts;
+use App\Domain\Commercial\CreditWarnings;
 use App\Domain\Commercial\MarketHours;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
@@ -16,21 +17,37 @@ final class ClientCommercialController extends Controller
     {
         $data = $request->validate(['instance_id' => ['required', 'uuid']]);
 
-        return response()->json(['owner' => $request->user()->isOwner()] + $hours->snapshot($request->user(), $data['instance_id']));
+        if ($request->has('revision')) {
+            $revision = $request->validate(['revision' => 'integer|min:1'])['revision'];
+            if ((int) $revision !== $request->attributes->get('control_revision')) {
+                return response()->json(['code' => 'REFRESH_ENTITLEMENTS'], 303, ['Location' => '/api/v1/client/entitlements']);
+            }
+        }
+
+        $snapshot = $hours->snapshot($request->user(), $data['instance_id']);
+        $snapshot['coverage'] = app(CreditWarnings::class)->snapshot($request->user(), $data['instance_id'], $snapshot);
+
+        return response()->json(['owner' => $request->user()->isOwner()] + $snapshot);
     }
 
     public function claim(Request $request, string $subscription, MarketHours $hours): JsonResponse
     {
         $data = $request->validate(['instance_id' => ['required', 'uuid']]);
 
-        return response()->json(['owner' => $request->user()->isOwner()] + $hours->claim($request->user(), $subscription, $data['instance_id']));
+        $snapshot = $hours->claim($request->user(), $subscription, $data['instance_id']);
+        $snapshot['coverage'] = app(CreditWarnings::class)->snapshot($request->user(), $data['instance_id'], $snapshot);
+
+        return response()->json(['owner' => $request->user()->isOwner()] + $snapshot);
     }
 
     public function heartbeat(Request $request, MarketHours $hours): JsonResponse
     {
         $data = $request->validate(['instance_id' => ['required', 'uuid']]);
 
-        return response()->json(['owner' => $request->user()->isOwner()] + $hours->heartbeat($request->user(), $data['instance_id']));
+        $snapshot = $hours->heartbeat($request->user(), $data['instance_id']);
+        $snapshot['coverage'] = app(CreditWarnings::class)->snapshot($request->user(), $data['instance_id'], $snapshot);
+
+        return response()->json(['owner' => $request->user()->isOwner()] + $snapshot);
     }
 
     public function stop(Request $request, string $market, MarketHours $hours): JsonResponse
@@ -41,7 +58,10 @@ final class ClientCommercialController extends Controller
             'outstanding_orders' => ['required', 'boolean'],
         ]);
 
-        return response()->json(['owner' => $request->user()->isOwner()] + $hours->stop($request->user(), $market, $data['instance_id'], $data['state'], (bool) $data['outstanding_orders']));
+        $snapshot = $hours->stop($request->user(), $market, $data['instance_id'], $data['state'], (bool) $data['outstanding_orders']);
+        $snapshot['coverage'] = app(CreditWarnings::class)->snapshot($request->user(), $data['instance_id'], $snapshot);
+
+        return response()->json(['owner' => $request->user()->isOwner()] + $snapshot);
     }
 
     public function shutdown(Request $request, MarketHours $hours): JsonResponse
@@ -51,7 +71,10 @@ final class ClientCommercialController extends Controller
             'outstanding_market_ids.*' => ['required', 'uuid', 'distinct'],
         ]);
 
-        return response()->json(['owner' => $request->user()->isOwner()] + $hours->shutdown($request->user(), $data['instance_id'], $data['outstanding_market_ids']));
+        $snapshot = $hours->shutdown($request->user(), $data['instance_id'], $data['outstanding_market_ids']);
+        $snapshot['coverage'] = app(CreditWarnings::class)->snapshot($request->user(), $data['instance_id'], $snapshot);
+
+        return response()->json(['owner' => $request->user()->isOwner()] + $snapshot);
     }
 
     public function fallback(Request $request): JsonResponse

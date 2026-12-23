@@ -94,8 +94,7 @@ it('keeps subscriptions discoverable at exhaustion while restricting intelligenc
         ->assertJsonPath('ever_funded', false)->assertJsonPath('fallback_market_id', $first->market_id)
         ->assertJsonPath('markets.0.permissions.live_trading', false)->assertJsonPath('markets.0.permissions.paper_trading', true)
         ->assertJsonPath('markets.1.permissions.paper_trading', false);
-    $this->getJson('/api/v1/client/markets/'.$second->getKey())->assertOk()
-        ->assertJsonPath('market.active', true)->assertJsonPath('market.signal', null);
+    $this->getJson('/api/v1/client/markets/'.$second->getKey())->assertForbidden()->assertJsonMissingPath('market');
     $this->actingAs($user)->post(route('settings.disclosures'), ['accept' => collect(DocumentAcceptance::DOCUMENTS)->map(fn ($body) => hash('sha256', $body))->all()])->assertSessionHasNoErrors();
     marketHoursFund($user, 2);
     $this->postJson('/api/v1/client/commercial/heartbeat', ['instance_id' => $instance])->assertOk()

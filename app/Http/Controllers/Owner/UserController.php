@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Owner;
 
 use App\Domain\Commercial\AccountClosure;
 use App\Domain\Commercial\CommercialAccounts;
+use App\Domain\Commercial\Emergency;
 use App\Domain\Commercial\MarketDemand;
 use App\Domain\Commercial\MarketSlots;
 use App\Domain\Operations\ActionLog;
@@ -74,11 +75,12 @@ class UserController extends Controller
                     $target->email = $data['email'];
                     break;
                 case 'suspend':
+                    Emergency::suspend($target->getKey(), 'OWNER_SUSPENSION', 'admin');
                     DB::table('commercial_dispute_holds')->where('user_id', $target->getKey())->whereNull('resolved_at')->update(['prior_suspended_at' => now('UTC')]);
                     $target->suspended_at ??= now();
                     $target->remember_token = Str::random(60);
                     $target->api_key = null;
-                    ClientApiKey::query()->where('user_id', $target->user_id)->whereNull('revoked_at')->update(['revoked_at' => now()]);
+                    ClientApiKey::query()->where('user_id', $target->user_id)->whereNull('revoked_at')->update(['revoked_at' => now(), 'emergency_until' => now()->addDays(7)]);
                     $count = $target->subscriptions()->where('active', true)->update(['active' => false]);
                     app(MarketSlots::class)->retain($target, []);
                     DB::table('commercial_accounts')->where('user_id', $target->getKey())->update(['fallback_market_id' => null, 'updated_at' => now()]);
@@ -89,9 +91,11 @@ class UserController extends Controller
                 case 'restore':
                     abort_if($target->commercial_closed_at || DB::table('commercial_disputes')->where('user_id', $target->getKey())->where('status', 'active')->exists(), 422,
                         'A permanent closure or unresolved payment dispute cannot be restored.');
+                    Emergency::release($target->getKey(), 'admin');
                     $target->suspended_at = null;
                     break;
                 case 'revoke-api':
+                    ClientApiKey::query()->where('user_id', $target->user_id)->whereNotNull('emergency_until')->update(['emergency_until' => null]);
                     $target->api_key = null;
                     ClientApiKey::query()->where('user_id', $target->user_id)->whereNull('revoked_at')->update(['revoked_at' => now()]);
                     break;

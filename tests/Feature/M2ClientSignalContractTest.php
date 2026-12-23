@@ -135,18 +135,13 @@ it('returns a null signal for a subscription with no recorded evidence', functio
     $this->assertDatabaseCount('market_signals', 0);
 });
 
-it('keeps inactive owned subscriptions readable without rewriting their recorded BUY evidence', function () {
+it('withholds inactive BUY evidence without rewriting its stored value', function () {
     [$secret, $subscription, $signal] = m2SignalContractMarket();
     $subscription->update(['active' => false]);
 
     $this->withToken($secret)->getJson('/api/v1/client/markets/'.$subscription->getKey())
-        ->assertOk()->assertJsonPath('market.active', false)
-        ->assertJsonPath('market.signal.id', $signal->getKey())
-        ->assertJsonPath('market.signal.action', 'buy')
-        ->assertJsonPath('market.signal.reason', 'supported')
-        ->assertJsonPath('market.signal.is_fresh', true)
-        ->assertJsonPath('market.signal.is_current_model', true)
-        ->assertJsonMissingPath('market.signal.eligible');
+        ->assertStatus(409)->assertJsonPath('error.code', 'MARKET_INACTIVE')->assertJsonMissingPath('market')->assertJsonMissingPath('signal');
+    expect($signal->fresh()->action)->toBe($signal->action);
     expect($subscription->fresh()->active)->toBeFalse();
 });
 
@@ -164,7 +159,6 @@ it('returns 401 for an unauthenticated request for subscription intelligence', f
     $this->getJson('/api/v1/client/markets/'.$subscription->getKey())
         ->assertUnauthorized()->assertJsonMissingPath('market');
 });
-
 
 it('preserves recorded legacy signal evidence when new algorithm metadata is absent', function () {
     [$secret, $subscription, $signal] = m2SignalContractMarket();

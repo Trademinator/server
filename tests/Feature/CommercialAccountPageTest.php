@@ -201,6 +201,6 @@ it('shows active markets without slot controls after credit cutover', function (
     $this->mock(MarketReadiness::class)->shouldReceive('choices')->andReturn([]);
     $this->actingAs($user)->get(route('subscription.index'))->assertOk()
         ->assertSee('Active markets')->assertSee('Renewal priority')->assertSee('Fallback market')
-        ->assertDontSee('Market slots used')->assertDontSee('Pending markets')
+        ->assertDontSee('Markets in use')->assertDontSee('Market slots used')->assertDontSee('Pending markets')
         ->assertDontSee('Replace a market')->assertDontSee('Use a temporary market');
 });

@@ -65,7 +65,7 @@ final class CommercialGrantController extends Controller
             'starts_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
             'ends_at' => ['required_unless:lifetime,1', 'prohibited_if:lifetime,1', 'nullable', 'date_format:Y-m-d\TH:i'],
             'lifetime' => ['sometimes', 'boolean'],
-        ]);
+        ], [], ['market_slots' => 'market limit', 'unlimited_slots' => 'unlimited markets']);
         $target = User::query()->findOrFail($data['user_id']);
         foreach (['starts_at', 'ends_at'] as $field) {
             if (isset($data[$field])) {

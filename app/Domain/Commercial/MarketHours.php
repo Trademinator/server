@@ -25,6 +25,7 @@ final class MarketHours
         return $this->locked($user, function () use ($user, $subscriptionId, $instanceId): array {
             $subscription = $this->subscriptions($user)->where('s.market_subscription_id', $subscriptionId)->first();
             abort_if($subscription === null, 404);
+            abort_if(Emergency::blocked(Emergency::rules($user->getKey()), $subscription->exchange_class, $subscription->symbol, $instanceId) !== null, 403);
             if (! $subscription->active || $subscription->pending_target) {
                 throw ValidationException::withMessages(['subscription_id' => 'Activate this subscription before claiming intelligence.']);
             }
@@ -37,6 +38,7 @@ final class MarketHours
             $instance = DB::table('commercial_client_instances')->where('user_id', $user->getKey())->where('instance_id', $instanceId)->first();
             $activation = $row === null || $row->state !== 'active' || ! $this->presence->online($instance, $now);
             $this->presence->start($user, $instanceId);
+            self::invalidateCount($user);
             if ($row === null) {
                 $id = (string) Str::uuid7();
                 DB::table('commercial_market_access')->insert([
@@ -143,6 +145,16 @@ final class MarketHours
         });
     }
 
+    private static function invalidateCount(User $user): void
+    {
+        DB::afterCommit(function () use ($user) {
+            try {
+                Emergency::store()->forget('f2:count:'.Emergency::version().':'.$user->getKey());
+            } catch (\Throwable) { /* A quota count expires in 30 seconds. */
+            }
+        });
+    }
+
     public function renew(User $user): int
     {
         return $this->locked($user, fn (): int => $this->renewLocked($user, CarbonImmutable::now('UTC')));
@@ -155,7 +167,8 @@ final class MarketHours
             return [];
         }
         $fallback = $this->ledger->balance($user) === 0 ? $this->fallbackIdentity($user) : null;
-        $allowed = $this->ordered($user, $fallback)->filter(fn (object $row) => $row->state === 'active'
+        $rules = Emergency::rules($user->getKey());
+        $allowed = $this->ordered($user, $fallback)->filter(fn (object $row) => ! Emergency::blocked($rules, $row->exchange_class, $row->symbol, $row->instance_id) && $row->state === 'active'
             && ($row->identity_hash === $fallback || ($row->paid_until && CarbonImmutable::parse($row->paid_until, 'UTC')->isFuture())))
             ->pluck('identity_hash')->all();
 
@@ -173,6 +186,7 @@ final class MarketHours
         $fallback = $this->fallbackIdentity($user);
         $balance = $this->ledger->balance($user);
         $instances = DB::table('commercial_client_instances')->where('user_id', $user->getKey())->get()->keyBy('instance_id');
+        $rules = Emergency::rules($user->getKey());
         $rows = $this->ordered($user, $fallback);
         $accepted = DocumentAcceptance::current($user, DocumentAcceptance::LIVE);
         $enabled = $user->suspended_at === null && $user->hasVerifiedEmail();
@@ -186,11 +200,11 @@ final class MarketHours
             'protocol_version' => 1, 'checked_at' => $now->toIso8601ZuluString(),
             'heartbeat_seconds' => (int) config('commercial.heartbeat_seconds'),
             'offline_grace_seconds' => (int) config('commercial.offline_grace_seconds'),
-            'markets' => $rows->map(function (object $row, int $index) use ($user, $instanceId, $now, $subscriptions, $fallback, $balance, $instances, $enabled, $accepted): array {
+            'markets' => $rows->map(function (object $row, int $index) use ($user, $instanceId, $now, $subscriptions, $fallback, $balance, $instances, $enabled, $accepted, $rules): array {
                 $sub = $subscriptions->first(fn (object $s): bool => $this->identity($user, $s->exchange_class, $s->symbol) === $row->identity_hash);
                 $paid = $row->paid_until !== null && CarbonImmutable::parse($row->paid_until, 'UTC')->gt($now);
                 $owned = $row->instance_id === $instanceId;
-                $active = $enabled && $sub !== null && $row->state === 'active' && $owned;
+                $active = ! Emergency::blocked($rules, $row->exchange_class, $row->symbol, $instanceId) && $enabled && $sub !== null && $row->state === 'active' && $owned;
                 $free = ! $paid && $balance === 0 && $row->identity_hash === $fallback;
                 $online = $this->presence->online($instances->get($row->instance_id), $now);
 
@@ -200,7 +214,7 @@ final class MarketHours
                     'owned_by_this_instance' => $owned, 'priority' => $fallback !== null ? $index : ($row->priority === null ? null : (int) $row->priority),
                     'paid_until' => $row->paid_until === null ? null : CarbonImmutable::parse($row->paid_until, 'UTC')->toIso8601ZuluString(),
                     'paid' => $paid, 'free_fallback' => $free, 'online' => $online,
-                    'renewal_enabled' => $enabled && $sub !== null && $row->state === 'active' && $online,
+                    'renewal_enabled' => ! Emergency::blocked($rules, $row->exchange_class, $row->symbol, $row->instance_id, true) && $enabled && $sub !== null && $row->state === 'active' && $online,
                     'permissions' => [
                         'intelligence' => $active && ($paid || $free),
                         'paper_trading' => $active && ($paid || $free),
@@ -211,23 +225,22 @@ final class MarketHours
         ];
     }
 
-    /** Caller holds the same user lock as CreditLedger. Never backfill elapsed hours. */
-    private function renewLocked(User $user, CarbonImmutable $now, ?string $activationId = null): int
+    private function renewable(User $user, ?string $fallback, CarbonImmutable $now, bool $lock): Collection
     {
-        $balance = $this->ledger->balance($user);
-        $fallback = $this->fallbackIdentity($user);
-        if ($balance === 0 || ($fallback === null && CommercialSettings::creditsStarted())) {
-            return 0;
-        }
         $subscriptions = $this->subscriptions($user)->where('s.active', true)->whereNull('r.id')->get();
-        $identities = $subscriptions->map(fn (object $s): string => $this->identity($user, $s->exchange_class, $s->symbol))->all();
+        $identities = array_fill_keys($subscriptions->map(fn (object $s): string => $this->identity($user, $s->exchange_class, $s->symbol))->all(), true);
         $instances = DB::table('commercial_client_instances')->where('user_id', $user->getKey())->get()->keyBy('instance_id');
-        $due = $this->ordered($user, $fallback, true)->filter(fn (object $row): bool => $row->state === 'active'
-            && in_array($row->identity_hash, $identities, true)
-            && $this->presence->online($instances->get($row->instance_id), $now)
-            && ($row->paid_until === null || CarbonImmutable::parse($row->paid_until, 'UTC')->lte($now)))
-            ->take($balance);
+        $rules = Emergency::rules($user->getKey());
 
+        return $this->ordered($user, $fallback, $lock)->filter(fn (object $row): bool => ! Emergency::blocked($rules, $row->exchange_class, $row->symbol, $row->instance_id, true) && $row->state === 'active'
+            && isset($identities[$row->identity_hash])
+            && $this->presence->online($instances->get($row->instance_id), $now)
+        );
+
+    }
+
+    private function fundedAt(User $user, Collection $due, CarbonImmutable $now): ?CarbonImmutable
+    {
         $partialHour = ! $now->equalTo($now->startOfHour());
         $fundedAt = null;
         $earliestExpiry = $due->min('paid_until');
@@ -243,16 +256,57 @@ final class MarketHours
             $fundedAt = $transition === null ? null : CarbonImmutable::parse($transition, 'UTC');
         }
 
+        return $fundedAt;
+    }
+
+    private function term(object $row, CarbonImmutable $now, ?CarbonImmutable $fundedAt, ?string $activationId): array
+    {
+        $partialHour = ! $now->equalTo($now->startOfHour());
+        // A first paid term can follow a free claim. Later terms require
+        // funding after paid time actually expired, even if renewal ran late.
+        $fromFree = $row->paid_until === null
+            || ($fundedAt !== null && $fundedAt->gt(CarbonImmutable::parse($row->paid_until, 'UTC')));
+        $bonus = $partialHour && ($row->id === $activationId || $fromFree)
+            && ($row->last_bonus_at === null || CarbonImmutable::parse($row->last_bonus_at, 'UTC')
+                ->addSeconds((int) config('commercial.activation_bonus_window_seconds'))->lte($now));
+        $end = $now->startOfHour()->addHours($bonus ? 2 : 1);
+
+        return [$bonus, $end];
+    }
+
+    public function forecastMarkets(User $user, CarbonImmutable $now): array
+    {
+        $fallback = $this->fallbackIdentity($user);
+        if ($fallback === null && CommercialSettings::creditsStarted()) {
+            return [];
+        }
+        $rows = $this->renewable($user, $fallback, $now, false);
+        $due = $rows->filter(fn ($r) => ! $r->paid_until || CarbonImmutable::parse($r->paid_until, 'UTC')->lte($now));
+        $fundedAt = $due->isEmpty() ? null : $this->fundedAt($user, $due, $now);
+        $markets = [];
+        foreach ($rows as $row) {
+            $at = $row->paid_until ? CarbonImmutable::parse($row->paid_until, 'UTC')->max($now) : $now;
+            [, $next] = $this->term($row, $at, $fundedAt, null);
+            $markets[] = ['due' => $at->timestamp, 'next' => $next->timestamp, 'instance' => $row->instance_id, 'name' => $row->exchange_class.' · '.$row->symbol];
+        }
+
+        return $markets;
+    }
+
+    /** Caller holds the same user lock as CreditLedger. Never backfill elapsed hours. */
+    private function renewLocked(User $user, CarbonImmutable $now, ?string $activationId = null): int
+    {
+        $balance = $this->ledger->balance($user);
+        $fallback = $this->fallbackIdentity($user);
+        if ($balance === 0 || ($fallback === null && CommercialSettings::creditsStarted())) {
+            return 0;
+        }
+        $due = $this->renewable($user, $fallback, $now, true)
+            ->filter(fn ($row) => $row->paid_until === null || CarbonImmutable::parse($row->paid_until, 'UTC')->lte($now))->take($balance);
+        $fundedAt = $this->fundedAt($user, $due, $now);
         $charged = 0;
         foreach ($due as $row) {
-            // A first paid term can follow a free claim. Later terms require
-            // funding after paid time actually expired, even if renewal ran late.
-            $fromFree = $row->paid_until === null
-                || ($fundedAt !== null && $fundedAt->gt(CarbonImmutable::parse($row->paid_until, 'UTC')));
-            $bonus = $partialHour && ($row->id === $activationId || $fromFree)
-                && ($row->last_bonus_at === null || CarbonImmutable::parse($row->last_bonus_at, 'UTC')
-                    ->addSeconds((int) config('commercial.activation_bonus_window_seconds'))->lte($now));
-            $end = $now->startOfHour()->addHours($bonus ? 2 : 1);
+            [$bonus,$end] = $this->term($row, $now, $fundedAt, $activationId);
             $entry = $this->ledger->debit($user, 'market-hour:'.$row->id.':'.$end->getTimestamp(), 1,
                 'Intelligence '.$row->exchange_class.' '.$row->symbol.' through '.$end->toIso8601ZuluString());
             DB::table('commercial_market_terms')->insert([
@@ -264,6 +318,10 @@ final class MarketHours
                 'paid_until' => $end, 'last_bonus_at' => $bonus ? $now : $row->last_bonus_at, 'updated_at' => $now,
             ]);
             $charged++;
+        }
+
+        if ($charged) {
+            self::invalidateCount($user);
         }
 
         return $charged;

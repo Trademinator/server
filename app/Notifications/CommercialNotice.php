@@ -17,11 +17,11 @@ final class CommercialNotice extends Notification implements ShouldQueue
 
     public array $backoff = [60, 300, 1800];
 
-    public static function sendSafely(User $user, string $title, string $message): void
+    public static function sendSafely(User $user, string $title, string $message, bool $mailOnly = false): void
     {
-        DB::afterCommit(function () use ($user, $title, $message) {
+        DB::afterCommit(function () use ($user, $title, $message, $mailOnly) {
             try {
-                $user->notify((new self($title, $message))->onQueue('commercial'));
+                $user->notify((new self($title, $message, $mailOnly))->onQueue('commercial'));
             } catch (\Throwable $error) {
                 report($error);
             }
@@ -33,14 +33,14 @@ final class CommercialNotice extends Notification implements ShouldQueue
         logger()->error('Commercial notice delivery failed', ['notice_id' => $this->id, 'exception_type' => $error::class]);
     }
 
-    public function __construct(public readonly string $title, public readonly string $message)
+    public function __construct(public readonly string $title, public readonly string $message, public readonly bool $mailOnly = false)
     {
         $this->afterCommit();
     }
 
     public function via(object $notifiable): array
     {
-        return ['database', 'mail'];
+        return $this->mailOnly ? ['mail'] : ['database', 'mail'];
     }
 
     public function viaConnections(): array

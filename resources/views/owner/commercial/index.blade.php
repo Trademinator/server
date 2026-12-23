@@ -1,6 +1,7 @@
 <x-owner.layout title="Commercial settings">
     <div class="commerce">
         <nav class="owner-nav" aria-label="Commercial">
+            <a href="{{ route('owner.commercial.emergency') }}">Emergency controls and API quotas</a>
             <a href="{{ route('owner.commercial.credits') }}">Reports, campaigns and credit grants</a>
             <a href="{{ route('owner.commercial.billing.index') }}">{{ __('Billing, taxes and reconciliation') }}</a>
             <a href="#packages">Credit packages</a>
@@ -23,6 +24,7 @@
 
         <section class="owner-panel" id="packages">
             <h2>Credit packages</h2>
+            <p>Each paid market hour uses one credit. Adding a market to a watchlist is free.</p>
             <p>Six fixed packages, with independent one-time and monthly recurring prices. Review reference prices and enable purchases for each package. CAD prices are configured separately.</p>
             <div class="owner-scroll"><table class="owner-table">
                 <thead><tr><th>Package</th><th>Credits</th><th>Purchases</th><th>Version</th></tr></thead>
@@ -36,7 +38,7 @@
             <h2>Plans in {{ $settings->default_currency }}</h2>
             <div class="owner-scroll">
                 <table class="owner-table">
-                    <thead><tr><th>Plan</th><th>Status</th><th>Slots</th><th>Onboardings / month</th><th>Monthly</th><th>Annual</th><th>Version</th></tr></thead>
+                    <thead><tr><th>Plan</th><th>Status</th><th>Market limit</th><th>Onboardings / month</th><th>Monthly</th><th>Annual</th><th>Version</th></tr></thead>
                     <tbody>
                         @foreach ($plans as $plan)
                             <tr>

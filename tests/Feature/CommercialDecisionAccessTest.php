@@ -45,7 +45,7 @@ it('retains only the selected fallback on the dashboard and Client before the ex
     $this->travelTo($accounts->current($this->customer)->ends_at);
     expect($dashboard->subscriptions($this->customer)->pluck('market_id')->all())->toBe([$second->market_id]);
     $url = '/api/v1/client/markets/'.$first->getKey();
-    $this->getJson($url)->assertOk()->assertJsonPath('market.active', false)->assertJsonPath('market.signal', null);
+    $this->getJson($url)->assertForbidden()->assertJsonMissingPath('market');
     $this->getJson('/api/v1/client/markets/'.$second->getKey())->assertOk()->assertJsonPath('market.active', true);
     $items = collect($this->getJson('/api/v1/client/markets')->assertOk()->json('markets'))->keyBy('subscription_id');
     expect($items[$first->getKey()]['active'])->toBeFalse()->and($items[$second->getKey()]['active'])->toBeTrue();
@@ -64,7 +64,7 @@ it('preflights new subscriptions while preserving an existing subscription at ca
     $this->artisan('trademinator:market-subscription', [
         'action' => 'subscribe', 'user' => $this->customer->getKey(), 'exchange' => 'bitso',
         'symbol' => 'ETH/USD', '--tick-size' => '0.01',
-    ])->expectsOutputToContain('Check available slots')->assertFailed();
+    ])->expectsOutputToContain('This market is unavailable for your account. Check your subscription permissions.')->assertFailed();
     $this->assertDatabaseCount('market_subscriptions', 1);
     $this->customer->suspended_at = now();
     expect($policy->canSubscribe($this->customer, $this->exchange, 'BTC/USD'))->toBeFalse();

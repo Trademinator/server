@@ -22,11 +22,13 @@ final class CcxtAdapterInspector
         $files = [];
         $reflection = new ReflectionClass($client);
         do {
-            $file = $reflection->getFileName();
-            if (! $file || ! str_starts_with($file, $root.'/')) {
-                throw new RuntimeException('Adapter source is outside the CCXT package.');
+            foreach ([$reflection, ...$reflection->getTraits()] as $source) {
+                $file = $source->getFileName();
+                if (! $file || ! str_starts_with($file, $root.'/')) {
+                    throw new RuntimeException('Adapter source is outside the CCXT package.');
+                }
+                $files[substr($file, strlen($root) + 1)] = hash_file('sha256', $file);
             }
-            $files[substr($file, strlen($root) + 1)] = hash_file('sha256', $file);
         } while ($reflection = $reflection->getParentClass());
         ksort($files);
 

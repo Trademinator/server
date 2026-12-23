@@ -19,6 +19,8 @@ final class AccountClosure
             abort_if($target->commercial_closed_at || $target->isOwner(), 422);
             $id = $target->getKey();
             $now = now('UTC');
+            Emergency::issue($id, 'CLOSE_ACCOUNT', 'ACCOUNT_CLOSED', $actor, source: 'closure');
+            Emergency::issue($id, 'CANCEL_MANAGED_ORDERS', 'ACCOUNT_CLOSED', $actor, source: 'closure');
             $this->billing->cancel($target, true);
             $balance = $this->ledger->balance($target);
             DB::table('commercial_closures')->insert(['user_id' => $id, 'closed_at' => $now, 'purge_after' => $delete ? $now : null]);
@@ -27,7 +29,7 @@ final class AccountClosure
             }
             $target->forceFill(['commercial_closed_at' => $now, 'suspended_at' => $now,
                 'remember_token' => Str::random(60), 'api_key' => null])->save();
-            ClientApiKey::where('user_id', $id)->whereNull('revoked_at')->update(['revoked_at' => $now]);
+            ClientApiKey::where('user_id', $id)->whereNull('revoked_at')->update(['revoked_at' => $now, 'emergency_until' => $now->copy()->addDays(7)]);
             $target->subscriptions()->update(['active' => false]);
             app(MarketSlots::class)->retain($target, []);
             DB::table('commercial_market_access')->where('user_id', $id)->update(['state' => 'stopped', 'instance_id' => null]);
@@ -54,6 +56,7 @@ final class AccountClosure
                         }
                         $user->exchangeCredentials()->delete();
                         $user->notifications()->delete();
+                        DB::table('commercial_coverage_states')->where('user_id', $row->user_id)->delete();
                         DB::table('commercial_notice_preferences')->where('user_id', $row->user_id)->delete();
                         $user->forceFill(['name' => 'Deleted account', 'email' => $row->user_id.'@deleted.invalid',
                             'email_verified_at' => null, 'password' => bcrypt(Str::random(64))])->save();

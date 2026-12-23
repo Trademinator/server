@@ -4,11 +4,16 @@ namespace App\Http\Middleware;
 
 use App\Domain\Commercial\ClientCreditResponse;
 use App\Domain\Commercial\ClientPresence;
+use App\Domain\Commercial\ClientQuota;
+use App\Domain\Commercial\CommercialEntitlements;
+use App\Domain\Commercial\CommercialSettings;
+use App\Domain\Commercial\Emergency;
 use App\Domain\Operations\ActionContext;
 use App\Models\ClientApiKey;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
@@ -37,17 +42,69 @@ final class AuthenticateClientApiKey
 
         $secretHash = hash('sha256', $secret);
         $key = ClientApiKey::query()->with('user')->where('secret_hash', $secretHash)->first();
-        if ($key === null || ! hash_equals($key->secret_hash, $secretHash) || ! $key->active()) {
+        $channel = $request->is('*/commercial/emergency', '*/commercial/ack');
+        $recovery = $channel && $key?->emergency_until && now()->lt($key->emergency_until) && (! $key->expires_at || $key->expires_at->isFuture());
+        if ($key === null || ! hash_equals($key->secret_hash, $secretHash) || (! $key->active() && ! $recovery)) {
             return $this->authenticationFailure($request, 'The Client API key is invalid, expired, or revoked.');
         }
         if ($key->user !== null) {
             $request->setUserResolver(fn () => $key->user);
             $request->attributes->set('client_api_key_id', $key->getKey());
         }
-        if ($key->user === null || $key->user->suspended_at !== null || $key->user->commercial_closed_at !== null || ! $key->user->hasVerifiedEmail()) {
+        $reply = fn (Response $response) => app(ClientCreditResponse::class)->append($request, $response);
+        if (! $key->user) {
+            return $this->authenticationFailure($request, 'Account missing.');
+        }
+        try {
+            $version = Emergency::version();
+            $request->attributes->set('control_revision', $version);
+            $request->attributes->set('control_channel', $channel);
+            if ($limit = ClientQuota::check($request, $version)) {
+                return $reply($limit);
+            }
+            $rules = Emergency::rules($key->user_id, $version);
+        } catch (\Throwable $error) {
+            report($error);
+
+            return $this->error('policy_unavailable', 'Cannot confirm access.', 503);
+        }
+        if ($channel) {
+            return $reply($next($request));
+        }
+        if ($key->user->suspended_at !== null || $key->user->commercial_closed_at !== null || ! $key->user->hasVerifiedEmail()) {
             return app(ClientCreditResponse::class)->append($request, $this->error('account_unavailable', 'The account is not available for Client API access.', 403));
         }
 
+        if ($request->is('*/reports') && array_intersect(['SUSPEND_ACCOUNT', 'CLOSE_ACCOUNT'], array_column($rules, 'action'))) {
+            return $reply($this->error('account_unavailable', 'Account restricted.', 403));
+        }
+        $instance = $request->header('X-Trademinator-Instance');
+        if ($instance && $request->has('instance_id') && $instance !== $request->input('instance_id')) {
+            return $reply($this->error('instance_mismatch', 'Instance identity mismatch.', 403));
+        }
+        $sub = $request->route('subscription');
+        if (is_object($sub)) {
+            $sub = $sub->getKey();
+        }
+        $market = null;
+        if ($sub && ($rules || CommercialSettings::creditsStarted()) && ! $request->is('*/reports')) {
+            $market = DB::table('market_subscriptions as s')->join('markets as m', 'm.market_id', '=', 's.market_id')->join('exchanges as e', 'e.exchange_id', '=', 'm.exchange_id')->where('s.market_subscription_id', $sub)->where('s.user_id', $key->user_id)->first(['e.class', 'm.symbol', 'm.market_id']);
+            if (! $market) {
+                return $reply($this->error('subscription_not_found', 'Unknown market subscription.', 404));
+            }
+        }
+        if (! $request->is('*/reports', '*/commercial/shutdown', '*/commercial/markets/*/state')) {
+            $denied = Emergency::blocked($rules, $market?->class, $market?->symbol, $instance);
+            if ($denied) {
+                return $reply($this->error($denied['action'], 'Restricted by Server policy.', Emergency::ACTIONS[$denied['action']]));
+            }
+        }
+        if ($market && CommercialSettings::creditsStarted() && ! $request->is('*/claim', '*/settings')) {
+            $allowed = app(CommercialEntitlements::class)->marketIds($key->user);
+            if ($allowed !== null && ! in_array($market->market_id, $allowed, true)) {
+                return $reply($this->error('MARKET_ACCESS_DENIED', 'Market access unavailable.', 403));
+            }
+        }
         app(ActionContext::class)->actor($key->user_id);
 
         if ($key->last_used_at === null || $key->last_used_at->lt(now()->subMinute())) {
@@ -91,7 +148,7 @@ final class AuthenticateClientApiKey
         RateLimiter::hit($minuteKey, 60);
         RateLimiter::hit($hourKey, 3600);
 
-        return $this->error('unauthenticated', $message, 401);
+        return $this->error('unauthenticated', $message, 401)->header('WWW-Authenticate', 'Bearer');
     }
 
     /** @return array{0: string, 1: string} */
@@ -104,7 +161,7 @@ final class AuthenticateClientApiKey
 
     private function error(string $code, string $message, int $status): JsonResponse
     {
-        return response()->json(['error' => ['code' => $code, 'message' => $message]], $status)
+        return response()->json(['status' => $status, 'error' => ['code' => $code, 'message' => $message]], $status)
             ->header('Cache-Control', 'private, no-store');
     }
 }

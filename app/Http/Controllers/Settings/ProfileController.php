@@ -58,6 +58,12 @@ class ProfileController extends Controller
         foreach (['grants', 'compensation', 'monthly', 'marketing'] as $key) {
             $values[$key] = $request->boolean($key);
         }
+        if ($request->boolean('coverage_preferences')) {
+            foreach (['credit_advisory', 'credit_warning', 'credit_restored'] as $key) {
+                $values[$key] = $request->boolean($key);
+            }
+            $values['coverage_revision'] = random_int(1, PHP_INT_MAX);
+        }
         DB::table('commercial_notice_preferences')->updateOrInsert(
             ['user_id' => $request->user()->getKey()], $values + ['updated_at' => now('UTC')]);
 

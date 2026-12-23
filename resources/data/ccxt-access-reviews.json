@@ -4,7 +4,7 @@
   "ccxt_version": "dev-trademinator-4.5.98-composer",
   "ccxt_upstream_reference": "44ebb50708526c33d24443bb48aaa665a12128dc",
   "exchange_php_sha256": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
-  "ndax_php_sha256": "e845579b0d7f130fdca15f0ec0f551664ddb815b45879a3967474aa601a1d86a",
+  "ndax_php_sha256": "87b86e58ea5d2ad2f125c4302c1430f90b9462ef8a6a84c585b3f026ff1548c2",
   "scope": "Reviewed the synchronous PHP adapters in CCXT v4.5.98 with the Trademinator NDAX 404 and JSON precision changes. Compared default market discovery, currency discovery, load_markets and synthetic spot candle requests against the previous fork with no credentials. Requests were intercepted before HTTP transport. Source fingerprints bind the review to the access paths. The generated exchange catalogue records the installed fork commit. Live availability, regions and individual pairs were not tested.",
   "exchanges": {
     "alpaca": {
@@ -5109,15 +5109,15 @@
       ]
     },
     "ndax": {
-      "source_fingerprint": "42c990f889e52a172a99f4ca0d68efa94a336cfa365b9183d12b4e08191da2e5",
+      "source_fingerprint": "89b829ee07166acc80a912bd56b0819e78356a22ac0a8b8bbf1753588403d38a",
       "markets": "public",
       "candles": "public",
-      "note": "Unauthenticated discovery reaches GetProducts and GetInstruments. Spot candles reach GetTickerHistory. The fork changes HTTP 404 handling and decimal parsing after the request.",
+      "note": "Unauthenticated discovery reaches GetProducts and GetInstruments. Spot candles reach GetTickerHistory. The fork changes HTTP 404 handling and decimal parsing after the request. Reviewed the b69fda9 history traits and history-only response checks. They leave these public requests unchanged.",
       "evidence": [
         {
           "method": "fetch_markets",
           "file": "php/ndax.php",
-          "line": 761
+          "line": 764
         },
         {
           "method": "load_markets",
@@ -5127,17 +5127,17 @@
         {
           "method": "fetch_currencies",
           "file": "php/ndax.php",
-          "line": 687
+          "line": 690
         },
         {
           "method": "sign",
           "file": "php/ndax.php",
-          "line": 2888
+          "line": 2861
         },
         {
           "method": "fetch_ohlcv",
           "file": "php/ndax.php",
-          "line": 1169
+          "line": 1172
         },
         {
           "method": "fetch",
@@ -5177,7 +5177,7 @@
         {
           "method": "handle_errors",
           "file": "php/ndax.php",
-          "line": 2967
+          "line": 2940
         }
       ]
     },

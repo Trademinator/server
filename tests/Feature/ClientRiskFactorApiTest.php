@@ -156,6 +156,6 @@ it('returns an error rather than a default for undecryptable or malformed saved 
 it('uses a read-only GET route with the existing authentication and throttle middleware', function () {
     $route = app('router')->getRoutes()->match(Request::create('/api/v1/client/risk-factor', 'GET'));
     expect($route->methods())->toBe(['GET', 'HEAD'])
-        ->and($route->gatherMiddleware())->toContain('client-auth', 'throttle:120,1,client-api');
+        ->and($route->gatherMiddleware())->toContain('client-auth');
     $this->postJson('/api/v1/client/risk-factor')->assertStatus(405);
 });

@@ -251,7 +251,12 @@ it('reconstructs through the queued repair and marks history for rebuilding exac
 
     $this->assertDatabaseHas('candle_gap_repairs', ['gap_id' => $state->gap_id, 'status' => 'resolved', 'reason' => 'reconstructed_'.$method]);
     $this->assertDatabaseHas('market_history_backfills', ['market_id' => $feed->market_id, 'history_revision' => 1]);
-    Bus::assertDispatched(RebuildBackfilledIntelligence::class);
+    // Repairs mark the revision dirty. The scheduled pass coalesces rebuilds.
+    Bus::assertNotDispatched(RebuildBackfilledIntelligence::class);
+    $intelligence = app(BackfillIntelligence::class);
+    expect($intelligence->dispatchDue('bitso', 'ATOM/USD', '15m'))->toBe(1)
+        ->and($intelligence->dispatchDue('bitso', 'ATOM/USD', '15m'))->toBe(0);
+    Bus::assertDispatchedTimes(RebuildBackfilledIntelligence::class, 1);
 })->with(['lower_timeframe', 'next_open']);
 
 it('lets native candles replace reconstructions and never lets reconstructions overwrite native history', function () {

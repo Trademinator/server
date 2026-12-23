@@ -87,7 +87,7 @@ final class MarketSlots
         if ($access['slots'] !== null) {
             $used = $this->used($user);
             if ($used + (int) $adding > $access['slots']) {
-                throw new InvalidArgumentException('All market slots are in use. Choose a market to replace under Subscription.');
+                throw new InvalidArgumentException('You have reached the market limit for this account. Choose a market to replace under Subscription.');
             }
         }
 
@@ -213,7 +213,7 @@ final class MarketSlots
             $this->ensureRoom($user, $account, false);
             $this->requireAvailable($user, $ready);
             if ($slot->current_market_id || $slot->ready_at || ! $this->readiness->ready($ready)) {
-                throw new InvalidArgumentException('Choose an empty pending slot and a ready market.');
+                throw new InvalidArgumentException('Choose a pending request without a temporary market and select a ready market.');
             }
             $this->activate($user, $ready);
             $this->reservations($user)->where('id', $id)->update(['current_market_id' => $ready, 'updated_at' => now()]);

@@ -3,6 +3,7 @@
 namespace App\Domain\Commercial\Billing;
 
 use App\Domain\Commercial\CommercialAccounts;
+use App\Domain\Commercial\Emergency;
 use App\Domain\Commercial\RecurringSubscriptions;
 use App\Jobs\ReconcileCommercialFinance;
 use App\Models\ClientApiKey;
@@ -23,7 +24,7 @@ final class Disputes
             foreach ($disputes as $dispute) {
                 $id = hash('sha256', $receipt['provider'].':'.$receipt['environment'].':'.$dispute['reference']);
                 $previous = DB::table('commercial_disputes')->where('id', $id)->first();
-                if ($previous?->status === $dispute['status']) {
+                if ($previous?->status === $dispute['status'] || ($previous && $previous->status !== 'active' && $dispute['status'] === 'active')) {
                     continue;
                 }
                 DB::table('commercial_disputes')->updateOrInsert(['id' => $id], ['user_id' => $user->getKey(), 'purchase_id' => $purchase->id,
@@ -50,13 +51,14 @@ final class Disputes
         if ($user->commercial_closed_at || ($hold && ! $hold->resolved_at)) {
             return;
         }
+        Emergency::suspend($user->getKey(), 'PAYMENT_DISPUTE_OPENED', 'dispute');
         $agreement = DB::table('commercial_payment_agreements')->where('user_id', $user->getKey())->where('status', 'active')->first();
         DB::table('commercial_dispute_holds')->updateOrInsert(['user_id' => $user->getKey()], [
             'prior_suspended_at' => $user->suspended_at, 'agreement_id' => $agreement?->id, 'held_at' => now('UTC'), 'resolved_at' => null,
         ]);
         DB::table('users')->where('user_id', $user->getKey())->update(['suspended_at' => $user->suspended_at ?? now('UTC')]);
         DB::table('commercial_payment_agreements')->where('user_id', $user->getKey())->where('status', 'active')->update(['status' => 'dispute_hold']);
-        $this->notice($user, 'Payment dispute: service suspended', 'All Trademinator service and recurring billing are suspended during the dispute. Credits are frozen. Exchange orders may remain open and execute; monitor them directly at your exchanges.');
+        $this->notice($user, 'Payment dispute: service suspended', 'All Trademinator service and recurring billing are suspended during the dispute. Credits are frozen. Connected Clients have been instructed to cancel Trademinator-managed spot orders. Verify open orders directly with your exchanges because offline Clients cannot cancel them.');
     }
 
     private function restore(User $user): void
@@ -66,6 +68,7 @@ final class Disputes
         if (! $hold || $hold->resolved_at || $user->commercial_closed_at) {
             return;
         }
+        Emergency::release($user->getKey(), 'dispute');
         if ($hold->prior_suspended_at === null) {
             DB::table('users')->where('user_id', $user->getKey())->where('suspended_at', $hold->held_at)->update(['suspended_at' => null]);
         }
@@ -92,10 +95,12 @@ final class Disputes
         if ($user->fresh()->commercial_closed_at) {
             return;
         }
+        Emergency::issue($user->getKey(), 'CLOSE_ACCOUNT', 'PAYMENT_DISPUTE_CUSTOMER_WON', source: 'closure');
+        Emergency::issue($user->getKey(), 'CANCEL_MANAGED_ORDERS', 'PAYMENT_DISPUTE_CUSTOMER_WON', source: 'closure');
         $this->subscriptions->cancel($user);
         DB::table('users')->where('user_id', $user->getKey())->update(['commercial_closed_at' => now('UTC'), 'suspended_at' => now('UTC'),
             'remember_token' => Str::random(60), 'api_key' => null]);
-        ClientApiKey::where('user_id', $user->getKey())->whereNull('revoked_at')->update(['revoked_at' => now('UTC')]);
+        ClientApiKey::where('user_id', $user->getKey())->whereNull('revoked_at')->update(['revoked_at' => now('UTC'), 'emergency_until' => now()->addDays(7)]);
         DB::table('commercial_payment_agreements')->where('user_id', $user->getKey())->update(['status' => 'closed']);
         DB::table('commercial_payment_attempts')->where('user_id', $user->getKey())->update(['next_attempt_at' => null]);
         DB::table('commercial_credit_purchases')->where('user_id', $user->getKey())->orderBy('id')->chunkById(100, function ($rows): void {

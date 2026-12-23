@@ -129,6 +129,9 @@ final class CreditLedger
                 return $entry;
             }
             if (! $closure) {
+                if (Emergency::frozen($user->getKey())) {
+                    throw new InvalidArgumentException('Credits are frozen.');
+                }
                 $this->active($person);
             }
             if ((int) $wallet->balance < $quantity) {

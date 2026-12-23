@@ -60,30 +60,14 @@ Authorization: Bearer tmk_...
 Accept: application/json
 ```
 
-The Client key determines the account. The response is private and cannot be cached. This example shows an annual Basic subscription.
+The Client key determines the account. The response is private and cannot be cached. The `credits` access model charges one credit per paid market hour. The v1 `market_slots` object is a compatibility field for market counts. Its maximum and available values are null under credit access. It has no price or debit semantics.
 
-```json
-{
-  "api_version": 1,
-  "checked_at": "2026-12-16T12:00:00Z",
-  "mode": "production",
-  "unrestricted": false,
-  "plan": "basic",
-  "status": "active",
-  "expires_at": "2027-12-01T12:00:00Z",
-  "market_slots": {"maximum": 3, "used": 2, "available": 1},
-  "onboarding": {"maximum": 3, "used": 1, "remaining": 2, "adjustment": 0, "resets_at": "2027-01-01T12:00:00Z"},
-  "permissions": {"paper_trading": true, "live_trading": true, "human_training": false}
-}
-```
-
-- `plan` is the effective plan slug, including `custom` for individual grants. A cancelling term stays eligible until its end. At the cutoff, `expired` may accompany the Free plan until reconciliation. A current grant can provide continuing access. A null expiry means no fixed end.
-- A null maximum, available count or remaining allowance means unlimited. A pending replacement shares its current slot. A reservation without an active alternative uses one slot. Counts reflect stored usage, which can exceed a reduced limit before reconciliation. The available count never drops below zero.
-- All timestamps are UTC. Onboarding resets monthly even on annual plans. The remaining count includes any owner adjustment.
-- Commercial permissions apply alongside verified account access, active market membership, the separate training gate and Client controls. Owner and Development access bypass commercial limits. Human training still requires explicit permission.
+- The response includes `checked_at`, `mode`, `unrestricted`, `plan`, `status`, `expires_at`, `onboarding` and `permissions`. All timestamps are UTC. A null expiry means no fixed end.
+- Use `meta.credits.balance` for the wallet balance and `GET /api/v1/client/commercial?instance_id=UUID` for market access. A balance alone never authorizes trading.
+- Commercial permissions apply alongside verified account access, active market membership, the separate training gate and Client controls. After credit activation, send the Client instance UUID in `X-Trademinator-Instance` when requesting intelligence. Human training still requires explicit permission.
 - If eligibility cannot be determined, the endpoint returns `503` with `error.code=entitlements_unavailable` and `Retry-After`. Missing, stale, malformed or unsuccessful responses must block new live submissions. Retry later without expiring the account, deleting state or interrupting open-order observation, cancellation, protective reporting or reconciliation.
 
-The existing signal endpoint is shared with paper trading. An active Free subscription can receive intelligence. Under commercial limits, pending and excess subscriptions return no new signal. New Server paper evaluations and replay inference require paper access. Current-model inference also requires a subscription to the model market. Previously recorded paper results, historical reads and execution reporting retain their own access rules.
+The existing signal endpoint is shared with paper trading. After purchased time ends, a zero balance restricts new intelligence to the selected fallback. New Server paper evaluations and replay inference require paper access. Current-model inference also requires a subscription to the model market. Previously recorded paper results, historical reads and execution reporting retain their own access rules.
 
 ## Exchange information
 
@@ -1165,10 +1149,8 @@ The Server also exposes three read-only endpoints outside the authenticated Clie
 | `/api/v1/plans/basic` | `plan` object for the requested slug |
 | `/api/v1/currencies` | `default_currency` and enabled `currencies` codes |
 
-Plan requests accept `language=en|fr|es` (English fallback per field), `currency=USD` (defaults to the configured currency) and `billing_period=monthly|annual|both` (default `both`). For example, `GET /api/v1/plans/basic?language=fr&billing_period=annual` returns the annual price without a monthly field.
+These routes expose credit packages. Requests accept `language=en|fr|es` (English fallback per field), `currency=USD` (defaults to the configured currency) and `billing_period=one_time|recurring|both` (default `both`). For example, `GET /api/v1/plans/basic?language=fr&billing_period=recurring` selects the monthly purchase price.
 
-Each plan includes `slug`, `version`, `name`, `description`, `feature_descriptions`, `market_slots`, `monthly_onboardings`, `features.paper_trading`, `features.live_trading`, `pricing`, `purchasable` and `subscribe_url`. The pricing object contains a currency code, `tax_inclusive` and decimal strings for the requested periods. The Server never derives a missing price using exchange rates. Trading flags describe plan eligibility only. They cannot authorize Client orders.
-
-Only active public plans with a price in the requested currency appear. The purchase flag controls whether the plan offers a Server link. In M6.2-A that link displays a read-only preview. Plans without a link return `null` for `subscribe_url`. No payments or entitlements are created. The catalogue uses a shared five-minute cache keyed by commercial revision. Owner edits advance this revision on commit.
+Each package includes `slug`, `version`, `price_id`, `name`, `description`, `feature_descriptions`, `credits`, `recurring_interval`, `pricing`, `purchasable` and `subscribe_url`. Prices are per package. The pricing object contains the currency, tax flag and decimal prices for the requested purchase types. A disabled purchase has a null link. Reading the catalogue never charges the account or authorizes trading.
 
 An unavailable plan or disabled catalogue returns HTTP 404. Invalid plan filters return HTTP 422. On HTTP 429, respect `Retry-After`.

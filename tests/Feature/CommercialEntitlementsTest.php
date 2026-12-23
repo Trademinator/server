@@ -90,7 +90,7 @@ it('reports unlimited capacity independently of human training and Client author
         ->assertJsonPath('permissions.human_training', false)->assertJsonMissingPath('permissions.live_authorized');
 })->with(['Development customer' => ['development', false], 'Production owner' => ['production', true]]);
 
-it('counts a pending replacement once and a separate reservation as another slot on an annual plan', function (): void {
+it('counts a pending replacement once and a separate reservation as another market under legacy limits', function (): void {
     $user = basicEntitlementCustomer();
     $exchange = Exchange::query()->create(['class' => 'kraken', 'name' => 'Kraken', 'config' => '{}']);
     $create = fn (string $symbol): Market => Market::query()->create([

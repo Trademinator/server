@@ -311,11 +311,13 @@ Implementation: [`SyncOHLCV.php`](../app/Console/Commands/SyncOHLCV.php).
 
 ## trademinator:backfill-ohlcv
 
-Signature: `trademinator:backfill-ohlcv {--exchange=} {--symbol=} {--period=} {--status} {--resume} {--recover-boundaries}`
+Signature: `trademinator:backfill-ohlcv {--exchange=} {--symbol=} {--period=} {--audit} {--scheduled} {--status} {--resume} {--recover-boundaries}`
 
 Description: Queue resumable older OHLCV history for subscribed markets, or inspect and resume paused backfills
 
 Queue resumable older-history passes for active shared feeds. Normal mode also scans/queues closed-candle gap repairs and recovers pending feature/KNN rebuild steps. It uses the configured history and intelligence queues, not an all-history synchronous download. Filters force a fresh gap scan of matching feeds.
+
+`--audit` scans all eligible feeds for gaps and returns before dispatch. `--scheduled` scans recent gaps and checks for pending intelligence rebuilds every 15 minutes.
 
 `--status` only reads saved state and does not initialize or queue work. Dispatch requires enabled historical backfill and a persistent queue. `--resume` preserves candles and the cursor; it does not reset a live lease. Resume only a market's currently selected period. An empty historical response does not prove the coin's listing date.
 
@@ -1053,7 +1055,7 @@ Signature: `trademinator:commercial-status {--user= : Account email or UUID} {--
 
 Description: Inspect effective commercial access for one user without changing the account
 
-Supply an exact email address or user UUID. Prefer a UUID to keep email addresses out of shell history. The report includes the effective plan and status, expiry, mode, slot usage, onboarding allowance and reset, and permissions. In JSON, a null limit or remaining allowance means unlimited. If `account_initialized` is false the lookup leaves the missing commercial account untouched. Missing or unknown users return exit code 1. Neither diagnostic command contacts a payment provider.
+Supply an exact email address or user UUID. Prefer a UUID to keep email addresses out of shell history. The report includes the effective plan and status, expiry, mode, market usage, onboarding allowance and reset, and permissions. In JSON, a null limit or remaining allowance means unlimited. If `account_initialized` is false the lookup leaves the missing commercial account untouched. Missing or unknown users return exit code 1. Neither diagnostic command contacts a payment provider.
 
 ```bash
 php artisan trademinator:commercial-status --user=USER_UUID --json
@@ -1063,11 +1065,11 @@ Implementation: [`CommercialStatus.php`](../app/Console/Commands/CommercialStatu
 
 ## trademinator:commercial-reconcile
 
-Signature: `trademinator:commercial-reconcile`
+Signature: `trademinator:commercial-reconcile {--scheduled : Check readiness every 10 minutes and delistings every 30 minutes}`
 
 Description: Reconcile commercial expirations, complimentary grants and market reservations
 
-The existing scheduler runs this command every minute on a single node with overlap prevention. It locks accounts individually, applies expired terms and scheduled grants, checks pending Action model readiness, sends due notices, and releases expired reservations. It never initiates a charge or places an order. The command changes live state and is safe to repeat for a completed transition. A nonzero exit reports account failures for investigation. It needs no additional cron entry.
+The scheduler runs this command with `--scheduled` every ten minutes on one node with overlap prevention. It checks delistings every thirty minutes. It locks accounts individually, applies expired terms and scheduled grants, checks pending Action model readiness, sends due notices, and releases expired reservations. It never initiates a charge or places an order. The command changes live state and is safe to repeat for a completed transition. A nonzero exit reports account failures for investigation. It needs no additional cron entry.
 
 ## trademinator:commercial-renew-hours
 

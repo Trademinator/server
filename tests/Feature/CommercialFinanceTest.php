@@ -7,6 +7,7 @@ use App\Domain\Commercial\Billing\Taxes;
 use App\Domain\Commercial\BillingCurrencies;
 use App\Domain\Commercial\CreditLedger;
 use App\Domain\Commercial\CreditPackages;
+use App\Domain\Commercial\Emergency;
 use App\Domain\Commercial\Payments\PaymentProcessing;
 use App\Domain\Commercial\Payments\ProviderSettings;
 use App\Domain\Commercial\RecurringSubscriptions;
@@ -458,6 +459,7 @@ it('uses authenticated dispute webhooks immediately and fresh provider evidence 
     $headers = ['CONTENT_TYPE' => 'application/json', 'HTTP_STRIPE_SIGNATURE' => 't='.now()->timestamp.',v1='.$signature];
     $this->call('POST', '/api/payments/webhooks/stripe/sandbox', [], [], [], $headers, $body)->assertOk();
     expect($user->fresh()->suspended_at)->not->toBeNull();
+    expect(array_column(Emergency::rules($user->getKey()), 'action'))->toContain('CANCEL_MANAGED_ORDERS', 'SUSPEND_TRADING', 'FREEZE_CREDITS');
     $state->disputes[0]['status'] = 'lost';
     $this->call('POST', '/api/payments/webhooks/stripe/sandbox', [], [], [], $headers, $body)->assertOk();
     $this->call('POST', '/api/payments/webhooks/stripe/sandbox', [], [], [], $headers, $body)->assertOk();
