@@ -8,6 +8,17 @@ Trade execution is intentionally separated from the Server and belongs to the [T
 
 > **Project status:** active development. Interfaces, configuration, datasets, and model behaviour may change between versions.
 
+## M6 commercial access
+
+The Server bills one credit per paid market hour and enforces permissions on each authenticated request. A purchase cannot enable exchange trading. The Client owns execution and exchange credentials.
+
+- [Milestone, acceptance results and limits of verification](docs/M-PLAN.md#m6--credit-packages-and-hourly-market-access)
+- [Activation, credit lifecycle and recovery](docs/COM9.md)
+- [Client protocol and coverage warnings](docs/API.md#commercial-entitlements)
+- [Run acceptance manually](docs/CLI.md#trademinatorcommercial-acceptance) or [diagnose an account](docs/CLI.md#trademinatorcommercial-doctor)
+
+An existing credit installation needs no new cutover for F5 or F6. Keep payment activation separate from acceptance.
+
 ## Architecture
 
 At a high level, Trademinator is split into a server-side intelligence layer and a separate client-side execution layer.

@@ -28,7 +28,7 @@ The Server collects canonical exchange candles, computes features, trains and va
 | **M4.5 — Algorithm-independent intelligence architecture and UI** | **Complete** | M4.5.1–M4.5.7 deployed and accepted (PR #13; operator confirmation 2026-12-08). KNN remains the only enabled production learner; mixed production storage, qualification and promotion are deferred to M5.4. |
 | **M5 — Decisions, paper trading and Client integration** | **Implemented** | Versioned subscription-gated Client API, hashed multi-key authentication, explicit per-market trading/paper selection, expiring risk-gated decision context, cost-aware paper evaluation, immutable idempotent execution/fill reports and dashboard provenance. The Server still does not hold exchange credentials or place orders. |
 | **M5.4 — Intelligence tournament and production qualification** | **In progress (M5.4.6)** | Compare independent Outcome and Action learners on equivalent chronological evaluation windows; qualify additional production implementations and storage, compare challengers against incumbents, monitor shadow evidence and establish explicit promotion and rollback policies. Research rankings alone cannot authorize production. |
-| M6 — Commercial access | Credit billing implemented, acceptance pending | Stripe/PayPal credit packages, renewals and hourly market access. Purchasing credits must never enable trading. |
+| M6 — Commercial access | Complete · isolated acceptance passed 2026-12-23 | Stripe/PayPal credit packages, renewals and hourly market access. Purchasing credits must never enable trading. |
 | **M7 — Optimizations and internal data API** | **In progress** | Performance work that preserves model/data semantics: one canonical OHLCV read gateway, bounded shared Redis history caching, SQL-visible generated metadata for JSON predicates, KNN hot-path optimization and profiling-led indicator work. |
 | **M8 — Distributed platform** | **Planned** | Scale the existing Server across configurable web, API, scheduler and worker roles, with shared state, durable artifacts, coordinated jobs and independent workload capacity. Include the E patch for adaptive E1–E5 job-effort and worker-capacity scheduling across all queues. Start with one project; evaluate a separate API project only when a demonstrated boundary justifies it. |
 
@@ -40,6 +40,27 @@ The Server sells credit packages through one-time purchases or monthly renewals.
 - **Access.** A Client claims a market explicitly. Paid time is shared across reconnects and a second instance cannot claim the same market concurrently. An eligible activation includes the partial hour before the first paid hour.
 - **Renewal.** Renew eligible markets in fallback-first priority order while credits remain. At exhaustion, existing paid time runs to its end. The selected fallback retains free paper access. Stopping renewals preserves time already purchased.
 - **Operations.** See [credit activation and sandbox separation](COM9.md) and [hourly renewal](CLI.md#trademinatorcommercial-renew-hours). Check credit entries and paid terms when auditing consumption. Historical access limits and reservations are separate from the credit ledger.
+
+### M6 engineering acceptance record · 2026-12-23
+
+**Closed for the Server commercial milestone.** F1 aligned billing terminology and tests. F2 enforced restrictions and cancellation instructions. F3 added coverage warnings. F4 added diagnostics, payment recovery and renewal continuity. F5 exercised the combined system. F6 records the contract and operating procedures.
+
+The full isolated run returned `status=passed`, `complete=true` and `passed_checks=92`. It ran 232 Server tests. The [catalogue](../tests/Acceptance/catalogue.json) links rules to tests and minimum dataset counts. A null specification requires evidence from a [journey](../tests/Acceptance/suite.php). Multiple rules can share one test. Client COM3, COM8, COM9, M5 and M6 protocol regression scripts separately passed 374 checks.
+
+| Journey | Funded and credited | Paid market hours | Closing credits | Verified transition |
+| --- | ---: | ---: | ---: | --- |
+| S1 | 752 | 751 | 1 | Free → purchase → final hour → fallback → refill |
+| S2 | 65 | 65 | 0 | 31 markets → three affordable renewals → fallback → refill |
+| S3 | 1,500 | 0 | 1,500 | Failed renewal → retry → late confirmation without another collection |
+| S4 | 750 | 1 | 749 | Dispute → partial cancellation → verified completion → seller win |
+| S5 | 751 | 3 | 748 | Redis restart, competing renewers, worker redelivery, mail retry and one outage credit |
+| Default load, 31 markets over two days | 1,000,000,000 | 1,488 | 999,998,512 | Exact ledger reconciliation |
+
+Each account opened at zero. The separate 90-day simulation produced 31 × 24 × 90 = 66,960 paid hours and 999,933,040 credits remaining from one billion. The initial simulation lacked availability evidence. A repeat audit on a copy of that ledger with synthetic healthy samples reconciled without findings. These figures describe fixtures, never customer balances.
+
+Verification used PHP 8.4 CLI, disposable SQLite, local Redis, actual queue and HTTP processes, Client commercial and cancellation code, simulated provider and exchange responses and locally captured mail. The release target remains the supported deployment PHP version. This record establishes isolated behaviour only. Installation on a particular host, provider credentials, real webhook delivery, live orders, production performance and public launch require independent verification. Client UI milestones have their own release criteria.
+
+**Reopening criteria.** Reopen the affected rule for a duplicate financial event, unexplained balance, unauthorized signal or cancellation, missing required evidence, or unresolved critical finding. Preserve the sanitized report and both source revisions. Reproduce with the catalogue ID, fix the underlying issue and rerun [full acceptance](CLI.md#trademinatorcommercial-acceptance). A partial run cannot close M6.
 
 ## M7 acceptance gates — optimizations and internal data API
 

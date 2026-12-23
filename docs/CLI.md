@@ -1035,19 +1035,57 @@ php -d memory_limit=512M artisan trademinator:queue-work redis-signals --queue=s
 
 Implementation: [`DispatchMarketSignals.php`](../app/Console/Commands/DispatchMarketSignals.php).
 
+## trademinator:commercial-acceptance
+
+Signature: `trademinator:commercial-acceptance {--scenario= : Catalogue ID, S1 to S5 or stress (partial)} {--markets=31} {--days=2} {--client= : Path to the patched Client checkout} {--json}`
+
+Description: Run isolated M6 acceptance with disposable SQLite, Redis and a loopback Client
+
+Run manually in a dedicated test checkout with both repositories patched, Composer development dependencies installed, no cached configuration and no provider credentials. Supply the absolute Client checkout. The launcher refuses a persistent database, non-testing configuration and detected payment credentials. The parent uses in-memory SQLite. Child processes create private temporary SQLite files for interprocess tests, a password-protected loopback Redis instance and a local HTTP listener. Allow child processes and loopback sockets. Install `redis-server`, PHP Redis, PDO SQLite, PCNTL, DOM, cURL and BCMath.
+
+```bash
+APP_ENV=testing DB_CONNECTION=sqlite DB_DATABASE=:memory: DB_URL='' \
+  php artisan trademinator:commercial-acceptance --client=/absolute/path/to/client --json
+```
+
+Omit `--scenario` for the complete gate. The load test defaults to 31 markets and two days. Add `--markets=31 --days=90` for extended coverage. Limits are 1–100 markets and 1–365 days. These parameters affect only the load simulation. Fixed journeys retain their own fixtures.
+
+Use `--scenario=S4` to replay a dispute, `--scenario=B11` for the competing renewers or `--scenario=stress` for the load test alone. An individual rule can run a whole supporting journey. A successful selection returns `partial` and `complete=false`. Release automation must require exit zero, `status=passed`, `complete=true` and 92 passed checks. Values in `checks` count supporting evidence. Skips, missing evidence and failing subprocesses fail the full gate. Save stdout with both source revisions and the PHP version. Temporary fixtures are removed on normal exit.
+
+## trademinator:commercial-monitor
+
+Signature: `trademinator:commercial-monitor`
+
+Description: Run health checks and queue due commercial audits
+
+Scheduled every minute. This command can enqueue financial recovery. Use the doctor for inspection. See [monitor intervals and escalation](COM9.md#monitoring-and-recovery).
+
+## trademinator:commercial-consumption
+
+Signature: `trademinator:commercial-consumption {--user= : Account UUID or email} {--hours=24} {--json}`
+
+Description: Reconcile market-hour debits and all credit movements for an account in UTC
+
+Read-only. Specify an account UUID or exact email and 1–8,760 hours. The report streams entries through the captured ledger sequence and totals movements, market hours and balances. Compare opening plus signed movements with closing and the wallet. Investigate a nonzero result before adjusting credits.
+
+```bash
+php artisan trademinator:commercial-consumption --user=USER_UUID --hours=24 --json
+```
+
 ## trademinator:commercial-doctor
 
-Signature: `trademinator:commercial-doctor {--json : Print the result as JSON}`
+Signature: `trademinator:commercial-doctor {--user= : Email or UUID} {--hours= : Recent market hours} {--category= : financial, billing, ownership, payments, emergency or health} {--json : Print the result as JSON}`
 
 Description: Check commercial schema, catalogue, accounts and reservations without changing data
 
-Run after migrations and before enabling enforcement. The command checks required tables and columns, settings, default prices and Free access, account coverage, recurring terms, overlapping grants and pending market replacements. A missing schema dependency skips data checks. Exit code 1 means a check failed. Use `--json` for the overall `ok` flag and named boolean `checks`. The command prints no customer records and makes no repairs.
+Read-only. With no filters this checks schema, catalogue, account coverage, reservations and all diagnostic groups. A missing schema dependency prevents dependent queries. Select an exact email or UUID with `--user`. A user or category filter omits the global catalogue, account and reservation checks. The hours filter narrows recent term and outage checks. Financial reconstruction still requires the full ledger.
+
+JSON includes `ok`, named `checks`, a severity `summary` and up to 500 detailed `findings`. Protect account identifiers and references. Errors and critical findings cause failure. Review warnings and unverifiable history separately even on exit zero.
 
 ```bash
 php artisan trademinator:commercial-doctor --json
+php artisan trademinator:commercial-doctor --user=USER_UUID --category=billing --hours=24
 ```
-
-Implementation: [`CommercialDoctor.php`](../app/Console/Commands/CommercialDoctor.php).
 
 ## trademinator:commercial-status
 

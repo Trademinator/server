@@ -69,6 +69,39 @@ The Client key determines the account. The response is private and cannot be cac
 
 The existing signal endpoint is shared with paper trading. After purchased time ends, a zero balance restricts new intelligence to the selected fallback. New Server paper evaluations and replay inference require paper access. Current-model inference also requires a subscription to the model market. Previously recorded paper results, historical reads and execution reporting retain their own access rules.
 
+### Commercial session and ownership
+
+All routes below use the authenticated `/api/v1/client` prefix. Send the durable installation UUID in `X-Trademinator-Instance`. Where required, repeat the same UUID as `instance_id` in the GET query or JSON body. A mismatch is forbidden. Keep separate data directories and identities for independent daemons.
+
+| Method | Relative route | Input and effect |
+| --- | --- | --- |
+| GET | `/commercial` | Required `instance_id`, optional positive `revision`. Returns the current snapshot and coverage. |
+| POST | `/commercial/markets/{subscription}/claim` | `instance_id`. Claim by subscription UUID. An existing different owner returns 409. |
+| POST | `/commercial/heartbeat` | `instance_id`. Refresh a registered instance and evaluate due renewals. |
+| PUT | `/commercial/markets/{market}/state` | Use the access UUID from the snapshot. Send `instance_id`, `state` (stopping, stopped or monitoring) and boolean `outstanding_orders`. |
+| POST | `/commercial/shutdown` | `instance_id` and an explicit list of `outstanding_market_ids` using access UUIDs. Send an empty array if none remain. |
+| PUT | `/commercial/fallback` | `market_id` is the underlying market UUID. Selecting an eligible market pins it first. |
+| PUT | `/commercial/priority` | `market_ids` lists distinct claimed access UUIDs in renewal order. The fallback stays first. |
+| GET | `/commercial/emergency` | `instance_id`. Retrieve controls during inactivity or restricted recovery. |
+| POST | `/commercial/ack` | Send `instance_id`, instruction `id` and `state` (DELIVERED, EXECUTING, PARTIAL, FAILED or COMPLETED). |
+
+A snapshot includes `checked_at`, `heartbeat_seconds`, `offline_grace_seconds`, `fallback_required` and `markets`. Check ownership, active state and the operation-specific `permissions` for each exchange and symbol. Even a GET near the hour can trigger verification of an existing renewal. Never cache a permission across its deadline.
+
+**Boundary rule.** When another renewer holds the lock, an otherwise eligible, funded, continuously covered market may have `provisional=true`. Respect `paid_until` and `meta.provisional_until`. The allowance ends three seconds after the UTC hour, independent of request arrival. It creates no ledger entry. A response that misses its deadline can return 409 with `RECHECK_RENEWAL`. Fetch fresh permissions before proceeding. A current restriction always takes precedence.
+
+**Coverage.** The `coverage` object reports `balance`, `renewing`, `first_at`, `last_at`, `affected` and `first_market`. Projection times are Unix seconds. A null projection supplies no reliable deadline. The elected instance can also receive a `notice` with a stable ID. Deduplicate by ID across restarts.
+
+| Code | Condition |
+| --- | --- |
+| `CREDITS_ADVISORY` | First uncovered market in more than 24 and at most 72 hours |
+| `CREDITS_WARNING` | More than one and at most 24 hours |
+| `CREDITS_CRITICAL` | At most one hour of complete coverage remains |
+| `CREDITS_PARTIAL_EXHAUSTION` | Some renewing markets have lost coverage |
+| `CREDITS_EXHAUSTED` | The last paid market lost coverage |
+| `CREDITS_RESTORED` | All renewing markets regained coverage after a loss |
+
+**Response handling.** HTTP status takes precedence over JSON. Only a valid 200 decision response can carry an actionable signal. For every other status, ignore any direction. A signal stub must have `action=none`. On 303 refresh only the fixed entitlements route with a separate GET. On 429 respect the retry delay. Process valid emergency instructions even on denial. See [status mapping, quotas and recovery access](M6-F2.md) and the [credit lifecycle](COM9.md).
+
 ## Exchange information
 
 ```http
