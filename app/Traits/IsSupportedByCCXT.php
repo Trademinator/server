@@ -2,6 +2,7 @@
 
 namespace App\Traits;
 
+use App\Domain\Operations\ProviderBudget;
 use ccxt\Exchange;
 
 trait IsSupportedByCCXT
@@ -11,7 +12,7 @@ trait IsSupportedByCCXT
         $answer = false;
         if (in_array($exchange, Exchange::$exchanges)) {
             $ccxtExchangeName = '\\ccxt\\'.$exchange;
-            $ccxtExchange = new $ccxtExchangeName([]);
+            $ccxtExchange = app(ProviderBudget::class)->attach(new $ccxtExchangeName([]));
             if (in_array($symbol, array_keys($ccxtExchange->load_markets()))) {
                 if (in_array($period, array_keys($ccxtExchange->describe()['timeframes']))) {
                     $answer = true;

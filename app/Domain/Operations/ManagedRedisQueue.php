@@ -28,6 +28,9 @@ class ManagedRedisQueue extends RedisQueue
         $payload = parent::createPayloadArray($job, $queue, $data);
         if (is_object($job)) {
             $payload['queue_context'] = app(QueuePayload::class)->metadata($job, (int) $payload['createdAt']);
+            if (config('platform.distributed')) {
+                $payload['queue_context']['enqueued_ms'] = (int) floor(microtime(true) * 1000);
+            }
         }
 
         return $payload;
@@ -89,6 +92,17 @@ class ManagedRedisQueue extends RedisQueue
     public function pop($queue = null, $index = 0)
     {
         $name = enum_value($queue) ?: $this->default;
+        $node = app(PlatformNode::class);
+        $node->assertWorker((string) $this->connectionName, [$name]);
+        if ($node->distributed()) {
+            if (! app(WorkerRegistry::class)->attached()) {
+                throw new RuntimeException('Distributed claims require a supervised worker.');
+            }
+            if ($node->drained()) {
+                return null;
+            }
+            app(EffortRouter::class)->offer($name);
+        }
         $this->migrate($this->key($name));
         app(QueueCancellation::class)->reconcile($this, $name);
         $block = ! $this->secondaryQueueHadJob && $index === 0;
@@ -152,6 +166,7 @@ class ManagedRedisQueue extends RedisQueue
         $redis = $this->getConnection();
         $key = $this->key($queue);
         $attempts = max(1, (int) config('queue_management.claim_retries', 5));
+        $preferSmaller = true;
         for ($attempt = 0; $attempt < $attempts; $attempt++) {
             $snapshot = $this->readySnapshot($queue);
             if (! $snapshot['consistent']) {
@@ -160,13 +175,33 @@ class ManagedRedisQueue extends RedisQueue
             if ($snapshot['rows'] === []) {
                 return null;
             }
-            $row = $snapshot['rows'][0];
+            $row = config('platform.distributed') ? app(EffortRouter::class)->select($queue, $snapshot['rows'], $preferSmaller) : $snapshot['rows'][0];
+            if (! $row) {
+                if ($preferSmaller && config('platform.distributed') && app(EffortRouter::class)->deferred()) {
+                    // An expired offer must not cost a full cron minute. Retry against
+                    // fresh order and version, without consuming a claim retry.
+                    $preferSmaller = false;
+                    $attempt--;
+                    usleep(150000);
+
+                    continue;
+                }
+
+                return null;
+            }
             $raw = $redis->lindex($key, $row['_index']);
             if (! is_string($raw) || app(QueuePayload::class)->read($raw)['uuid'] !== $row['uuid']) {
                 continue;
             }
-            app(WorkerRegistry::class)->guard(beforeClaim: true);
+            $workers = app(WorkerRegistry::class);
+            $workers->guard(beforeClaim: true);
+            $token = app(PlatformRelease::class)->token();
+            [$slot,$owner] = $token !== '' ? $workers->claimFence() : [$key, ''];
             $result = $redis->eval(<<<'LUA'
+if ARGV[5] ~= '' then
+    if redis.call('exists',KEYS[7]) == 1 or redis.call('get',KEYS[8]) ~= ARGV[5] then return {} end
+    if redis.call('get',KEYS[9]) ~= ARGV[6] or redis.call('exists',KEYS[10]) == 1 then return {} end
+end
 if tonumber(redis.call('get', KEYS[4]) or '0') ~= tonumber(ARGV[1]) then return false end
 local data = cjson.decode(ARGV[2])
 if redis.call('lrem', KEYS[1], 1, ARGV[2]) ~= 1 then return false end
@@ -178,9 +213,14 @@ redis.call('incr', KEYS[4])
 redis.call('hdel', KEYS[5], ARGV[3])
 redis.call('incr', KEYS[6])
 return {ARGV[2], reserved}
-LUA, 6, $key, $key.':reserved', $key.':notify', $this->controlKey($queue, 'version'),
+LUA, 10, $key, $key.':reserved', $key.':notify', $this->controlKey($queue, 'version'),
                 $this->controlKey($queue, 'manual'), $this->controlKey($queue, 'claimed'),
-                $snapshot['version'], $raw, $row['uuid'], $this->reservationExpiresAt($raw));
+                $token !== '' ? 'm8:drain:'.app(PlatformNode::class)->hostname() : $key, $token !== '' ? 'm8:release' : $key,
+                $slot, $token !== '' ? $workers->maintenanceKey() : $key,
+                $snapshot['version'], $raw, $row['uuid'], $this->reservationExpiresAt($raw), $token, $owner);
+            if ($result === []) {
+                return null;
+            }
             if (is_array($result) && count($result) === 2) {
                 return $result;
             }
@@ -192,6 +232,9 @@ LUA, 6, $key, $key.':reserved', $key.':notify', $this->controlKey($queue, 'versi
     private function reservationExpiresAt(string $raw): int
     {
         $timeout = json_decode($raw, true)['timeout'] ?? null;
+        if ($timeout === null && config('platform.distributed')) {
+            $timeout = app(WorkerRegistry::class)->fallbackTimeout();
+        }
 
         // Laravel gives an explicit job timeout precedence over --timeout. Do
         // not lend short jobs the aggregate budget for every training stage.

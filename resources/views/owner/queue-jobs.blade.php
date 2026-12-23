@@ -20,7 +20,13 @@
             <tbody>
             @forelse($snapshot['jobs'] as $job)
                 <tr>
-                    <td>{{ ($snapshot['page'] - 1) * $snapshot['per_page'] + $loop->iteration }}. {{ class_basename($job['name']) }}<br><code>{{ $job['uuid'] }}</code></td>
+                    <td>{{ ($snapshot['page'] - 1) * $snapshot['per_page'] + $loop->iteration }}. {{ class_basename($job['name']) }}<br><code>{{ $job['uuid'] }}</code>
+                        @if($estimate = $job['estimate'] ?? null)
+                            <br>E{{ $estimate['effort'] }} · {{ $estimate['seconds'] }}s at reference speed · {{ $estimate['samples'] }} samples · {{ $estimate['timeouts'] }} timeouts
+                            @if(! $estimate['known']) · unclassified @endif
+                            @if($estimate['stable_only']) · stable hosts only @endif
+                        @endif
+                    </td>
                     <td><strong class="text-green-700 dark:text-green-400">{{ $job['exchange'] ?? '—' }} {{ $job['symbol'] ?? '' }}</strong><br>{{ $job['period'] ?? '—' }}</td>
                     <td>{{ $job['subscriber_count'] ?? '—' }}</td>
                     <td>{{ $job['priority_reason'] ?? 'Queue order' }}@if($job['manual'] ?? false)<br><strong>Manual order</strong>@endif</td>

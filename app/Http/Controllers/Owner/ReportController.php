@@ -9,6 +9,8 @@ use App\Domain\Intelligence\ModelStore;
 use App\Domain\MarketData\ExchangeAvailability;
 use App\Domain\Operations\FailedJobMarketContext;
 use App\Domain\Operations\GeoLocation;
+use App\Domain\Operations\PlatformMetrics;
+use App\Domain\Operations\PlatformNode;
 use App\Domain\Operations\QueueBacklog;
 use App\Domain\Operations\WorkerRegistry;
 use App\Http\Controllers\Controller;
@@ -90,17 +92,27 @@ class ReportController extends Controller
         });
         $queueDriver = config('queue.default');
         $workers = [];
+        $schedulers = [];
+        $metrics = [];
+        $drains = [];
         $workerError = null;
         if (collect($queueBacklog['connections'])->contains(fn (string $connection): bool => config('queue.connections.'.$connection.'.driver') === 'redis')) {
             try {
                 $workers = $registry->snapshot();
+                if (config('platform.distributed')) {
+                    $metrics = app(PlatformMetrics::class)->summary();
+                    $schedulers = app(PlatformMetrics::class)->schedulers();
+                    foreach (array_unique(array_column($workers, 'hostname')) as $host) {
+                        $drains[$host] = app(PlatformNode::class)->drained($host);
+                    }
+                }
             } catch (Throwable $exception) {
                 report($exception);
                 $workerError = 'Worker status is temporarily unavailable. Existing work continues under its queue reservations.';
             }
         }
 
-        return view('owner.queue-backlog', compact('queueBacklog', 'failed', 'failedFilters', 'failedSort', 'failedDirection', 'queueDriver', 'workers', 'workerError'));
+        return view('owner.queue-backlog', compact('schedulers', 'metrics', 'drains', 'queueBacklog', 'failed', 'failedFilters', 'failedSort', 'failedDirection', 'queueDriver', 'workers', 'workerError'));
     }
 
     public function subscriptions(Request $request): View

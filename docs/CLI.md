@@ -1809,3 +1809,19 @@ trademinator:knn-build builds independently tuned Outcome and Action KNNs. H is 
 ### Degraded KNN availability
 
 When Outcome is unavailable, supported Action KNN BUY/HOLD/SELL predictions are retained with `degraded_action_only`, preserving Action confidence and evidence metadata; the Client still applies its normal safeguards. Outcome-only states return HOLD. An abstaining Action KNN cannot initiate a trade. Old recorded signals remain immutable; new recordings use `outcome-action-matrix-v3`. A model rebuild is not required for this inference-only policy change.
+
+## trademinator:dispatch-maintenance
+
+Signature: `trademinator:dispatch-maintenance {task}`
+
+Description: Queue a unique archive, kraken or audit maintenance pass on a stable worker
+
+The distributed scheduler dispatches these tasks automatically. Each uses a fixed command and the existing archive or history queue.
+
+## trademinator:platform
+
+Signature: `trademinator:platform {action=check}`
+
+Description: Publish or check the distributed release and inspect or drain the local node
+
+Use `publish` once on rank 1 with writers stopped. Run `check` on every node after each deployment or local configuration change. Use `status` for the release fence, `drain` to pause new claims for an hour, and `resume` to lift the pause. See [distributed operations](CRONTABS.md#m8-distributed-operation).

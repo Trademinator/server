@@ -3,7 +3,10 @@
 namespace App\Http\Controllers\Owner;
 
 use App\Domain\Operations\ActionLog;
+use App\Domain\Operations\EffortRouter;
+use App\Domain\Operations\PlatformNode;
 use App\Domain\Operations\QueueAdministration;
+use App\Domain\Operations\WorkerRegistry;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,6 +16,17 @@ use Throwable;
 
 class QueueJobController extends Controller
 {
+    public function host(Request $request, PlatformNode $node, WorkerRegistry $workers, ActionLog $log): RedirectResponse
+    {
+        abort_unless($node->distributed(), 404);
+        $data = $request->validate(['host' => ['required', 'string', 'max:128', 'regex:/^[a-zA-Z0-9_.-]+$/D'], 'action' => ['required', Rule::in(['drain', 'resume'])]]);
+        abort_unless(collect($workers->snapshot())->containsStrict('hostname', $data['host']), 404);
+        $node->drain($data['host'], $data['action'] === 'drain');
+        $log->write('owner.worker.'.$data['action'], ['action' => $data['action'], 'hostname' => $data['host'], 'outcome' => 'completed']);
+
+        return to_route('owner.queue-backlog');
+    }
+
     public function index(Request $request, QueueAdministration $queues): View
     {
         $selection = $this->selection($request);
@@ -24,6 +38,11 @@ class QueueJobController extends Controller
         $error = null;
         try {
             $snapshot = $queues->snapshot($selection['connection'], $selection['queue'], $state, (int) ($filters['page'] ?? 1));
+            if (config('platform.distributed')) {
+                foreach ($snapshot['jobs'] as $i => $job) {
+                    $snapshot['jobs'][$i]['estimate'] = app(EffortRouter::class)->predict($selection['queue'], $job, ['speed' => 1]);
+                }
+            }
         } catch (Throwable $exception) {
             report($exception);
             $snapshot = ['jobs' => [], 'total' => 0, 'page' => 1, 'per_page' => 50];

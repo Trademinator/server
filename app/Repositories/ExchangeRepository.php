@@ -6,6 +6,7 @@ use App\Domain\MarketData\CandleTimeframe;
 use App\Domain\MarketData\ExchangeCredentials;
 use App\Domain\MarketData\MarketCatalogException;
 use App\Domain\MarketData\OhlcvNormalizer;
+use App\Domain\Operations\ProviderBudget;
 use App\Models\Exchange;
 use App\Models\User;
 use ccxt;
@@ -495,7 +496,7 @@ class ExchangeRepository extends BaseRepository
     protected function newClient(string $class, #[\SensitiveParameter] array $settings): ccxt\Exchange
     {
         try {
-            return new $class($settings);
+            return app(ProviderBudget::class)->attach(new $class($settings));
         } catch (\Throwable $error) {
             throw ExchangeCredentials::safeFailure($error);
         }

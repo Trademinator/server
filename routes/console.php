@@ -7,6 +7,7 @@ use App\Domain\Commercial\CommercialMonitor;
 use App\Domain\Commercial\CreditLedger;
 use App\Domain\Commercial\PaidAvailability;
 use App\Domain\Intelligence\WeeklyTournament;
+use App\Domain\Operations\PlatformNode;
 use App\Jobs\TrainMarketIntelligence;
 use App\Models\User;
 use App\Notifications\CommercialNotice;
@@ -20,19 +21,67 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
+Artisan::command('trademinator:commercial-monitor', function (CommercialMonitor $monitor) {
+    $monitor->schedule();
+})->purpose('Run health checks and queue due commercial audits');
+
+Artisan::command('trademinator:commercial-availability', function (PaidAvailability $availability) {
+    $availability->sample();
+    $availability->reconcile();
+    CommercialHealth::beat('availability');
+})->purpose('Sample Action intelligence availability and review completed paid hours');
+
+Artisan::command('trademinator:commercial-purge', function (AccountClosure $closure) {
+    $closure->purge();
+})->purpose('Remove credentials and anonymize closed accounts due for deletion');
+
+Artisan::command('trademinator:commercial-monthly', function (CreditLedger $ledger) {
+    User::whereNull('suspended_at')->whereNotNull('email_verified_at')
+        ->whereIn('user_id', DB::table('commercial_notice_preferences')->where('monthly', true)->select('user_id'))
+        ->chunkById(100, function ($users) use ($ledger) {
+            foreach ($users as $user) {
+                CommercialNotice::sendSafely($user, 'Monthly credit balance', 'Your current credit balance is '.$ledger->balance($user).'.');
+            }
+        }, 'user_id');
+})->purpose('Send monthly credit balances to opted-in users');
+
 // Laravel schedule:run creates fresh PHP CLI processes for command() events.
 // Explicitly add the same 512M limit to each spawned Artisan process; PHP -d
 // options passed to the scheduler itself are not inherited across exec().
-$scheduleArtisan = static fn (string $command) => Schedule::exec(sprintf(
+$localArtisan = static fn (string $command) => Schedule::exec(sprintf(
     '%s -d memory_limit=512M %s %s',
     ConsoleApplication::phpBinary(),
     ConsoleApplication::artisanBinary(),
     $command,
 ));
 
-Artisan::command('trademinator:commercial-monitor', function (CommercialMonitor $monitor) {
-    $monitor->schedule();
-})->purpose('Run health checks and queue due commercial audits');
+// Every node has its own installed source and runtime metadata file. The command
+// uses a local file lock and a shared cache lock around database synchronization.
+$localArtisan('trademinator:refresh-exchanges')->hourlyAt(20)->when(fn () => (now()->isTuesday() && now()->hour === 3) || @filemtime(base_path('vendor/composer/installed.php')) > @filemtime(storage_path('framework/ccxt-refresh.ok')));
+
+$node = app(PlatformNode::class);
+if (! $node->has('scheduler')) {
+    return;
+}
+
+$scheduleArtisan = static function (string $command) use ($node, $localArtisan) {
+    if ($node->distributed()) {
+        $command = match ($command) {
+            'trademinator:archive-eligible-tickers' => 'trademinator:dispatch-maintenance archive',
+            'trademinator:kraken-history' => 'trademinator:dispatch-maintenance kraken',
+            'trademinator:backfill-ohlcv --audit' => 'trademinator:dispatch-maintenance audit',
+            default => $command,
+        };
+    }
+    $event = $localArtisan($command);
+    if ($node->distributed()) {
+        // Independent of absolute PHP, Artisan and checkout paths.
+        $event->createMutexNameUsing('framework/schedule-m8-'.sha1($command));
+    }
+
+    return $event;
+};
+
 $scheduleArtisan('trademinator:commercial-monitor')->everyMinute()->onOneServer()->withoutOverlapping(5)->runInBackground();
 
 $scheduleArtisan('trademinator:commercial-payments')
@@ -85,10 +134,6 @@ $scheduleArtisan('trademinator:dispatch-market-signals')
 $scheduleArtisan('trademinator:refresh-market-discovery')
     ->hourlyAt(10)->onOneServer()->withoutOverlapping(15)->runInBackground();
 
-// Every node has its own installed source and runtime metadata file. The command
-// uses a local file lock and a shared cache lock around database synchronization.
-$scheduleArtisan('trademinator:refresh-exchanges')->hourlyAt(20)->when(fn () => (now()->isTuesday() && now()->hour === 3) || @filemtime(base_path('vendor/composer/installed.php')) > @filemtime(storage_path('framework/ccxt-refresh.ok')));
-
 // Refresh the current policy after the Saturday switch and before new comparisons.
 $scheduleArtisan('trademinator:dispatch-market-intelligence')
     ->cron(TrainMarketIntelligence::CRON)->timezone(WeeklyTournament::ZONE)->onOneServer()->withoutOverlapping(10);
@@ -139,25 +184,8 @@ $scheduleArtisan('trademinator:shadow score')
 $scheduleArtisan('trademinator:commercial-finance')->everySixHours(43)->onOneServer()->withoutOverlapping(30);
 $scheduleArtisan('trademinator:commercial-finance --full')->dailyAt('03:15')->timezone('UTC')->onOneServer()->withoutOverlapping(60);
 
-Artisan::command('trademinator:commercial-availability', function (PaidAvailability $availability) {
-    $availability->sample();
-    $availability->reconcile();
-    CommercialHealth::beat('availability');
-})->purpose('Sample Action intelligence availability and review completed paid hours');
 $scheduleArtisan('trademinator:commercial-availability')->everyMinute()->onOneServer()->withoutOverlapping(5)->runInBackground();
 
-Artisan::command('trademinator:commercial-purge', function (AccountClosure $closure) {
-    $closure->purge();
-})->purpose('Remove credentials and anonymize closed accounts due for deletion');
 $scheduleArtisan('trademinator:commercial-purge')->dailyAt('04:00')->timezone('UTC')->onOneServer()->withoutOverlapping(30);
 
-Artisan::command('trademinator:commercial-monthly', function (CreditLedger $ledger) {
-    User::whereNull('suspended_at')->whereNotNull('email_verified_at')
-        ->whereIn('user_id', DB::table('commercial_notice_preferences')->where('monthly', true)->select('user_id'))
-        ->chunkById(100, function ($users) use ($ledger) {
-            foreach ($users as $user) {
-                CommercialNotice::sendSafely($user, 'Monthly credit balance', 'Your current credit balance is '.$ledger->balance($user).'.');
-            }
-        }, 'user_id');
-})->purpose('Send monthly credit balances to opted-in users');
 $scheduleArtisan('trademinator:commercial-monthly')->monthlyOn(1, '08:00')->timezone('UTC')->onOneServer()->withoutOverlapping(60);

@@ -29,7 +29,18 @@ class ImportKrakenHistory extends Command
 
     public static function selectionChanged(): bool
     {
-        return self::selection(self::feeds()->get()) !== @file_get_contents(storage_path('framework/kraken-selection'));
+        $last = config('platform.distributed') ? Cache::get('m8:kraken-selection') : @file_get_contents(storage_path('framework/kraken-selection'));
+
+        return self::selection(self::feeds()->get()) !== $last;
+    }
+
+    private function recordSelection(string $selection): void
+    {
+        if (config('platform.distributed')) {
+            Cache::forever('m8:kraken-selection', $selection);
+        } else {
+            file_put_contents(storage_path('framework/kraken-selection'), $selection, LOCK_EX);
+        }
     }
 
     private static function selection($feeds): string
@@ -56,7 +67,7 @@ class ImportKrakenHistory extends Command
         }
         File::ensureDirectoryExists(storage_path('framework'));
         if ($feeds->isEmpty()) {
-            file_put_contents(storage_path('framework/kraken-selection'), '');
+            $this->recordSelection('');
 
             return self::SUCCESS;
         }
@@ -119,7 +130,7 @@ class ImportKrakenHistory extends Command
             }
 
             if (! $failed) {
-                file_put_contents(storage_path('framework/kraken-selection'), self::selection($feeds), LOCK_EX);
+                $this->recordSelection(self::selection($feeds));
             }
 
             return $failed ? self::FAILURE : self::SUCCESS;

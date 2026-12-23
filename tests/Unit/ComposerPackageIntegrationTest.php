@@ -23,11 +23,11 @@ use function Trademinator\BcMath\bcstddev;
 
 it('loads the audited published releases and not application algorithm copies', function () {
     foreach ([
-        'trademinator/bcmath' => '8f6ee55f8d240f9883ea31ccc4336be8a284db2e',
-        'trademinator/indicators' => '90521bf48a59e66ab7df3c1216898e3ac0e2a001',
-    ] as $package => $reference) {
+        'trademinator/bcmath' => ['0.1.0.0', '8f6ee55f8d240f9883ea31ccc4336be8a284db2e'],
+        'trademinator/indicators' => ['0.1.2.0', 'b2a0681a9575c2c3c15a6774a87804f9933ae327'],
+    ] as $package => [$version,$reference]) {
         expect(InstalledVersions::isInstalled($package))->toBeTrue()
-            ->and(InstalledVersions::getVersion($package))->toBe('0.1.0.0')
+            ->and(InstalledVersions::getVersion($package))->toBe($version)
             ->and(InstalledVersions::getReference($package))->toBe($reference);
     }
 

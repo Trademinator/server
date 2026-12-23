@@ -21,17 +21,53 @@
         <p class="owner-muted">Reserved jobs have been claimed by a worker. Oldest-job times are shown when available.@if(collect($queueBacklog['rows'])->contains('driver', 'sqs')) SQS counts are approximate.@endif</p>
         <section id="workers">
             <h3>Workers</h3>
+            @if(config('platform.distributed'))
+                <h4>Scheduler preference</h4>
+                @foreach($schedulers as $rank => $scheduler)
+                    <p>{{ $rank }} · {{ $scheduler['host'] ?? 'No heartbeat' }}
+                        @if(isset($scheduler['seen']))
+                            · {{ now()->timestamp - $scheduler['seen'] > 120 ? 'Overdue' : 'Online' }}
+                            · Release {{ $scheduler['release'] }}
+                            · Last poll <x-display-time :value="$scheduler['seen']" unit="seconds" />
+                            @if(isset($scheduler['last_start'])) · Last shared task start <x-display-time :value="$scheduler['last_start']" unit="seconds" />@endif
+                        @endif
+                    </p>
+                @endforeach
+                <p>Draining pauses new claims on all queues for one hour. Active work keeps its reservation.</p>
+                @foreach($drains as $host => $draining)
+                    <form method="POST" action="{{ route('owner.queue-host') }}">
+                        @csrf
+                        <input type="hidden" name="host" value="{{ $host }}">
+                        <button type="submit" name="action" value="{{ $draining ? 'resume' : 'drain' }}">{{ $draining ? 'Resume' : 'Drain' }} {{ $host }}</button>
+                    </form>
+                @endforeach
+                @if($metrics)
+                    <p>Request processing and enqueue-to-start delay in milliseconds, up to 256 latest samples per series</p>
+                    <table class="owner-table"><thead><tr><th>Series</th><th>Samples</th><th>Median</th><th>95th percentile</th></tr></thead><tbody>
+                    @foreach($metrics as $series => $values)
+                        <tr><td>{{ $series }}</td><td>{{ $values['n'] }}</td><td>{{ $values['p50'] }}</td><td>{{ $values['p95'] }}</td></tr>
+                    @endforeach
+                    </tbody></table>
+                @endif
+            @endif
             <p class="owner-muted">Heartbeats show worker contact. Progress shows the last reported job checkpoint; a busy algorithm may continue between checkpoints. Lost contact does not requeue or cancel a running job.</p>
             @if($workerError)<p role="status">{{ $workerError }}</p>@endif
             <div class="owner-scroll"><table class="owner-table"><thead><tr><th>Host / IP</th><th>Worker / slot</th><th>Queues</th><th>Status</th><th>Current job</th><th>Last heartbeat</th><th>Last progress</th></tr></thead><tbody>
                 @forelse($workers as $worker)
                     <tr>
-                        <td>{{ $worker['hostname'] }}<br>{{ $worker['ip'] }}</td>
+                        <td>{{ $worker['hostname'] }}<br>{{ $worker['ip'] }}
+                            @if($capacity = $worker['capacity'] ?? null)
+                                <br>E{{ $capacity['grade'] }} · {{ $capacity['speed'] }}× · {{ $capacity['cores'] }} CPUs · {{ $capacity['bogomips'] }} BogoMIPS
+                                <br>{{ $capacity['availability'] }} @if($capacity['limit'] ?? null) ≤ {{ $capacity['limit'] }}s @endif
+                                <br>Release {{ $capacity['release'] ?? 'unknown' }}
+                            @endif
+                        </td>
                         <td><code>{{ $worker['worker_id'] }}</code><br>PID {{ $worker['pid'] ?? '—' }} · Slot {{ $worker['slot'] }}</td>
                         <td>{{ $worker['connection'] }}<br>{{ is_array($worker['queues']) ? implode(', ', $worker['queues']) : $worker['queues'] }}</td>
                         <td>{{ ucfirst(str_replace('_', ' ', $worker['status'])) }}<br>{{ ucfirst(str_replace('_', ' ', $worker['state'])) }}</td>
                         <td>@if($worker['job'] ?? null)
                             {{ class_basename($worker['job']['name'] ?? 'Job') }}<br>
+                            @if(isset($worker['job']['effort'])) E{{ $worker['job']['effort'] }} · predicted {{ $worker['job']['seconds'] }}s · elapsed {{ max(0, now()->timestamp - $worker['job']['started_at']) }}s<br>@endif
                             @if(($worker['job']['uuid'] ?? null) && ($worker['job']['queue'] ?? null))
                                 <a href="{{ route('owner.queue-jobs.show', ['job' => $worker['job']['uuid'], 'connection' => $worker['job']['connection'] ?? $worker['connection'], 'queue' => $worker['job']['queue']]) }}"><code>{{ $worker['job']['uuid'] }}</code></a>
                             @else<code>{{ $worker['job']['uuid'] ?? '—' }}</code>@endif

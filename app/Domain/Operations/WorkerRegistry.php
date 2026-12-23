@@ -16,6 +16,8 @@ final class WorkerRegistry
     /** @var array{worker_id: string, slot_key: string, owner: string, supervisor_pid: int}|null */
     private ?array $identity = null;
 
+    private ?int $fallbackTimeout = null;
+
     private ?float $lastGuardAt = null;
 
     /** @return array<string, mixed>|null */
@@ -36,6 +38,7 @@ final class WorkerRegistry
         $slotKey = self::PREFIX.'slot:'.$hostname.':'.$ip.':'.sha1($connection.'|'.implode(',', $queues)).':'.$slot;
         $now = now()->timestamp;
         $record = [
+            'capacity' => config('platform.distributed') ? app(EffortRouter::class)->capacity() : null,
             'worker_id' => $workerId, 'hostname' => $hostname, 'ip' => $ip, 'slot' => $slot,
             'connection' => $connection, 'queues' => array_values($queues), 'supervisor_pid' => getmypid(),
             'pid' => null, 'started_at' => $now, 'heartbeat_at' => $now, 'ended_at' => null,
@@ -105,15 +108,36 @@ LUA, 3, $lease['slot_key'], $this->recordKey($lease['worker_id']), self::PREFIX.
             now()->timestamp, $exitCode, $reason ?? '', $this->retentionSeconds(), $lease['worker_id']);
     }
 
-    public function attach(string $workerId, string $slotKey, string $owner, int $supervisorPid): void
+    public function attach(string $workerId, string $slotKey, string $owner, int $supervisorPid, ?int $timeout = null): void
     {
         if (! str_starts_with($slotKey, self::PREFIX.'slot:') || $workerId === '' || $owner === '' || $supervisorPid < 1) {
             throw new RuntimeException('The managed worker identity is invalid.');
         }
+        $this->fallbackTimeout = $timeout;
         $this->identity = ['worker_id' => $workerId, 'slot_key' => $slotKey, 'owner' => $owner,
             'supervisor_pid' => $supervisorPid];
         $this->lastGuardAt = null;
         $this->guard(force: true);
+    }
+
+    public function fallbackTimeout(): ?int
+    {
+        return $this->fallbackTimeout;
+    }
+
+    /** Recheck the same ownership token atomically with Redis reservation. */
+    public function claimFence(): array
+    {
+        if ($this->identity === null) {
+            throw new RuntimeException('Worker identity missing.');
+        }
+
+        return [$this->identity['slot_key'], $this->identity['owner']];
+    }
+
+    public function attached(): bool
+    {
+        return $this->identity !== null;
     }
 
     /** A managed child may never continue after losing its supervisor or ownership. */
@@ -146,7 +170,7 @@ LUA, 3, $lease['slot_key'], $this->recordKey($lease['worker_id']), self::PREFIX.
             return;
         }
         $this->guard(force: true);
-        $job = ['uuid' => $event->job->uuid(), 'name' => $event->job->resolveName(),
+        $job = [...app(EffortRouter::class)->selection(), 'uuid' => $event->job->uuid(), 'name' => $event->job->resolveName(),
             'queue' => $event->job->getQueue(), 'connection' => $event->connectionName,
             'attempt' => $event->job->attempts(), 'started_at' => now()->timestamp];
         $this->update(['job' => $job, 'state' => 'running', 'last_progress_at' => now()->timestamp,

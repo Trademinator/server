@@ -471,14 +471,19 @@ it('bounds each reservation by its declared job timeout instead of the aggregate
     'unbounded timeout retains connection fallback' => [0, 40277700],
 ]);
 
-it('reserves a new label job for both configured algorithm budgets and marks timeouts terminal', function () {
+it('reserves a new label job for both configured algorithm budgets and redelivers after the checkpoint reservation expires', function () {
     config(['intelligence.max_seconds' => 86400]);
     $this->managedQueue->push(new AnalyzeMarketAutoLabels('kraken', 'ETH/USD', '1m', 'new-labels'), '', 'testing');
 
     $reserved = $this->managedQueue->pop('testing');
 
     expect($reserved->timeout())->toBe(173400);
-    expect($reserved->shouldFailOnTimeout())->toBeTrue();
+    expect($reserved->shouldFailOnTimeout())->toBeFalse();
     expect((int) $this->managedQueue->getConnection()->zscore($this->managedQueue->key('testing').':reserved', $reserved->getReservedJob()))
         ->toBe(now()->timestamp + 173700);
+    $this->travel(173699)->seconds();
+    expect($this->managedQueue->pop('testing'))->toBeNull();
+    $this->travel(2)->seconds();
+    $retry = $this->managedQueue->pop('testing');
+    expect($retry->uuid())->toBe($reserved->uuid())->and($retry->attempts())->toBe(2);
 });

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Operations\PlatformNode;
 use App\Http\Controllers\CommercialAccountController;
 use App\Http\Controllers\CommercialBillingController;
 use App\Http\Controllers\CommercialPaymentController;
@@ -41,6 +42,10 @@ use App\Http\Middleware\ConfirmFailedJobPassword;
 use App\Http\Middleware\ConfirmHistoryRecoveryPassword;
 use App\Http\Middleware\ConfirmQueueJobPassword;
 use Illuminate\Support\Facades\Route;
+
+if (! app(PlatformNode::class)->has('web')) {
+    return;
+}
 
 Route::get('subscribe/{slug}', CommercialPreviewController::class)
     ->middleware('throttle:60,1,commercial-preview')->name('commercial.subscribe');
@@ -181,6 +186,7 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'verified', 'server-
     });
 
     Route::get('/', [ReportController::class, 'index'])->name('overview');
+    Route::post('queue-backlog/host', [QueueJobController::class, 'host'])->middleware('throttle:12,1,queue-hosts')->name('queue-host');
     Route::get('queue-backlog', [ReportController::class, 'queueBacklog'])->name('queue-backlog');
     $queueJobId = '[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}|[0-9a-f]{64}';
     Route::get('queue-jobs', [QueueJobController::class, 'index'])->name('queue-jobs.index');

@@ -6,7 +6,7 @@ $algorithmSeconds = max(60, (int) env('INTELLIGENCE_MAX_SECONDS', 1800));
 
 $settings = [
     'enabled' => env('INTELLIGENCE_ENABLED', true),
-    'path' => storage_path('app/private/intelligence'),
+    'path' => env('INTELLIGENCE_PATH', storage_path('app/private/intelligence')),
     'queue' => env('INTELLIGENCE_QUEUE', 'intelligence'),
     'job_timeout' => (int) env('INTELLIGENCE_JOB_TIMEOUT', 0),
     'signals' => [

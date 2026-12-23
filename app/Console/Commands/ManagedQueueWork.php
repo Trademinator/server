@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Operations\PlatformNode;
+use App\Domain\Operations\PlatformRelease;
 use App\Domain\Operations\WorkerRegistry;
 use Illuminate\Console\Command;
 use RuntimeException;
@@ -52,6 +54,19 @@ final class ManagedQueueWork extends Command
             }
             if ((int) $this->option('max-time') < 1 || (int) $this->option('timeout') < 1) {
                 throw new RuntimeException('Finite workers require positive --max-time and --timeout values.');
+            }
+            $node = app(PlatformNode::class);
+            $node->assertWorker($connection, $queues);
+            if ($node->distributed() && (int) $this->option('timeout') >= (int) config("queue.connections.$connection.retry_after")) {
+                throw new RuntimeException('Worker timeout must be shorter than retry_after.');
+            }
+            if ($node->distributed()) {
+                app(PlatformRelease::class)->ready();
+            }
+            if ($node->drained()) {
+                $this->line('This host is draining.');
+
+                return self::SUCCESS;
             }
             $lease = $registry->acquire($connection, $queues, (string) $this->option('slot'));
             if ($lease === null) {

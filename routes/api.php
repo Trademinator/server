@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Operations\PlatformNode;
 use App\Http\Controllers\Api\V1\ClientCoinGeckoMappingController;
 use App\Http\Controllers\Api\V1\ClientCommercialController;
 use App\Http\Controllers\Api\V1\ClientEntitlementController;
@@ -13,6 +14,10 @@ use App\Http\Controllers\Api\V1\PaperTradingController;
 use App\Http\Controllers\Api\V1\ReplayController;
 use App\Http\Controllers\CommercialPaymentController;
 use Illuminate\Support\Facades\Route;
+
+if (! app(PlatformNode::class)->has('api')) {
+    return;
+}
 
 Route::prefix('v1')->middleware('throttle:60,1,commercial-catalog')->group(function (): void {
     Route::get('plans', [CommercialCatalogController::class, 'plans']);

@@ -20,7 +20,7 @@ final class ManagedQueueChild extends Command
         // These ephemeral values are an IPC handoff, not application configuration.
         $registry->attach((string) getenv('TRADEMINATOR_WORKER_ID'),
             (string) getenv('TRADEMINATOR_WORKER_SLOT_KEY'), (string) getenv('TRADEMINATOR_WORKER_OWNER'),
-            (int) getenv('TRADEMINATOR_WORKER_SUPERVISOR'));
+            (int) getenv('TRADEMINATOR_WORKER_SUPERVISOR'), (int) $this->option('timeout'));
         $arguments = ['connection' => $this->argument('connection'), '--queue' => $this->option('queue'),
             '--stop-when-empty' => (bool) $this->option('stop-when-empty')];
         foreach (['max-time', 'max-jobs', 'timeout', 'memory', 'tries', 'sleep'] as $option) {

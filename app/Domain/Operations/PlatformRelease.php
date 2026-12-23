@@ -1,0 +1,177 @@
+<?php
+
+namespace App\Domain\Operations;
+
+use Composer\InstalledVersions;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use RuntimeException;
+
+final class PlatformRelease
+{
+    private ?string $verified = null;
+
+    private const ROOTS = ['intelligence.path', 'research.path', 'archive.root', 'archive.portable_root'];
+
+    public function __construct(private PlatformNode $node) {}
+
+    private function fingerprint(): string
+    {
+        $locked = json_decode(file_get_contents(base_path('composer.lock')), true, flags: JSON_THROW_ON_ERROR);
+        foreach ($locked['packages'] as $package) {
+            $name = $package['name'];
+            if (! InstalledVersions::isInstalled($name) || InstalledVersions::getReference($name) !== ($package['source']['reference'] ?? $package['dist']['reference'] ?? null)) {
+                throw new RuntimeException("Installed dependency differs from composer.lock for $name.");
+            }
+        }
+        $files = ['composer.lock', 'composer.json', 'bootstrap/providers.php', 'bootstrap/app.php'];
+        foreach (['app', 'routes', 'config', 'database/migrations'] as $directory) {
+            foreach (File::allFiles(base_path($directory)) as $file) {
+                if ($file->getExtension() === 'php') {
+                    $files[] = $directory.'/'.$file->getRelativePathname();
+                }
+            }
+        }
+        sort($files);
+        $hash = hash_init('sha256');
+        hash_update($hash, PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION.':'.PHP_INT_SIZE);
+        foreach ($files as $file) {
+            hash_update($hash, $file."\0".hash_file('sha256', base_path($file)));
+        }
+        $settings = ['app.url', 'intelligence.enabled', 'intelligence.targets', 'dashboard.signals_enabled', 'queue_management.priority_enabled', 'session.connection', 'commercial.cache_store', 'cache.stores.redis', 'app.timezone', 'cache.prefix', 'database.redis.options.prefix', 'session.driver',
+            'session.cookie', 'session.domain', 'intelligence.queue', 'intelligence.signals', 'intelligence.tournament.queue',
+            'intelligence.tournament.connection', 'archive.portable_queue', 'history_backfill.queue', 'features.queue', 'platform.rpm',
+            'queue.connections.redis', 'queue.connections.redis-signals', 'queue.connections.redis-tournament', 'queue_management.aging_seconds'];
+        foreach ($settings as $key) {
+            hash_update($hash, json_encode(config($key), JSON_THROW_ON_ERROR)."\n");
+        }
+
+        return hash_hmac('sha256', hash_final($hash), config('app.key'));
+    }
+
+    private function localPath(): string
+    {
+        return storage_path('framework/m8-'.$this->node->hostname().'.json');
+    }
+
+    private function seal(string $token): string
+    {
+        return hash_hmac('sha256', json_encode([$token, $this->node->hostname(), config('platform'),
+            array_map(fn ($key) => config($key), self::ROOTS), config('app.url'), filemtime(base_path('composer.lock')), filemtime(base_path('config/platform.php')), filemtime(base_path('vendor/composer/installed.php'))], JSON_THROW_ON_ERROR), config('app.key'));
+    }
+
+    private function roots(): array
+    {
+        return ! $this->node->has('web') && ! $this->node->has('scheduler') && ! $this->node->has('worker')
+            ? ['intelligence.path'] : self::ROOTS;
+    }
+
+    private function verifyProof(string $key, string $token, bool $publish = false): void
+    {
+        $root = config($key);
+        if (! is_dir($root) || ! is_readable($root) || (($publish || $this->node->has('worker') || $this->node->has('scheduler')) && ! is_writable($root))) {
+            throw new RuntimeException("Check mount and permissions for $key.");
+        }
+        $path = $root.'/.m8-'.str_replace('.', '-', $key);
+        $proof = hash('sha256', $key.$token);
+        if ($publish) {
+            File::replace($path, $proof, 0640);
+        }
+        if (! is_readable($path) || ! hash_equals(hash('sha256', $proof), (string) hash_file('sha256', $path))) {
+            throw new RuntimeException("Shared artifact proof failed for $key.");
+        }
+    }
+
+    public function check(bool $publish = false): string
+    {
+        $this->node->validate();
+        if ($publish) {
+            return Cache::lock('m8:publish', 300)->block(1, fn () => $this->join(true));
+        }
+
+        return $this->join(false);
+    }
+
+    private function join(bool $publish): string
+    {
+        if (! $this->node->distributed() || ($publish && (! $this->node->has('scheduler') || (int) config('platform.rank') !== 1))) {
+            throw new RuntimeException('Enable distributed mode. Only scheduler rank 1 may publish.');
+        }
+        File::delete($this->localPath());
+        $digest = $this->fingerprint();
+        $redis = app('redis')->connection();
+        $row = DB::table('platform_releases')->useWritePdo()->find(1);
+        $nonce = $publish ? bin2hex(random_bytes(16)) : ($row->nonce ?? '');
+        if (! $publish && ($nonce === '' || ! hash_equals($digest, $row->digest))) {
+            throw new RuntimeException('Database release, source, key or shared settings differ.');
+        }
+        $token = $nonce.':'.$digest;
+        foreach ($this->roots() as $key) {
+            $this->verifyProof($key, $token, $publish);
+        }
+        if ($publish) {
+            DB::table('platform_releases')->updateOrInsert(['id' => 1], compact('digest', 'nonce'));
+            Cache::forever('m8:release', $token);
+            $redis->set('m8:release', $token);
+        }
+        if (Cache::get('m8:release') !== $token || $redis->get('m8:release') !== $token) {
+            throw new RuntimeException('Redis queue or cache namespace mismatch.');
+        }
+        $lock = Cache::lock('m8:probe:'.$this->node->hostname(), 15);
+        if (! $lock->get()) {
+            throw new RuntimeException('Shared lock unavailable.');
+        }
+        try {
+            File::replace($this->localPath(), json_encode(['token' => $token, 'seal' => $this->seal($token)], JSON_THROW_ON_ERROR), 0600);
+            $this->verified = null;
+            $this->ready();
+        } finally {
+            $lock->release();
+        }
+
+        return substr($digest, 0, 12);
+    }
+
+    public function ready(): void
+    {
+        $this->guard();
+        if (! $this->node->distributed()) {
+            return;
+        }
+        $row = DB::table('platform_releases')->useWritePdo()->find(1);
+        if (! $row || $row->nonce.':'.$row->digest !== $this->verified) {
+            throw new RuntimeException('SQL release is unavailable or out of date.');
+        }
+        foreach ($this->roots() as $key) {
+            $this->verifyProof($key, $this->verified);
+        }
+    }
+
+    public function guard(): void
+    {
+        if (! $this->node->distributed()) {
+            return;
+        }
+        if ($this->verified === null) {
+            $local = json_decode(@file_get_contents($this->localPath()) ?: '{}', true);
+            if (! isset($local['token'],$local['seal']) || ! hash_equals($this->seal($local['token']), $local['seal'])) {
+                throw new RuntimeException('Run trademinator:platform check on this node.');
+            }
+            $this->verified = $local['token'];
+        }
+        if (app('redis')->connection()->get('m8:release') !== $this->verified || Cache::get('m8:release') !== $this->verified) {
+            throw new RuntimeException('Release changed or shared coordination unavailable.');
+        }
+    }
+
+    public function token(): string
+    {
+        return $this->verified ?? '';
+    }
+
+    public function version(): ?string
+    {
+        return $this->verified ? substr($this->verified, 33, 12) : null;
+    }
+}
