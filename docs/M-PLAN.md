@@ -31,6 +31,7 @@ The Server collects canonical exchange candles, computes features, trains and va
 | M6 — Commercial access | Complete · isolated acceptance passed 2026-12-23 | Stripe/PayPal credit packages, renewals and hourly market access. Purchasing credits must never enable trading. |
 | **M7 — Optimizations and internal data API** | **Complete · 2026-12-23** | Performance work that preserves model/data semantics: one canonical OHLCV read gateway, bounded shared Redis history caching, SQL-visible generated metadata for JSON predicates, registry-driven learner optimization and profiling-led indicator work. |
 | **M8 — Distributed platform** | **Planned** | Scale the existing Server across configurable web, API, scheduler and worker roles, with shared state, durable artifacts, coordinated jobs and independent workload capacity. Include the E patch for adaptive E1–E5 job-effort and worker-capacity scheduling across all queues. Start with one project; evaluate a separate API project only when a demonstrated boundary justifies it. |
+| **M9 — Directory-based modules** | **Planned** | Group related Server code by responsibility inside the existing Laravel project to simplify development. Preserve all application behaviour. |
 
 ## M6 — Credit packages and hourly market access
 
@@ -98,6 +99,14 @@ The Server reported a 2,000-row history cache limit and a 30-second TTL. Isolate
 
 One machine may combine all roles; additional machines may combine any supported subset. These are deployment roles, separate from user/owner authorization roles.
 
+### Deployment preferences
+
+Tortulio is the primary scheduler, Andres the always-on secondary and Alma the third choice. Use shared coordination to avoid duplicate dispatch. Alma and Tux are both high-capacity machines with almost permanent availability. Petra is faster than Andres but disconnects frequently. Assign Petra short jobs based on predicted duration, independently of its compute grade. Keep long-running work on more stable hosts.
+
+M8 covers distributed operation. Defer general source-directory reorganization to M9.
+
+### Acceptance criteria
+
 1. **Explicit role enforcement:** define validated, configuration-cache-safe node settings and a documented combined-node default. Enforce roles at HTTP route registration, scheduled-work entry points and worker startup, not merely by hiding navigation. Reject invalid role/queue combinations. Separate node workload selection from platform feature flags: an API node that does not train must still be able to serve enabled, validated intelligence.
 2. **Stable public endpoints:** retain `server.trademinator.com` for the current combined application. A future `api.trademinator.com` may initially reach the same deployment and later a dedicated API pool without changing API contracts. `console.trademinator.com` is optional for a future separate web interface. API-only nodes expose the intended API and health routes, with existing authentication, subscription checks, revocation, throttling and response expiry; owner/web routes remain unavailable there. Define host routing, generated URLs, session-cookie scope and a compatibility period for existing Clients before moving an endpoint.
 3. **Shared state and durable files:** use the same authoritative database, persistent queue backend, shared sessions where required, and shared atomic-lock-capable cache with consistent namespaces. Preserve the encryption key wherever existing encrypted state is consumed. Models, research datasets, cold archives and portable import/export staging must be accessible to every role that needs them through durable shared storage; the database alone is insufficient. Preserve checksums and atomic publication. Rebuild local configuration/runtime metadata per node and grant only the required storage and secret access.
@@ -115,6 +124,16 @@ One machine may combine all roles; additional machines may combine any supported
 **Separate API project decision:** keep extraction open rather than making it a prerequisite for distribution. Revisit it when independent release cadence, dependency footprint, a stronger trust boundary or measured operating constraints justify the extra maintenance. Define ownership of authentication, entitlements, shared domain logic, database migrations and API compatibility before extracting anything; avoid copying business rules into a second project.
 
 
+
+## M9 — Directory-based modules
+
+**Scope.** Keep one repository, one Laravel project and one release. Group related source files into directories for easier navigation and maintenance. Use the existing domain directories as a starting point for shared logic. Group worker and scheduling code, API handlers, web and owner interfaces, and infrastructure adapters by responsibility. Keep Core and Worker inside the project.
+
+**Acceptance criteria**
+
+1. Limit changes to file placement and the references needed to resolve moved files. Keep existing class identities where practical, especially queued jobs and serialized models. Leave a class in place if moving it would require changing its behaviour.
+2. Preserve algorithms, numerical precision, trading decisions, commercial rules, API contracts, routes, database schema, queue semantics, configuration and deployment commands. Schedule any functional improvements separately.
+3. Compare the same fixtures before and after each group of moves. Verify route and command inventories, cached configuration, representative API responses, existing queued jobs and saved models. Run the regression suite. Require no migration, retraining or data rebuild.
 
 ## M4.4 Outcome + Action KNN contract
 
