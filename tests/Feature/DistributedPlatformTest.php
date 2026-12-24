@@ -702,3 +702,20 @@ it('invalidates cached worker settings without changing the published release', 
         ->and(config('queue.connections.redis-signals.retry_after'))->toBe(1800)
         ->and((new PlatformRelease(app(PlatformNode::class)))->check())->toBe($release->version());
 });
+
+it('requires accessible storage on every tick and recovers when the original mount returns', function () {
+    m8Cluster();
+    $release = app(PlatformRelease::class);
+    $version = $release->version();
+    foreach (['intelligence.path', 'research.path', 'archive.root', 'archive.portable_root'] as $key) {
+        $root = config($key);
+        rename($root, $root.'.away');
+        expect(fn () => $release->ready())->toThrow(RuntimeException::class, "Cannot open storage directory for $key");
+        mkdir($root);
+        expect(fn () => $release->ready())->toThrow(RuntimeException::class, "Shared artifact proof failed for $key");
+        rmdir($root);
+        rename($root.'.away', $root);
+        $release->ready();
+        expect($release->version())->toBe($version);
+    }
+});

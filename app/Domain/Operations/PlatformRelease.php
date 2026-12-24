@@ -89,16 +89,27 @@ final class PlatformRelease
     private function verifyProof(string $key, string $token, bool $publish = false): void
     {
         $root = config($key);
-        if (! is_dir($root) || ! is_readable($root) || (($publish || $this->node->has('worker') || $this->node->has('scheduler')) && ! is_writable($root))) {
-            throw new RuntimeException("Check mount and permissions for $key.");
+        // A stat of a dormant autofs trigger can report the placeholder's
+        // permissions. Traverse it first and pin the mount through the proof.
+        $directory = is_string($root) && $root !== '' ? @opendir($root.'/.') : false;
+        if ($directory === false) {
+            throw new RuntimeException("Cannot open storage directory for $key. Check mount and permissions.");
         }
-        $path = $root.'/.m8-'.str_replace('.', '-', $key);
-        $proof = hash('sha256', $key.$token);
-        if ($publish) {
-            File::replace($path, $proof, 0640);
-        }
-        if (! is_readable($path) || ! hash_equals(hash('sha256', $proof), (string) hash_file('sha256', $path))) {
-            throw new RuntimeException("Shared artifact proof failed for $key.");
+        try {
+            clearstatcache(true, $root);
+            if (! is_dir($root) || ! is_readable($root) || (($publish || $this->node->has('worker') || $this->node->has('scheduler')) && ! is_writable($root))) {
+                throw new RuntimeException("Check mount and permissions for $key.");
+            }
+            $path = $root.'/.m8-'.str_replace('.', '-', $key);
+            $proof = hash('sha256', $key.$token);
+            if ($publish) {
+                File::replace($path, $proof, 0640);
+            }
+            if (! is_readable($path) || ! hash_equals(hash('sha256', $proof), (string) hash_file('sha256', $path))) {
+                throw new RuntimeException("Shared artifact proof failed for $key.");
+            }
+        } finally {
+            closedir($directory);
         }
     }
 
