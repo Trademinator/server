@@ -75,7 +75,7 @@ return [
         'redis' => [
             'driver' => 'redis',
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
-            'queue' => env('REDIS_QUEUE', 'default'),
+            'queue' => 'default',
             'retry_after' => max($trainingTimeout + 300, (int) env('REDIS_QUEUE_RETRY_AFTER', 2400)),
             'block_for' => null,
             'after_commit' => false,
@@ -86,7 +86,7 @@ return [
         'redis-tournament' => [
             'driver' => 'redis',
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
-            'queue' => env('INTELLIGENCE_TOURNAMENT_QUEUE', 'tournament'),
+            'queue' => 'tournament',
             'retry_after' => max(1200, (int) env('REDIS_TOURNAMENT_RETRY_AFTER', 1200)),
             'block_for' => null,
             'after_commit' => false,
@@ -95,7 +95,7 @@ return [
         'redis-signals' => [
             'driver' => 'redis',
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
-            'queue' => env('INTELLIGENCE_SIGNALS_QUEUE', 'signals'),
+            'queue' => 'signals',
             'retry_after' => max(1200, (int) env('REDIS_SIGNALS_RETRY_AFTER', 1200)),
             'block_for' => null,
             'after_commit' => false,

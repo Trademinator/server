@@ -1818,6 +1818,14 @@ Description: Queue a unique archive, kraken or audit maintenance pass on a stabl
 
 The distributed scheduler dispatches these tasks automatically. Each uses a fixed command and the existing archive or history queue.
 
+## trademinator:node-run
+
+Signature: `trademinator:node-run {--preview : Show the plan without joining or starting jobs} {--import-cron : Import local process limits from the old system cron without joining}`
+
+Description: Run one scheduler and worker launch cycle from the shared node settings
+
+Preview the local plan before replacing legacy crons. Combine --import-cron and --preview to inspect numeric process limits from /etc/cron.d/trademinator. Only --import-cron without --preview writes those settings. See [distributed operation](CRONTABS.md#m8-distributed-operation).
+
 ## trademinator:platform
 
 Signature: `trademinator:platform {action=check}`

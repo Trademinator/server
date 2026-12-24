@@ -38,7 +38,12 @@ class QueueManagementServiceProvider extends ServiceProvider
             if (! $install && ! ($this->app->runningUnitTests() && config('database.connections.sqlite.database') === ':memory:' && config('database.default') === 'sqlite')) {
                 $join = ($command === 'trademinator:platform' && in_array($args[2] ?? 'check', ['register', 'check', 'publish'], true))
                     || ($command === 'trademinator:queue-work' && preg_grep('/^--pool(=|$)/', $args));
+                $join = $join || ($command === 'trademinator:node-run' && ! array_intersect(['--preview', '--import-cron', '--help', '-h'], $args));
                 app(PlatformRegistry::class)->load((bool) $join);
+                if (in_array($command, ['schedule:run', 'trademinator:queue-work', 'trademinator:queue-child'], true) &&
+                    getenv('TRADEMINATOR_NODE_REVISION') !== false && (string) config('platform.revision') !== getenv('TRADEMINATOR_NODE_REVISION')) {
+                    throw new RuntimeException('Worker settings changed during launch. Retry on the next tick.');
+                }
             }
             if (! app(PlatformNode::class)->has('web')) {
                 config(['filesystems.disks.local.serve' => false]);
@@ -87,7 +92,7 @@ class QueueManagementServiceProvider extends ServiceProvider
                 throw new RuntimeException('Dispatch requires the scheduler role.');
             }
             if (! $node->has('scheduler') && ! $node->has('worker') && str_starts_with($event->command, 'trademinator:')
-                && ! in_array($event->command, ['trademinator:platform', 'trademinator:refresh-exchanges', 'trademinator:queue-work'], true)) {
+                && ! in_array($event->command, ['trademinator:platform', 'trademinator:node-run', 'trademinator:refresh-exchanges', 'trademinator:queue-work'], true)) {
                 throw new RuntimeException('This operation requires a scheduler or worker role.');
             }
             if (in_array($event->command, ['queue:listen', 'queue:work'], true)

@@ -35,7 +35,9 @@ final class WorkerRegistry
         }
         $owner = (string) Str::uuid();
         $workerId = $hostname.':'.$ip.':'.getmypid().':'.$owner;
-        $slotKey = self::PREFIX.'slot:'.$hostname.':'.$ip.':'.sha1($connection.'|'.implode(',', $queues)).':'.$slot;
+        // A reporting IP change must not open a second lease on the same host.
+        $legacyKey = self::PREFIX.'slot:'.$hostname.':'.$ip.':'.sha1($connection.'|'.implode(',', $queues)).':'.$slot;
+        $slotKey = self::PREFIX.'slot:'.$hostname.':'.sha1($connection.'|'.implode(',', $queues)).':'.$slot;
         $now = now()->timestamp;
         $record = [
             'capacity' => config('platform.distributed') ? app(EffortRouter::class)->capacity() : null,
@@ -46,14 +48,14 @@ final class WorkerRegistry
             'last_stage' => null, 'slot_key' => $slotKey, 'owner' => $owner,
         ];
         $result = $this->redis()->eval(<<<'LUA'
-if redis.call('exists', KEYS[4]) == 1 then return 0 end
+if redis.call('exists', KEYS[4]) == 1 or redis.call('exists', KEYS[6]) == 1 then return 0 end
 if not redis.call('set', KEYS[1], ARGV[1], 'NX', 'EX', ARGV[2]) then return 0 end
 redis.call('setex', KEYS[2], ARGV[3], ARGV[4])
 redis.call('zadd', KEYS[3], ARGV[5], ARGV[6])
 redis.call('zremrangebyscore', KEYS[3], '-inf', ARGV[7])
 redis.call('zadd', KEYS[5], ARGV[5], ARGV[6])
 return 1
-LUA, 5, $slotKey, $this->recordKey($workerId), self::PREFIX.'index', self::PREFIX.'maintenance', self::PREFIX.'active',
+LUA, 6, $slotKey, $this->recordKey($workerId), self::PREFIX.'index', self::PREFIX.'maintenance', self::PREFIX.'active', $legacyKey,
             $owner, $this->leaseSeconds(), $this->retentionSeconds(), json_encode($record, JSON_THROW_ON_ERROR),
             $now, $workerId, $now - $this->retentionSeconds());
 

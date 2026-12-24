@@ -36,6 +36,7 @@ use App\Http\Controllers\Owner\ReportController;
 use App\Http\Controllers\Owner\StatusController;
 use App\Http\Controllers\Owner\TournamentController;
 use App\Http\Controllers\Owner\UserController;
+use App\Http\Controllers\Owner\WorkerPolicyController;
 use App\Http\Controllers\Settings;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Middleware\ConfirmFailedJobPassword;
@@ -186,6 +187,7 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'verified', 'server-
     });
 
     Route::get('/', [ReportController::class, 'index'])->name('overview');
+    Route::put('queue-backlog/worker-policy', [WorkerPolicyController::class, 'update'])->middleware('throttle:30,1,worker-policy')->name('worker-policy');
     Route::put('queue-backlog/training', [QueueJobController::class, 'training'])->middleware('throttle:30,1,queue-training')->name('queue-training');
     Route::put('queue-backlog/profile', [QueueJobController::class, 'profile'])->middleware('throttle:30,1,queue-profile')->name('queue-profile');
     Route::put('queue-backlog/assignments', [QueueJobController::class, 'assignments'])->middleware('throttle:30,1,queue-assignments')->name('queue-assignments');

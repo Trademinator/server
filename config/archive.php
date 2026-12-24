@@ -10,7 +10,7 @@ return [
     'archive_after_days' => max(32, (int) env('ARCHIVE_AFTER_DAYS', 90)),
     'portable_format_version' => 2,
     'portable_root' => env('ARCHIVE_PORTABLE_PATH', storage_path('app/private/portable')),
-    'portable_queue' => env('ARCHIVE_PORTABLE_QUEUE', 'archive'),
+    'portable_queue' => 'archive',
     'portable_part_max_rows' => max(1000, (int) env('ARCHIVE_PORTABLE_PART_MAX_ROWS', 10000)),
     'portable_part_max_uncompressed_bytes' => max(4, (int) env('ARCHIVE_PORTABLE_PART_MAX_UNCOMPRESSED_MB', 32)) * 1024 * 1024,
     'portable_part_max_compressed_bytes' => max(4, (int) env('ARCHIVE_PORTABLE_PART_MAX_COMPRESSED_MB', 64)) * 1024 * 1024,

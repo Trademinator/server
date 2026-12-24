@@ -42,7 +42,9 @@ it('excludes overlapping launches in one slot and allows other slots and hosts',
     config(['queue_management.workers.hostname' => 'worker-b', 'queue_management.workers.ip' => '192.0.2.20']);
     expect($workers->acquire('redis', ['intelligence'], '1'))->not->toBeNull();
     expect($workers->snapshot())->toHaveCount(3);
-    expect($first['slot_key'])->toContain('worker-a:192.0.2.10:');
+    expect($first['slot_key'])->toContain('worker-a:')->not->toContain('192.0.2.10');
+    config(['queue_management.workers.hostname' => 'worker-a', 'queue_management.workers.ip' => '192.0.2.55']);
+    expect($workers->acquire('redis', ['intelligence'], '1'))->toBeNull();
     expect($first['worker_id'])->toContain('worker-a:192.0.2.10:');
     expect($workers->snapshot()[0])->not->toHaveKeys(['owner', 'slot_key']);
 });

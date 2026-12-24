@@ -8,7 +8,7 @@ use RuntimeException;
 
 final class PlatformRegistry
 {
-    public const KEY = 'm8:platform:registry:v2';
+    public const KEY = 'm8:platform:registry:v3';
 
     public const ROLES = ['web', 'api', 'scheduler', 'worker'];
 
@@ -37,7 +37,8 @@ final class PlatformRegistry
                 $workers += (int) in_array('worker', explode(',', $row->roles), true);
             }
             $training = json_decode($settings->training_limits, true, flags: JSON_THROW_ON_ERROR);
-            $data = ['training' => $training, 'nodes' => $nodes, 'workers' => $workers, 'revision' => (int) $settings->revision, 'rpm' => $settings->rpm, 'api_host' => $settings->api_host];
+            $policy = json_decode($settings->worker_policy, true, flags: JSON_THROW_ON_ERROR);
+            $data = ['policy' => $policy, 'training' => $training, 'nodes' => $nodes, 'workers' => $workers, 'revision' => (int) $settings->revision, 'rpm' => $settings->rpm, 'api_host' => $settings->api_host];
             if ($redis && ! $redis->setex(self::KEY, 3600, json_encode($data, JSON_THROW_ON_ERROR))) {
                 throw new RuntimeException('Cannot cache platform registry.');
             }
@@ -55,6 +56,7 @@ final class PlatformRegistry
             $state = $this->snapshot();
         }
         TrainingSettings::apply($state['training']);
+        WorkerPolicy::apply($state['policy'], $host);
         $node = $state['nodes'][$host] ?? null;
         config([
             'platform.distributed' => $state['workers'] > 1,
@@ -85,6 +87,7 @@ final class PlatformRegistry
                 'roles' => $roles, 'registered_at' => now(), 'scheduler_rank' => $this->rank(explode(',', $roles), null),
             ]);
             DB::table('worker_queue_roles')->insertOrIgnore(['hostname' => $host, 'queues' => json_encode($first ? array_keys(WorkerQueueRoles::pools()) : [], JSON_THROW_ON_ERROR), 'updated_at' => now()]);
+            self::audit('register', $host, $row, DB::table('platform_nodes')->where('hostname', $host)->first());
             $this->invalidate($host);
         }, 3);
     }
@@ -132,6 +135,10 @@ final class PlatformRegistry
                     throw ValidationException::withMessages(['roles' => "Keep at least one $required node."]);
                 }
             }
+            self::audit('profile', $row->hostname, $row, DB::table('platform_nodes')->where('hostname', $row->hostname)->first());
+            if (isset($next)) {
+                self::audit('promote', $next->hostname, $next, DB::table('platform_nodes')->where('hostname', $next->hostname)->first());
+            }
             $this->invalidate($row->hostname);
         }, 3);
     }
@@ -142,7 +149,50 @@ final class PlatformRegistry
         DB::transaction(function () use ($values, $revision) {
             $settings = DB::table('platform_settings')->lockForUpdate()->find(1);
             abort_unless((int) $settings->revision === $revision, 409, 'Refresh the training settings before saving.');
+            $policy = json_decode($settings->worker_policy, true, flags: JSON_THROW_ON_ERROR);
+            $retry = TrainingSettings::limits($values)['redis_retry_after'];
+            foreach ($policy['pools'] as $name => $pool) {
+                if (WorkerPolicy::connection($name) === 'redis' && $retry < $pool['timeout'] + 300) {
+                    throw ValidationException::withMessages(['timeout' => "Shorten the $name fallback timeout first."]);
+                }
+            }
+            self::audit('training', null, json_decode($settings->training_limits, true), $values);
             DB::table('platform_settings')->where('id', 1)->update(['training_limits' => json_encode($values, JSON_THROW_ON_ERROR)]);
+            $this->invalidate();
+        }, 3);
+    }
+
+    public static function audit(string $operation, ?string $host, mixed $before, mixed $after): void
+    {
+        DB::table('worker_policy_changes')->insert([
+            'operation' => $operation, 'hostname' => $host,
+            'actor' => app()->resolved('auth') ? auth()->id() : null,
+            'previous' => json_encode($before, JSON_THROW_ON_ERROR),
+            'current_value' => json_encode($after, JSON_THROW_ON_ERROR), 'created_at' => now(),
+        ]);
+    }
+
+    public function savePolicy(array $input, int $revision, ?string $host = null, bool $import = false): void
+    {
+        DB::transaction(function () use ($input, $revision, $host, $import) {
+            $row = DB::table('platform_settings')->lockForUpdate()->find(1);
+            abort_unless((int) $row->revision === $revision, 409, 'Settings changed. Reload before saving.');
+            $policy = json_decode($row->worker_policy, true, flags: JSON_THROW_ON_ERROR);
+            if ($host === null) {
+                $before = $policy;
+                $policy = WorkerPolicy::global($input, $policy['archive_read_rows']) + $policy;
+                self::audit('policy', null, $before, $policy);
+            } else {
+                if (! $import) {
+                    abort_unless(DB::table('platform_nodes')->where('hostname', $host)->whereNotNull('registered_at')->exists(), 404);
+                } else {
+                    abort_unless($host === app(PlatformNode::class)->hostname(), 403);
+                }
+                $before = $policy['hosts'][$host] ?? null;
+                $policy['hosts'][$host] = WorkerPolicy::resources($input);
+                self::audit($import ? 'import' : 'resources', $host, $before, $policy['hosts'][$host]);
+            }
+            DB::table('platform_settings')->where('id', 1)->update(['worker_policy' => json_encode($policy, JSON_THROW_ON_ERROR)]);
             $this->invalidate();
         }, 3);
     }

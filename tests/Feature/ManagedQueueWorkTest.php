@@ -60,7 +60,8 @@ it('keeps heartbeating independently while a child blocks and passes through the
         }
         expect($observed, $process->getErrorOutput().$process->getOutput())->not->toBeNull();
         expect($observed)->toMatchArray(['state' => 'running', 'status' => 'healthy',
-            'hostname' => strtolower(explode('.', gethostname())[0]), 'ip' => '192.0.2.42', 'last_stage' => 'job_started']);
+            'hostname' => strtolower(explode('.', gethostname())[0]), 'last_stage' => 'job_started']);
+        expect($observed['ip'])->not->toBe('192.0.2.42');
         expect($observed['pid'])->toBeInt()->toBeGreaterThan(0)->not->toBe($observed['supervisor_pid']);
         expect($observed['job'])->toMatchArray(['name' => WorkerHeartbeatProbeJob::class, 'queue' => 'probe', 'attempt' => 1]);
         expect($observed['last_progress_at'])->toBe($observed['job']['started_at']);

@@ -2,7 +2,7 @@
 
 return [
     'enabled' => env('HISTORY_BACKFILL_ENABLED', true),
-    'queue' => env('HISTORY_BACKFILL_QUEUE', 'history'),
+    'queue' => 'history',
     'page_size' => 90,
     'requests_per_job' => 5,
     'max_seconds' => 45,

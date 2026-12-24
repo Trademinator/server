@@ -23,6 +23,7 @@
             <h3>Workers</h3>
                 @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
                 @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
+            @include('owner.worker-policy')
             <h4>Shared training limits</h4>
             <p class="owner-muted">All values are in seconds. Each algorithm run has its own budget. A minimum of zero uses the calculated limit. Changes leave existing reservations intact.</p>
             <form method="POST" action="{{ route('owner.queue-training') }}">

@@ -594,7 +594,7 @@ final class MultipartPortableArchive
                 || ! is_int($part['uncompressed_size'] ?? null) || $part['uncompressed_size'] < 1
                 || $part['uncompressed_size'] > (int) config('archive.portable_part_max_uncompressed_bytes')
                 || ! is_int($part['row_count'] ?? null) || $part['row_count'] < 1
-                || $part['row_count'] > (int) config('archive.portable_part_max_rows')
+                || $part['row_count'] > (int) config('archive.portable_read_max_rows', config('archive.portable_part_max_rows'))
                 || ! is_string($part['first_key'] ?? null) || $part['first_key'] === '' || mb_strlen($part['first_key']) > 255
                 || ! is_string($part['last_key'] ?? null) || $part['last_key'] === '' || mb_strlen($part['last_key']) > 255) {
                 throw new ArchiveIntegrityException('Multipart portable manifest contains invalid part metadata.');
@@ -649,7 +649,7 @@ final class MultipartPortableArchive
                 $first ??= $key;
                 $last = $key;
                 $rows++;
-                if ($rows > (int) config('archive.portable_part_max_rows')) {
+                if ($rows > (int) config('archive.portable_read_max_rows', config('archive.portable_part_max_rows'))) {
                     throw new ArchiveIntegrityException('Multipart portable part contains too many rows.');
                 }
                 if ($consumer !== null) {

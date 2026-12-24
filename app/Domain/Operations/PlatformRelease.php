@@ -39,12 +39,16 @@ final class PlatformRelease
         foreach ($files as $file) {
             hash_update($hash, $file."\0".hash_file('sha256', base_path($file)));
         }
-        $settings = ['app.url', 'intelligence.enabled', 'intelligence.targets', 'dashboard.signals_enabled', 'queue_management.priority_enabled', 'session.connection', 'commercial.cache_store', 'cache.stores.redis', 'app.timezone', 'cache.prefix', 'database.redis.options.prefix', 'session.driver',
+        $settings = ['app.url', 'intelligence.enabled', 'intelligence.targets', 'dashboard.signals_enabled', 'session.connection', 'commercial.cache_store', 'cache.stores.redis', 'app.timezone', 'cache.prefix', 'database.redis.options.prefix', 'session.driver',
             'session.cookie', 'session.domain', 'intelligence.queue', 'intelligence.signals', 'intelligence.tournament.queue',
             'intelligence.tournament.connection', 'archive.portable_queue', 'history_backfill.queue', 'features.queue', 'platform.rpm',
-            'queue.connections.redis', 'queue.connections.redis-signals', 'queue.connections.redis-tournament', 'queue_management.aging_seconds'];
+            'queue.connections.redis', 'queue.connections.redis-signals', 'queue.connections.redis-tournament'];
         foreach ($settings as $key) {
             $value = config($key);
+            // SQL-managed settings are protected by the registry revision at claim time.
+            if (in_array($key, ['queue.connections.redis-signals', 'queue.connections.redis-tournament'], true)) {
+                unset($value['retry_after']);
+            }
             if ($key === 'queue.connections.redis' && config('platform.training_limits') !== null) {
                 $limits = TrainingSettings::limits(config('platform.training_limits'));
                 if ($value['retry_after'] !== $limits['redis_retry_after'] || config('intelligence.job_timeout') !== $limits['job_timeout']

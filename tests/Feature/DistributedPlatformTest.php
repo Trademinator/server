@@ -108,7 +108,7 @@ it('registers only API and health routes and only local metadata on an API host'
         return $process->mustRun()->getOutput();
     };
     $run('config:cache');
-    $run('migrate', '--force', '--path=database/migrations/2026_12_24_034231_create_platform_settings_table.php', '--path=database/migrations/2026_12_24_160847_add_training_limits_to_platform_settings_table.php');
+    $run('migrate', '--force', '--path=database/migrations/2026_12_24_034231_create_platform_settings_table.php', '--path=database/migrations/2026_12_24_160847_add_training_limits_to_platform_settings_table.php', '--path=database/migrations/2026_12_24_161729_add_worker_policy_to_platform_settings_table.php');
     $pdo = new PDO('sqlite:'.$dir.'/node.sqlite');
     $pdo->prepare("insert or replace into platform_nodes(hostname,roles,registered_at) values (?,'api',CURRENT_TIMESTAMP)")->execute([app(PlatformNode::class)->hostname()]);
     $run('route:cache');
@@ -425,10 +425,7 @@ it('rejects a revoked grant between selection and the atomic claim', function ()
 
 it('prints one universal cron without a hostname list or env generator', function () {
     $cron = (new Process([PHP_BINARY, '-c', php_ini_loaded_file(), base_path('scripts/m8-node.php'), 'cron']))->mustRun()->getOutput();
-    expect($cron)->toContain('schedule:run')->not->toContain('PLATFORM_');
-    foreach (array_keys(WorkerQueueRoles::pools()) as $pool) {
-        expect($cron)->toContain('--pool='.$pool.' ');
-    }
+    expect(trim($cron))->toContain('artisan trademinator:node-run ')->not->toContain('PLATFORM_', '--pool=', 'schedule:run', "\n");
 });
 
 it('counts only registered workers and assigns persistent scheduler ranks once', function () {
@@ -493,7 +490,7 @@ it('boots cached Artisan configuration with real Redis and ignores legacy machin
         'INTELLIGENCE_MAX_SECONDS' => '172800', 'INTELLIGENCE_JOB_TIMEOUT' => '15000', 'RESEARCH_DATASET_MAX_SECONDS' => '14400', 'REDIS_QUEUE_RETRY_AFTER' => '720'];
     $run = fn (...$args) => (new Process([PHP_BINARY, '-c', php_ini_loaded_file(), base_path('artisan'), ...$args], base_path(), $env))->mustRun()->getOutput();
     $run('config:cache');
-    $run('migrate', '--force', '--path=database/migrations/2026_12_23_220649_create_worker_queue_roles_table.php', '--path=database/migrations/2026_12_24_034231_create_platform_settings_table.php', '--path=database/migrations/2026_12_24_160847_add_training_limits_to_platform_settings_table.php');
+    $run('migrate', '--force', '--path=database/migrations/2026_12_23_220649_create_worker_queue_roles_table.php', '--path=database/migrations/2026_12_24_034231_create_platform_settings_table.php', '--path=database/migrations/2026_12_24_160847_add_training_limits_to_platform_settings_table.php', '--path=database/migrations/2026_12_24_161729_add_worker_policy_to_platform_settings_table.php');
     $env['INTELLIGENCE_MAX_SECONDS'] = '86400';
     $env['INTELLIGENCE_JOB_TIMEOUT'] = '90000000';
     $env['RESEARCH_DATASET_MAX_SECONDS'] = '540';
@@ -615,7 +612,7 @@ it('generates valid system cron entries without accepting injected or root accou
     $run = fn ($user) => new Process([PHP_BINARY, '-c', php_ini_loaded_file(), base_path('scripts/m8-node.php'), 'cron', '--system='.$user]);
     foreach (['apache', 'dieu'] as $user) {
         $lines = explode("\n", trim($run($user)->mustRun()->getOutput()));
-        expect($lines)->toHaveCount(9);
+        expect($lines)->toHaveCount(1);
         foreach ($lines as $line) {
             expect($line)->toStartWith("* * * * * $user cd ")->not->toContain('platform publish');
         }
@@ -682,4 +679,26 @@ it('keeps shared edits compatible with the published code while rejecting local 
         ->and(config('queue.connections.redis.retry_after'))->toBe(40277700);
     config(['queue.connections.redis.retry_after' => 900]);
     expect(fn () => $worker->check())->toThrow(RuntimeException::class, 'Effective training limits');
+});
+
+it('invalidates cached worker settings without changing the published release', function () {
+    m8Cluster();
+    $registry = app(PlatformRegistry::class);
+    $registry->register('primary');
+    $registry->register('andres');
+    $registry->load();
+    $release = app(PlatformRelease::class);
+    $release->check(true);
+    $state = $registry->snapshot();
+    $policy = $state['policy'];
+    $policy['settings']['priority'] = 0;
+    $policy['settings']['signal_retry'] = 1800;
+    $policy['pools']['default']['wait'] = 400;
+    expect($this->redis8->ttl(PlatformRegistry::KEY))->toBeGreaterThan(3500);
+    $registry->savePolicy($policy, $state['revision']);
+    expect($this->redis8->exists(PlatformRegistry::KEY))->toBeFalsy();
+    $registry->load();
+    expect(config('queue_management.priority_enabled'))->toBeFalse()
+        ->and(config('queue.connections.redis-signals.retry_after'))->toBe(1800)
+        ->and((new PlatformRelease(app(PlatformNode::class)))->check())->toBe($release->version());
 });

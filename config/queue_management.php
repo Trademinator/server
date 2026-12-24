@@ -16,12 +16,12 @@ return [
     'feed_publication_retry_seconds' => max(15, (int) env('OHLCV_PUBLICATION_RETRY_SECONDS', 60)),
     'feed_max_wait_seconds' => max(60, (int) env('OHLCV_MAX_WAIT_SECONDS', 300)),
     'workers' => [
-        'connection' => env('WORKER_REDIS_CONNECTION', 'default'),
+        'connection' => 'default',
         'heartbeat_seconds' => max(1, (int) env('WORKER_HEARTBEAT_SECONDS', 10)),
         'overdue_seconds' => max(1, (int) env('WORKER_OVERDUE_SECONDS', 30)),
         'lost_seconds' => max(1, (int) env('WORKER_LOST_SECONDS', 60)),
         'lease_seconds' => max(30, (int) env('WORKER_LEASE_SECONDS', 90)),
         'retention_seconds' => max(3600, (int) env('WORKER_RETENTION_SECONDS', 604800)),
-        'ip' => env('WORKER_IP'),
+        'ip' => null,
     ],
 ];

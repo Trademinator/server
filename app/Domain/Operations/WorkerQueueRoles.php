@@ -42,11 +42,13 @@ final class WorkerQueueRoles
         }
 
         return DB::transaction(function () use ($host, $queues, $revision) {
+            $before = DB::table('worker_queue_roles')->where('hostname', $host)->lockForUpdate()->value('queues');
             $updated = DB::table('worker_queue_roles')->where('hostname', $host)->where('revision', $revision)
                 ->update(['queues' => json_encode(array_values($queues), JSON_THROW_ON_ERROR), 'revision' => $revision + 1, 'updated_at' => now()]);
             if ($updated !== 1) {
                 return false;
             }
+            PlatformRegistry::audit('queues', $host, json_decode($before, true), $queues);
             // Invalidate under the SQL write lock. A concurrent cache fill locks
             // the same row for reading, so it cannot republish the old grant.
             if (! is_int(app('redis')->connection()->del($this->key($host)))) {
