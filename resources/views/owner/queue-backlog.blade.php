@@ -41,6 +41,22 @@
                 <h4>Node settings · {{ $platform['workers'] }} registered workers · {{ $platform['workers'] > 1 ? 'Distributed' : 'Standalone' }}</h4>
                 <p class="owner-muted">Scheduler ranks are automatic. Only intermittent workers use the predicted duration limit. Clear all roles to retire a node. Changing the worker count across the standalone boundary requires a coordinated cutover.</p>
                 @foreach($platform['nodes'] as $profile)
+                    @if(in_array('worker', explode(',', $profile['roles']), true))
+                        @php $sample = $benchmarks[$profile['hostname']] ?? null; @endphp
+                        <details>
+                            <summary>{{ $profile['hostname'] }} · {{ !$sample ? 'Awaiting calibration' : ($sample['provisional'] ? 'Provisional' : 'Calibrated') }} @if($profile['benchmark_request'] ?? null) · Requested @endif</summary>
+                            @if($sample)
+                                <p>Reference v{{ $sample['version'] }} · <x-display-time :value="$sample['at']" unit="seconds" /> · Automatic grade {{ $sample['grade'] }} · Single {{ $sample['speed'] }}× · Parallel {{ $sample['parallel'] ?? 'pending' }} ({{ $sample['width'] }} processes)</p>
+                                <p>Redis {{ number_format($sample['redis_ms'], 3) }} ms · Storage marker {{ isset($sample['storage_ms']) ? number_format($sample['storage_ms'], 3).' ms' : 'unavailable' }} · Median deviation up to {{ number_format(100*$sample['probe']['noise'],1) }}%</p>
+                                <ul>@foreach($sample['probe']['milliseconds'] as $operation=>$duration)<li>{{ ucfirst($operation) }} · {{ $duration }} ms</li>@endforeach</ul>
+                            @endif
+                            <form method="POST" action="{{ route('owner.worker-benchmark') }}">
+                                @csrf
+                                <input type="hidden" name="host" value="{{ $profile['hostname'] }}">
+                                <button type="submit">Request benchmark for {{ $profile['hostname'] }}</button>
+                            </form>
+                        </details>
+                    @endif
                     <form method="POST" action="{{ route('owner.queue-profile') }}">
                         @csrf
                         @method('PUT')
@@ -127,7 +143,7 @@
                     <tr>
                         <td>{{ $worker['hostname'] }}<br>{{ $worker['ip'] }}
                             @if($capacity = $worker['capacity'] ?? null)
-                                <br>E{{ $capacity['grade'] }} · {{ $capacity['speed'] }}× · {{ $capacity['cores'] }} CPUs · {{ $capacity['bogomips'] }} BogoMIPS
+                                <br>E{{ $capacity['grade'] }} · {{ $capacity['speed'] }}× · {{ $capacity['cores'] }} CPUs @if(isset($capacity['available'])) · {{ $capacity['available'] }} MiB free · {{ $capacity['busy'] ? 'Busy' : 'Normal load' }} @endif
                                 <br>{{ $capacity['availability'] }} @if($capacity['limit'] ?? null) ≤ {{ $capacity['limit'] }}s @endif
                                 <br>Release {{ $capacity['release'] ?? 'unknown' }}
                             @endif

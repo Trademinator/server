@@ -1833,3 +1833,10 @@ Signature: `trademinator:platform {action=check}`
 Description: Publish or check the distributed release and inspect or drain the local node
 
 Use `register` to enrol this machine by its short system hostname. Repeating registration preserves the stored roles and scheduler rank. A second registered worker activates distributed mode. Use `publish` once on rank 1 with writers stopped. The universal worker crontab verifies a new or rotated release automatically. Run `check` to force verification after local changes or on nodes without the universal worker crontab. Use `status` for the release fence, `drain` to pause new claims for an hour, and `resume` to lift the pause. See [distributed operations](CRONTABS.md#m8-distributed-operation).
+
+## trademinator:capacity-sample
+
+Signature: `trademinator:capacity-sample`
+Description: Run a due local worker calibration when resources permit
+
+The node launcher runs this independently. Request a fresh sample on the owner queue backlog.

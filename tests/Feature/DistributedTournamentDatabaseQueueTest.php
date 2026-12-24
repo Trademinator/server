@@ -32,6 +32,7 @@ it('serializes actual database queue messages and safely consumes duplicate tran
     $raw = $first->getRawBody();
     $details = app(QueuePayload::class)->read($raw);
     expect($details['class'])->toBe(EvaluateTournamentStep::class)
+        ->and($details['options']['effortHint'])->toContain(':')
         ->and($details['_properties']['runId'])->toBe($run)
         ->and($details['_properties']['datasetId'])->toBe($source['dataset_id']);
     $first->fire();

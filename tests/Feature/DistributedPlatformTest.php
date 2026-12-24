@@ -4,14 +4,18 @@ use App\Domain\Intelligence\IntelligenceTrainer;
 use App\Domain\Intelligence\ModelStore;
 use App\Domain\Intelligence\ModelUnavailable;
 use App\Domain\Operations\EffortRouter;
+use App\Domain\Operations\MachineResources;
 use App\Domain\Operations\PlatformMetrics;
 use App\Domain\Operations\PlatformNode;
 use App\Domain\Operations\PlatformRegistry;
 use App\Domain\Operations\PlatformRelease;
 use App\Domain\Operations\ProviderBudget;
 use App\Domain\Operations\TrainingSettings;
+use App\Domain\Operations\WorkerCapacity;
 use App\Domain\Operations\WorkerQueueRoles;
 use App\Domain\Operations\WorkerRegistry;
+use App\Domain\Operations\WorkloadProfile;
+use App\Jobs\EvaluateTournamentStep;
 use App\Jobs\RecordMarketSignal;
 use App\Jobs\TrainMarketIntelligence;
 use App\Models\ClientApiKey;
@@ -289,7 +293,7 @@ it('allows only an owner to pause known hosts and automatically expires a pause'
     $this->actingAs($owner)->postJson($path, ['host' => 'other', 'action' => 'drain'])->assertNotFound();
     $this->actingAs($owner)->post($path, ['host' => 'primary', 'action' => 'drain'])->assertRedirect();
     expect($this->redis8->ttl('m8:drain:primary'))->toBeGreaterThan(3500);
-    $this->get('/owner/queue-backlog')->assertOk()->assertSee('Resume primary')->assertSee('BogoMIPS')->assertSee('Last shared task start');
+    $this->get('/owner/queue-backlog')->assertOk()->assertSee('Resume primary')->assertSee('MiB free')->assertDontSee('BogoMIPS')->assertSee('Last shared task start');
     $this->post($path, ['host' => 'primary', 'action' => 'resume'])->assertRedirect();
     expect(app(PlatformNode::class)->drained())->toBeFalse();
 });
@@ -718,4 +722,45 @@ it('requires accessible storage on every tick and recovers when the original mou
         $release->ready();
         expect($release->version())->toBe($version);
     }
+});
+
+it('learns comparable work per machine without leaking fast estimates or bypassing intermittent limits', function () {
+    m8Redis();
+    config(['queue_management.workers.hostname' => 'petra', 'platform.grade' => 4, 'platform.availability' => 'intermittent', 'platform.max_seconds' => 60]);
+    $router = app(EffortRouter::class);
+    $machine = $router->capacity();
+    $row = ['name' => 'EvaluateTournamentStep', 'class' => EvaluateTournamentStep::class, 'options' => ['effortHint' => 'future:large']];
+    $key = WorkloadProfile::name($row);
+    for ($i = 0; $i < 5; $i++) {
+        $router->observe('tournament', $key, 65, 10, 1, false);
+    }
+    $estimate = $router->predict('tournament', $row, $machine);
+    expect($machine['grade'])->toBe(4)->and($estimate['samples'])->toBe(5)
+        ->and($router->eligible($estimate, $machine, true))->toBeFalse();
+    $row['options']['effortHint'] = 'other:small';
+    expect($router->predict('tournament', $row, $machine)['samples'])->toBe(0);
+    config(['queue_management.workers.hostname' => 'alma', 'platform.availability' => 'stable']);
+    $alma = new EffortRouter(app(PlatformNode::class));
+    for ($i = 0; $i < 5; $i++) {
+        $alma->observe('tournament', $key, 2, 1, 1, false);
+    }
+    $row['options']['effortHint'] = 'future:large';
+    expect($alma->predict('tournament', $row, $alma->capacity())['seconds'])->toBeLessThan(10);
+});
+
+it('restores the versioned SQL baseline on a Redis miss and invalidates incompatible hardware', function () {
+    m8Redis();
+    config(['queue_management.workers.hostname' => 'alma', 'platform.grade' => 'auto']);
+    $capacity = app(WorkerCapacity::class);
+    $signature = MachineResources::sample()['signature'];
+    $sample = ['signature' => $signature, 'grade' => 4, 'speed' => 1.35, 'parallel' => 2.7, 'provisional' => false, 'at' => time()];
+    $insert = fn ($data) => DB::table('worker_benchmarks')->insert(['hostname' => 'alma', 'signature' => $data['signature'], 'measurement' => json_encode($data), 'created_at' => now()]);
+    $insert($sample);
+    $key = 'm8:baseline:2:alma';
+    expect($capacity->current())->toMatchArray(['grade' => 4, 'speed' => 1.35, 'parallel' => 2.7])
+        ->and($this->redis8->ttl($key))->toBeGreaterThan(3500);
+    $insert(['signature' => 'changed'] + $sample);
+    $this->redis8->del($key);
+    expect($capacity->current())->toMatchArray(['grade' => 2, 'provisional' => true])
+        ->and(DB::table('worker_benchmarks')->count())->toBe(2);
 });

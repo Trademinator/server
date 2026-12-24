@@ -5,6 +5,7 @@ namespace App\Domain\Intelligence;
 use App\Domain\Operations\ManagedRedisQueue;
 use App\Domain\Operations\QueuePriority;
 use App\Domain\Operations\WorkerRegistry;
+use App\Domain\Operations\WorkloadProfile;
 use App\Jobs\EvaluateTournamentStep;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
@@ -137,7 +138,8 @@ final class DistributedTournament
                         foreach ($manifest['candidates'][$target] as $algorithm => $variants) {
                             foreach ($variants as $variant => $plan) {
                                 foreach ($cohort['targets'][$target]['folds'] as $split) {
-                                    $steps[] = $this->step($id, 'fold', $target, $algorithm, $variant, $split['split_sha256']);
+                                    $hint = WorkloadProfile::tournament($algorithm, $target, $variant, $split, $cohort, $plan);
+                                    $steps[] = $this->step($id, 'fold', $target, $algorithm, $variant, $split['split_sha256'], hint: $hint);
                                 }
                             }
                         }
@@ -171,10 +173,10 @@ final class DistributedTournament
     }
 
     private function step(string $run, string $kind, ?string $target = null, ?string $algorithm = null,
-        ?string $variant = null, ?string $split = null, string $status = 'pending'): array
+        ?string $variant = null, ?string $split = null, string $status = 'pending', ?string $hint = null): array
     {
         return [
-            'step_id' => (string) Str::uuid7(), 'run_id' => $run, 'step_key' => self::key($kind, $target, $algorithm, $variant, $split),
+            'effort_hint' => $hint ?? $kind, 'step_id' => (string) Str::uuid7(), 'run_id' => $run, 'step_key' => self::key($kind, $target, $algorithm, $variant, $split),
             'kind' => $kind, 'target' => $target, 'algorithm' => $algorithm, 'variant_id' => $variant, 'split_sha256' => $split,
             'status' => $status, 'available_at' => now()->timestamp, 'created_at' => now(), 'updated_at' => now(),
         ];
@@ -210,7 +212,7 @@ final class DistributedTournament
                     ->orderByRaw('CASE WHEN d.requested_at <= ? THEN d.requested_at ELSE -COALESCE(subscribers.subscriber_count,0) END', [$ageCutoff]);
             }
             $steps = $query->orderBy('d.requested_at')->orderBy('s.step_id')->limit($available)
-                ->get(['s.step_id', 's.run_id', 'r.dataset_id', 'd.requested_at']);
+                ->get(['s.step_id', 's.run_id', 'r.dataset_id', 'd.requested_at', 's.effort_hint']);
             $queued = $errors = 0;
             foreach ($steps as $step) {
                 if (! $lock->isOwnedByCurrentProcess()) {
@@ -221,7 +223,7 @@ final class DistributedTournament
                     continue;
                 }
                 try {
-                    Bus::dispatch(new EvaluateTournamentStep($step->run_id, $step->step_id, $step->dataset_id, $token, (int) $step->requested_at));
+                    Bus::dispatch(new EvaluateTournamentStep($step->run_id, $step->step_id, $step->dataset_id, $token, (int) $step->requested_at, $step->effort_hint));
                     $queued++;
                 } catch (Throwable $error) {
                     // A push may have succeeded before a transport exception.
@@ -344,7 +346,7 @@ final class DistributedTournament
                 throw new RuntimeException('Unknown distributed tournament step.');
             }
             $this->guard();
-            $this->finish($step, $token, $cohort, $result, (int) round((hrtime(true) - $started) / 1e6));
+            $this->finish($step, $token, $cohort, $manifest, $result, (int) round((hrtime(true) - $started) / 1e6));
         } catch (Throwable $error) {
             $this->retry($run, $id, $token, substr($error->getMessage(), 0, 1000), elapsedMs: (int) round((hrtime(true) - $started) / 1e6));
         }
@@ -410,9 +412,9 @@ final class DistributedTournament
         return json_decode($step->result, true, flags: JSON_THROW_ON_ERROR);
     }
 
-    private function finish(object $step, string $token, array $cohort, array $result, int $elapsedMs): void
+    private function finish(object $step, string $token, array $cohort, array $manifest, array $result, int $elapsedMs): void
     {
-        DB::transaction(function () use ($step, $token, $cohort, $result, $elapsedMs): void {
+        DB::transaction(function () use ($step, $token, $cohort, $manifest, $result, $elapsedMs): void {
             $control = $this->control($step->run_id);
             if (! $this->active($control)) {
                 return;
@@ -428,7 +430,10 @@ final class DistributedTournament
                     $split = $cohort['targets'][$target]['holdout']['split_sha256'];
                     foreach ($result[$target]['candidates'] as $algorithm => $candidate) {
                         if ($candidate['validation']['complete']) {
-                            $work[] = $this->step($step->run_id, 'holdout', $target, $algorithm, $candidate['selected_variant'], $split);
+                            $variant = $candidate['selected_variant'];
+                            $hint = WorkloadProfile::tournament($algorithm, $target, $variant,
+                                $cohort['targets'][$target]['holdout'], $cohort, $manifest['candidates'][$target][$algorithm][$variant]);
+                            $work[] = $this->step($step->run_id, 'holdout', $target, $algorithm, $variant, $split, hint: $hint);
                         }
                     }
                     $work[] = $this->step($step->run_id, 'incumbent', $target, split: $split);

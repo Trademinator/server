@@ -28,7 +28,7 @@ final class QueuePayload
 
     private const STRINGS = [
         'exchange', 'symbol', 'period', 'marketId', 'historyId', 'gapId', 'requestId',
-        'datasetId', 'modelId', 'snapshotDataset', 'schema', 'week', 'generation', 'mode', 'source',
+        'datasetId', 'modelId', 'effortHint', 'snapshotDataset', 'schema', 'week', 'generation', 'mode', 'source',
         'leaseToken', 'cacheKey', 'transferId', 'uniqueLockOwner', 'dispatchLockOwner', 'runId', 'stepId', 'sessionId',
     ];
 
@@ -140,7 +140,7 @@ final class QueuePayload
         $options = array_intersect_key($properties, array_flip([
             'from', 'to', 'fromMs', 'toMs', 'asOfMs', 'requestedAsOfMs', 'maxRows', 'sequence',
             'replayFromMs', 'replayCutoffMs', 'chunkCandles', 'datasetId', 'modelId',
-            'snapshotDataset', 'schema', 'mode', 'source', 'runId', 'stepId', 'sessionId',
+            'effortHint', 'snapshotDataset', 'schema', 'mode', 'source', 'runId', 'stepId', 'sessionId',
         ]));
 
         return [

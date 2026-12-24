@@ -25,6 +25,7 @@ final class EvaluateTournamentStep implements ShouldQueue
         public string $datasetId,
         public string $leaseToken,
         public int $queueRequestedAt,
+        public ?string $effortHint = null,
     ) {
         $this->onConnection(config('intelligence.tournament.connection') ?: null);
         $this->onQueue((string) config('intelligence.tournament.queue', 'tournament'));

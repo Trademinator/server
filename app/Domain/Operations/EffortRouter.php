@@ -37,6 +37,8 @@ final class EffortRouter
 
     private ?array $machine = null;
 
+    private float $refreshAt = 0;
+
     private ?array $running = null;
 
     private array $profiles = [];
@@ -49,39 +51,23 @@ final class EffortRouter
 
     public function capacity(): array
     {
-        if ($this->machine !== null) {
-            return $this->machine;
+        if (! $this->machine || microtime(true) >= $this->refreshAt) {
+            $this->machine = app(WorkerCapacity::class)->current();
+            $this->refreshAt = microtime(true) + 10;
         }
-        $info = @file_get_contents('/proc/cpuinfo') ?: '';
-        preg_match_all('/^bogomips\s*:\s*([0-9.]+)/im', $info, $matches);
-        $cores = max(1, count($matches[1]) ?: preg_match_all('/^processor\s*:/m', $info));
-        $bogo = $matches[1] ? array_sum($matches[1]) / $cores : 4000;
-        $key = 'm8:capacity:'.$this->node->hostname();
-        $speed = (float) app('redis')->connection()->get($key);
-        $initial = min(2, max(.4, $bogo / 4000));
-        if (app('redis')->connection()->set($key.':sample', '1', 'EX', 300, 'NX') || $speed <= 0) {
-            $start = hrtime(true);
-            for ($i = 0; $i < 40000; $i++) {
-                hash('sha256', 'trademinator');
-            }
-            $measured = min(3, max(.25, 12000000 / max(1, hrtime(true) - $start)));
-            $speed = round($speed > 0 ? .75 * $speed + .25 * $measured : .25 * $initial + .75 * $measured, 3);
-            app('redis')->connection()->setex($key, 86400, $speed);
-        }
-        $score = $speed * sqrt(min(32, $cores));
-        $auto = match (true) {
-            $score < 1.25 => 1,$score < 2 => 2,$score < 3 => 3,$score < 4 => 4,default => 5
-        };
+        $this->machine['grade'] = config('platform.grade') === 'auto' ? $this->machine['auto_grade'] : (int) config('platform.grade');
 
-        return $this->machine = ['grade' => config('platform.grade') === 'auto' ? $auto : (int) config('platform.grade'),
-            'speed' => $speed, 'cores' => $cores, 'bogomips' => round($bogo), 'availability' => config('platform.availability'),
-            'limit' => $this->node->intermittent() ? (int) config('platform.max_seconds') : null,
-            'release' => app(PlatformRelease::class)->version()];
+        return $this->machine;
+    }
+
+    private function localName(string $name): string
+    {
+        return $name.':node:'.$this->node->hostname().':'.($this->capacity()['signature'] ?? '');
     }
 
     private function profileKey(string $queue, string $name): string
     {
-        return 'm8:effort:'.$queue.':'.$name;
+        return 'm8:effort:v2:'.$queue.':'.$name;
     }
 
     public function predict(string $queue, array $row, array $machine): array
@@ -91,8 +77,20 @@ final class EffortRouter
         [$cpu,$wait,$stable] = $known ? self::SEEDS[$name] : [6, 60, true];
         $profile = [];
         if ($known) {
-            $key = $this->profileKey($queue, $name);
+            $work = WorkloadProfile::name($row);
+            $key = $this->profileKey($queue, $work);
             $profile = $this->profiles[$key] ??= app('redis')->connection()->hgetall($key);
+        }
+        // Prefer the host's own CPU and wait distribution after five comparable jobs.
+        $speed = $machine['speed'];
+        if ($known && isset($machine['signature']) && ($profile['n'] ?? 0) >= 5) {
+            $localKey = $this->profileKey($queue, $this->localName($work));
+            $local = $this->profiles[$localKey] ??= app('redis')->connection()->hgetall($localKey);
+            if (($local['n'] ?? 0) >= 5) {
+                $local['floor'] = max($local['floor'] ?? 0, ($profile['floor'] ?? 0) / $speed);
+                $profile = $local;
+                $speed = 1.;
+            }
         }
         $samples = (int) ($profile['n'] ?? 0);
         if (($row['options']['replayFromMs'] ?? null) !== null || ($row['options']['mode'] ?? '') === 'score'
@@ -105,11 +103,13 @@ final class EffortRouter
         }
         $cpu = max($cpu, (float) ($profile['floor'] ?? 0));
         $memory = (float) ($profile['memory'] ?? 0);
+        $contention = 1 + min(1, max(0, ($machine['load'] ?? 0) - .8, $machine['pressure'] ?? 0));
+        $predictedCpu = $cpu * $contention / max(.001, $speed);
         $grade = match (true) {
-            $cpu > 60 || $memory > 320 => 5, $cpu > 15 || $memory > 224 => 4,
-            $cpu > 2 || $memory > 128 => 3, $cpu > .25 || $memory > 64 => 2,default => 1,
+            $predictedCpu > 60 || $memory > 320 => 5, $predictedCpu > 15 || $memory > 224 => 4,
+            $predictedCpu > 2 || $memory > 128 => 3, $predictedCpu > .25 || $memory > 64 => 2,default => 1,
         };
-        $seconds = (int) ceil(1.25 * max($cpu / $machine['speed'] + $wait, (float) ($profile['tail'] ?? 0)));
+        $seconds = (int) ceil(1.25 * max($predictedCpu + $wait, (float) ($profile['tail'] ?? 0)));
 
         return ['effort' => $grade, 'seconds' => $seconds, 'stable_only' => $stable, 'samples' => $samples, 'known' => $known,
             'timeouts' => (int) ($profile['timeouts'] ?? 0), 'memory' => $memory];
@@ -117,6 +117,9 @@ final class EffortRouter
 
     public function eligible(array $estimate, array $machine, bool $aged): bool
     {
+        if (isset($machine['available']) && ($machine['memory'] ?? 0) > 0 && $estimate['memory'] > 0 && $machine['available'] < $estimate['memory'] * 1.2) {
+            return false;
+        }
         if ($machine['availability'] === 'intermittent' && ($estimate['stable_only'] || $estimate['seconds'] > $machine['limit'] || $estimate['effort'] > $machine['grade'])) {
             return false;
         }
@@ -195,7 +198,7 @@ final class EffortRouter
         if (is_numeric($enqueued) && $enqueued > 0) {
             app(PlatformMetrics::class)->record('wait.'.$queue, microtime(true) * 1000 - $enqueued);
         }
-        $this->running = [$event->job, $queue, $row['name'], hrtime(true), $this->cpu()];
+        $this->running = [$event->job, $queue, WorkloadProfile::name($row), hrtime(true), $this->cpu()];
         $this->selected = null;
     }
 
@@ -219,6 +222,12 @@ final class EffortRouter
     }
 
     public function observe(string $queue, string $name, float $wall, float $cpu, float $speed, bool $timeout, float $memory = 0): void
+    {
+        $this->recordSample($queue, $name, $wall, $cpu, $speed, $timeout, $memory);
+        $this->recordSample($queue, $this->localName($name), $wall, $cpu, 1., $timeout, $memory);
+    }
+
+    private function recordSample(string $queue, string $name, float $wall, float $cpu, float $speed, bool $timeout, float $memory): void
     {
         $key = $this->profileKey($queue, $name);
         unset($this->profiles[$key]);

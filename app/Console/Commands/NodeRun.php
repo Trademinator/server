@@ -2,9 +2,11 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Operations\MachineResources;
 use App\Domain\Operations\PlatformNode;
 use App\Domain\Operations\PlatformRegistry;
 use App\Domain\Operations\PlatformRelease;
+use App\Domain\Operations\WorkerCapacity;
 use App\Domain\Operations\WorkerPolicy;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -111,8 +113,26 @@ LUA, 2, PlatformRegistry::KEY, $tick, (string) $revision);
         if ((int) $claimed !== 1) {
             return self::SUCCESS;
         }
+        $health = MachineResources::sample();
+        $probe = $worker && ! $drained && $health['available'] >= 512
+            && app(WorkerCapacity::class)->pending($health);
+        // Reserve up to four small probe children only on a due tick. If that
+        // would displace the last eligible consumer, leave calibration pending.
+        if ($probe) {
+            $reserved = $health;
+            $reserved['available'] -= 512;
+            if (count($jobs) === 1 || MachineResources::budget($reserved, $resources['php'], 1)) {
+                $health = $reserved;
+            } else {
+                $probe = false;
+            }
+        }
+        $jobs = MachineResources::plan($jobs, $resources['php'], $health, intdiv(time(), 60));
         foreach ($jobs as $id => $job) {
             $this->launch($id, $job, $resources['php'], $revision);
+        }
+        if ($probe) {
+            $this->launch('capacity', ['nice' => 10, 'args' => ['trademinator:capacity-sample']], min(128, $resources['php']), $revision);
         }
 
         return self::SUCCESS;
