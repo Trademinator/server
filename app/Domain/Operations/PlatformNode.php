@@ -32,24 +32,16 @@ final class PlatformNode
 
     public function queues(): array
     {
-        $known = array_unique(['default', 'commercial', 'history', 'features', 'signals', 'archive', 'intelligence', 'tournament',
-            config('queue.connections.redis.queue'), config('history_backfill.queue'), config('features.queue'), config('intelligence.queue'),
-            config('intelligence.signals.queue'), config('intelligence.tournament.queue'), config('archive.portable_queue')]);
-        $configured = config('platform.queues');
-        if ($configured === null) {
-            return $this->has('worker') ? array_values(array_filter($known)) : [];
-        }
-        $queues = array_map('trim', explode(',', (string) $configured));
-        if (! $this->has('worker') || array_diff($queues, $known) || in_array('', $queues, true) || count($queues) !== count(array_unique($queues))) {
-            throw new RuntimeException('Invalid PLATFORM_QUEUES for this node.');
+        if (! $this->has('worker')) {
+            return [];
         }
 
-        return $queues;
+        return $this->distributed() ? app(WorkerQueueRoles::class)->snapshot()['queues'] : array_values(WorkerQueueRoles::pools());
     }
 
     public function validate(): void
     {
-        $this->queues();
+        $this->has('worker');
         if (! in_array(config('platform.availability'), ['stable', 'intermittent'], true)
             || ! preg_match('/^[1-3]$/D', (string) config('platform.rank'))
             || ! preg_match('/^(auto|[1-5])$/D', (string) config('platform.grade'))
@@ -59,8 +51,7 @@ final class PlatformNode
             throw new RuntimeException('Invalid platform host, scheduler rank, availability, duration or capacity.');
         }
         if ($this->distributed()) {
-            $queues = [config('queue.connections.redis.queue'), 'commercial', config('history_backfill.queue'), config('features.queue'),
-                config('archive.portable_queue'), config('intelligence.queue'), config('intelligence.signals.queue'), config('intelligence.tournament.queue')];
+            $queues = array_values(WorkerQueueRoles::pools());
             if (count(array_unique($queues)) !== count($queues) || array_filter($queues, fn ($queue) => ! is_string($queue) || ! preg_match('/^[a-zA-Z0-9_{}:.-]{1,100}$/D', $queue))) {
                 throw new RuntimeException('Managed workload queues need distinct valid names.');
             }
@@ -92,7 +83,7 @@ final class PlatformNode
 
     public function assertWorker(string $connection, array $queues): void
     {
-        if (! $this->has('worker') || ! $queues || (($this->distributed() || config('platform.queues') !== null) && array_diff($queues, $this->queues()))) {
+        if (! $this->has('worker') || ! $queues || ($this->distributed() && array_diff($queues, WorkerQueueRoles::pools()))) {
             throw new RuntimeException('Worker role or requested queue is disabled on this node.');
         }
         if ($this->distributed()) {

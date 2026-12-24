@@ -93,12 +93,14 @@ class ManagedRedisQueue extends RedisQueue
     {
         $name = enum_value($queue) ?: $this->default;
         $node = app(PlatformNode::class);
+        $permission = null;
         $node->assertWorker((string) $this->connectionName, [$name]);
         if ($node->distributed()) {
             if (! app(WorkerRegistry::class)->attached()) {
                 throw new RuntimeException('Distributed claims require a supervised worker.');
             }
-            if ($node->drained()) {
+            $permission = app(WorkerQueueRoles::class)->snapshot();
+            if (! in_array($name, $permission['queues'], true) || $node->drained()) {
                 return null;
             }
             app(EffortRouter::class)->offer($name);
@@ -106,10 +108,10 @@ class ManagedRedisQueue extends RedisQueue
         $this->migrate($this->key($name));
         app(QueueCancellation::class)->reconcile($this, $name);
         $block = ! $this->secondaryQueueHadJob && $index === 0;
-        $reserved = $this->selectAndReserve($name);
+        $reserved = $this->selectAndReserve($name, $permission['token'] ?? '');
         if ($reserved === null && $block && $this->blockFor !== null
             && $this->getConnection()->blpop([$this->key($name).':notify'], $this->blockFor)) {
-            $reserved = $this->selectAndReserve($name);
+            $reserved = $this->selectAndReserve($name, $permission['token'] ?? '');
         }
         if ($index === 0) {
             $this->secondaryQueueHadJob = false;
@@ -161,7 +163,7 @@ class ManagedRedisQueue extends RedisQueue
             'claimed' => $claimed, 'rows' => $priority->order($rows, $manual, $claimed)];
     }
 
-    private function selectAndReserve(string $queue): ?array
+    private function selectAndReserve(string $queue, string $permission): ?array
     {
         $redis = $this->getConnection();
         $key = $this->key($queue);
@@ -199,6 +201,7 @@ class ManagedRedisQueue extends RedisQueue
             [$slot,$owner] = $token !== '' ? $workers->claimFence() : [$key, ''];
             $result = $redis->eval(<<<'LUA'
 if ARGV[5] ~= '' then
+    if redis.call('get',KEYS[11]) ~= ARGV[7] then return {} end
     if redis.call('exists',KEYS[7]) == 1 or redis.call('get',KEYS[8]) ~= ARGV[5] then return {} end
     if redis.call('get',KEYS[9]) ~= ARGV[6] or redis.call('exists',KEYS[10]) == 1 then return {} end
 end
@@ -213,11 +216,12 @@ redis.call('incr', KEYS[4])
 redis.call('hdel', KEYS[5], ARGV[3])
 redis.call('incr', KEYS[6])
 return {ARGV[2], reserved}
-LUA, 10, $key, $key.':reserved', $key.':notify', $this->controlKey($queue, 'version'),
+LUA, 11, $key, $key.':reserved', $key.':notify', $this->controlKey($queue, 'version'),
                 $this->controlKey($queue, 'manual'), $this->controlKey($queue, 'claimed'),
                 $token !== '' ? 'm8:drain:'.app(PlatformNode::class)->hostname() : $key, $token !== '' ? 'm8:release' : $key,
                 $slot, $token !== '' ? $workers->maintenanceKey() : $key,
-                $snapshot['version'], $raw, $row['uuid'], $this->reservationExpiresAt($raw), $token, $owner);
+                $token !== '' ? app(WorkerQueueRoles::class)->key() : $key,
+                $snapshot['version'], $raw, $row['uuid'], $this->reservationExpiresAt($raw), $token, $owner, $permission);
             if ($result === []) {
                 return null;
             }

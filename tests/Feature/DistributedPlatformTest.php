@@ -8,8 +8,10 @@ use App\Domain\Operations\PlatformMetrics;
 use App\Domain\Operations\PlatformNode;
 use App\Domain\Operations\PlatformRelease;
 use App\Domain\Operations\ProviderBudget;
+use App\Domain\Operations\WorkerQueueRoles;
 use App\Domain\Operations\WorkerRegistry;
 use App\Jobs\RecordMarketSignal;
+use App\Jobs\TrainMarketIntelligence;
 use App\Models\ClientApiKey;
 use App\Models\User;
 use ccxt\kraken;
@@ -18,7 +20,9 @@ use Illuminate\Console\Scheduling\CacheSchedulingMutex;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Queue\Events\JobAttempted;
 use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Redis\Events\CommandExecuted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -54,6 +58,7 @@ function m8Cluster(): void
         'queue_management.workers.ip' => '127.0.0.1', 'platform.distributed' => true, 'platform.grade' => 5,
         'cache.default' => 'redis', 'commercial.cache_store' => 'redis', 'session.driver' => 'redis',
         'intelligence.signals.connection' => 'redis-signals', 'intelligence.tournament.connection' => 'redis-tournament']);
+    DB::table('worker_queue_roles')->insert(['hostname' => 'primary', 'queues' => '["default","signals"]']);
     app(PlatformRelease::class)->check(true);
 }
 
@@ -79,11 +84,9 @@ it('enforces workload boundaries even with cached combined routes', function () 
     $this->artisan('trademinator:queue-work redis --queue=signals')->assertFailed();
     config(['platform.roles' => 'web']);
     $this->getJson('/api/v1/client/exchanges')->assertNotFound();
-    config(['platform.roles' => 'worker', 'platform.queues' => 'signals']);
-    expect(fn () => app(PlatformNode::class)->assertWorker('redis', ['history']))->toThrow(RuntimeException::class);
     config(['platform.roles' => 'api']);
-    expect(fn () => app(PlatformNode::class)->validate())->toThrow(RuntimeException::class);
-    config(['platform.roles' => 'bogus', 'platform.queues' => null]);
+    expect(fn () => app(PlatformNode::class)->assertWorker('redis', ['history']))->toThrow(RuntimeException::class);
+    config(['platform.roles' => 'bogus']);
     expect(fn () => app(PlatformNode::class)->validate())->toThrow(RuntimeException::class);
     config(['platform.roles' => 'scheduler', 'platform.distributed' => true]);
     expect(fn () => app(PlatformNode::class)->validate())->toThrow(RuntimeException::class);
@@ -93,7 +96,7 @@ it('registers only API and health routes and only local metadata on an API host'
     $dir = $this->dir8 = sys_get_temp_dir().'/tm-m8-'.Str::uuid();
     File::makeDirectory($dir);
     $env = ['PLATFORM_ROLES' => 'api', 'APP_CONFIG_CACHE' => $dir.'/config.php', 'APP_ROUTES_CACHE' => $dir.'/routes.php',
-        'APP_ENV' => 'testing', 'PLATFORM_DISTRIBUTED' => 'false', 'PLATFORM_QUEUES' => '(null)', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:', 'DB_URL' => ''];
+        'APP_ENV' => 'testing', 'PLATFORM_DISTRIBUTED' => 'false', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:', 'DB_URL' => ''];
     $run = function (...$args) use ($env) {
         $process = new Process([PHP_BINARY, '-c', php_ini_loaded_file(), base_path('artisan'), ...$args], base_path(), $env);
 
@@ -327,5 +330,103 @@ LOAD], base_path());
         }
     } finally {
         $load->stop(1);
+    }
+});
+
+it('lets Petra see an empty intelligence queue while Alma and Tux can reserve its jobs', function () {
+    m8Cluster();
+    $queue = Queue::connection('redis');
+    $node = app(PlatformNode::class);
+    $workers = app(WorkerRegistry::class);
+    $switch = function ($host) use ($workers) {
+        config(['queue_management.workers.hostname' => $host]);
+        $lease = $workers->acquire('redis', ['intelligence'], '1');
+        $workers->attach($lease['worker_id'], $lease['slot_key'], $lease['owner'], posix_getppid());
+    };
+    $switch('petra');
+    $queue->push(new TrainMarketIntelligence('kraken', 'BTC/USD', '1m', 'one'), '', 'intelligence');
+    $queue->push(new TrainMarketIntelligence('kraken', 'ETH/USD', '1m', 'two'), '', 'intelligence');
+    $key = $queue->key('intelligence');
+    $before = $this->redis8->lrange($key, 0, -1);
+    $this->artisan('trademinator:queue-work redis --pool=intelligence --stop-when-empty')->assertSuccessful();
+    expect($queue->pop('intelligence'))->toBeNull()
+        ->and($this->redis8->lrange($key, 0, -1))->toEqual($before)
+        ->and($this->redis8->zcard($key.':reserved'))->toBe(0)
+        ->and($this->redis8->llen($key.':notify'))->toBe(2);
+    foreach (['alma', 'tux'] as $index => $host) {
+        $switch($host);
+        $job = $queue->pop('intelligence');
+        expect($job->uuid())->toBe(json_decode($before[$index], true)['uuid'])->and($job->attempts())->toBe(1);
+        $job->delete();
+    }
+    config(['queue_management.workers.hostname' => 'new-worker']);
+    expect($node->queues())->toBe([]);
+});
+
+it('caches roles in Redis and applies owner changes to the next poll without disturbing reservations', function () {
+    m8Cluster();
+    $roles = app(WorkerQueueRoles::class);
+    $workers = app(WorkerRegistry::class);
+    $lease = $workers->acquire('redis', ['intelligence'], '1');
+    $workers->attach($lease['worker_id'], $lease['slot_key'], $lease['owner'], posix_getppid());
+    $queue = Queue::connection('redis');
+    $queue->push(new TrainMarketIntelligence('kraken', 'BTC/USD', '1m', 'one'), '', 'intelligence');
+    $queue->push(new TrainMarketIntelligence('kraken', 'ETH/USD', '1m', 'two'), '', 'intelligence');
+    expect($queue->pop('intelligence'))->toBeNull();
+    DB::enableQueryLog();
+    DB::flushQueryLog();
+    expect($roles->snapshot()['queues'])->toContain('signals')->and(DB::getQueryLog())->toBe([]);
+    DB::disableQueryLog();
+    $owner = User::factory()->create();
+    config(['operations.owner_uuid' => $owner->getKey()]);
+    $url = '/owner/queue-backlog/assignments';
+    $data = ['host' => 'primary', 'revision' => 1, 'queues' => ['intelligence']];
+    $this->actingAs(User::factory()->create())->putJson($url, $data)->assertForbidden();
+    $this->actingAs($owner)->putJson($url, ['queues' => ['invalid']] + $data)->assertUnprocessable();
+    $this->put($url, $data)->assertRedirect();
+    expect($this->redis8->exists($roles->key()))->toBeFalsy();
+    $first = $queue->pop('intelligence');
+    expect($first)->not->toBeNull();
+    $this->putJson($url, $data)->assertStatus(409);
+    $this->put($url, ['host' => 'primary', 'revision' => 2])->assertRedirect();
+    expect($queue->pop('intelligence'))->toBeNull()
+        ->and($this->redis8->zcard($queue->key('intelligence').':reserved'))->toBe(1);
+    $first->delete();
+    expect($queue->size('intelligence'))->toBe(1);
+});
+
+it('rejects a revoked grant between selection and the atomic claim', function () {
+    m8Cluster();
+    $roles = app(WorkerQueueRoles::class);
+    $workers = app(WorkerRegistry::class);
+    $lease = $workers->acquire('redis-signals', ['signals'], '1');
+    $workers->attach($lease['worker_id'], $lease['slot_key'], $lease['owner'], posix_getppid());
+    $queue = Queue::connection('redis-signals');
+    $queue->push(new RecordMarketSignal((string) Str::uuid()), '', 'signals');
+    $this->redis8->setEventDispatcher(app('events'));
+    $changed = false;
+    Event::listen(CommandExecuted::class, function ($event) use (&$changed, $roles) {
+        if (strtolower($event->command) === 'lindex' && ! $changed) {
+            $changed = true;
+            $roles->replace('primary', [], 1);
+        }
+    });
+    expect($queue->pop('signals'))->toBeNull()->and($changed)->toBeTrue()
+        ->and($this->redis8->llen($queue->key('signals')))->toBe(1);
+});
+
+it('prints every pool on each worker with no environment assignment list', function () {
+    foreach (['tortulio', 'andres', 'alma', 'tux', 'petra', 'api', 'web'] as $host) {
+        $run = fn ($action) => (new Process([PHP_BINARY, '-c', php_ini_loaded_file(), base_path('scripts/m8-node.php'), $action, $host]))->mustRun()->getOutput();
+        expect($run('env'))->not->toContain('PLATFORM_QUEUES');
+        $cron = $run('cron');
+        if (in_array($host, ['api', 'web'], true)) {
+            expect($cron)->not->toContain('queue-work');
+
+            continue;
+        }
+        foreach (array_keys(WorkerQueueRoles::pools()) as $pool) {
+            expect($cron)->toContain('--pool='.$pool.' ');
+        }
     }
 });

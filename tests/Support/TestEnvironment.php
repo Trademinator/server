@@ -22,7 +22,7 @@ final class TestEnvironment
             'APP_ENV' => 'testing', 'APP_KEY' => self::$key,
             'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:', 'DB_URL' => '',
             'COMMERCIAL_CACHE_STORE' => 'array', 'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'array',
-            'PLATFORM_DISTRIBUTED' => 'false', 'PLATFORM_ROLES' => 'web,api,scheduler,worker', 'PLATFORM_QUEUES' => '(null)',
+            'PLATFORM_DISTRIBUTED' => 'false', 'PLATFORM_ROLES' => 'web,api,scheduler,worker',
             'PLATFORM_SCHEDULER_RANK' => '1', 'PLATFORM_AVAILABILITY' => 'stable', 'PLATFORM_CAPACITY' => 'auto', 'PLATFORM_MAX_SECONDS' => '60',
             'OWNER_QUEUE_CONNECTIONS' => 'database,sync',
             // Baseline tests are deployment-independent; memory tests opt in via config.

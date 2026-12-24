@@ -12,6 +12,7 @@ use App\Domain\Operations\GeoLocation;
 use App\Domain\Operations\PlatformMetrics;
 use App\Domain\Operations\PlatformNode;
 use App\Domain\Operations\QueueBacklog;
+use App\Domain\Operations\WorkerQueueRoles;
 use App\Domain\Operations\WorkerRegistry;
 use App\Http\Controllers\Controller;
 use App\Models\Market;
@@ -91,6 +92,8 @@ class ReportController extends Controller
             unset($job->exception);
         });
         $queueDriver = config('queue.default');
+        $roles = config('platform.distributed') ? app(WorkerQueueRoles::class)->assignments() : [];
+        $pools = WorkerQueueRoles::pools();
         $workers = [];
         $schedulers = [];
         $metrics = [];
@@ -112,7 +115,7 @@ class ReportController extends Controller
             }
         }
 
-        return view('owner.queue-backlog', compact('schedulers', 'metrics', 'drains', 'queueBacklog', 'failed', 'failedFilters', 'failedSort', 'failedDirection', 'queueDriver', 'workers', 'workerError'));
+        return view('owner.queue-backlog', compact('roles', 'pools', 'schedulers', 'metrics', 'drains', 'queueBacklog', 'failed', 'failedFilters', 'failedSort', 'failedDirection', 'queueDriver', 'workers', 'workerError'));
     }
 
     public function subscriptions(Request $request): View

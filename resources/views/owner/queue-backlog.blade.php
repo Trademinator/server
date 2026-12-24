@@ -22,6 +22,32 @@
         <section id="workers">
             <h3>Workers</h3>
             @if(config('platform.distributed'))
+                <h4>Worker queue permissions</h4>
+                <p class="owner-muted">Each host checks every pool. Changes apply on the next poll. Active jobs finish normally. Clear every box to disable new claims on a host.</p>
+                @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+                @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
+                <div class="owner-scroll"><table class="owner-table">
+                    <thead><tr><th>Host</th>@foreach($pools as $name)<th>{{ $name }}</th>@endforeach<th>Action</th></tr></thead>
+                    <tbody>
+                    @foreach($roles as $role)
+                        @php $formId = 'worker-role-'.$loop->index; @endphp
+                        <tr>
+                            <th scope="row">{{ $role['host'] }}</th>
+                            @foreach($pools as $pool => $name)
+                                <td><input form="{{ $formId }}" type="checkbox" name="queues[]" value="{{ $pool }}"
+                                    aria-label="{{ $role['host'] }} {{ $name }}" @checked(in_array($pool,$role['queues'],true))></td>
+                            @endforeach
+                            <td><form id="{{ $formId }}" method="POST" action="{{ route('owner.queue-assignments') }}">
+                                @csrf
+                                @method('PUT')
+                                <input type="hidden" name="host" value="{{ $role['host'] }}">
+                                <input type="hidden" name="revision" value="{{ $role['revision'] }}">
+                                <button type="submit">Save {{ $role['host'] }}</button>
+                            </form></td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table></div>
                 <h4>Scheduler preference</h4>
                 @foreach($schedulers as $rank => $scheduler)
                     <p>{{ $rank }} · {{ $scheduler['host'] ?? 'No heartbeat' }}

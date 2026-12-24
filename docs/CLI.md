@@ -1215,7 +1215,7 @@ Implementation: [`routes/console.php`](../routes/console.php).
 
 ## trademinator:queue-work
 
-Signature: `trademinator:queue-work {connection? : The Redis queue connection} {--queue= : Comma-separated queue names} {--slot=1 : Worker slot on this host and queue pool} {--stop-when-empty : Stop when the ready queue is empty} {--max-time=50 : Stop between jobs after this many seconds} {--max-jobs=0 : Stop after this many jobs, or zero for no job-count limit} {--timeout=600 : Fallback job timeout; a job-specific timeout takes precedence} {--memory=384 : Worker recycle threshold in MiB} {--tries=3 : Fallback maximum attempts} {--sleep=3 : Idle poll interval in seconds}`
+Signature: `trademinator:queue-work {connection? : The Redis queue connection} {--queue= : Comma-separated queue names} {--pool= : Distributed queue pool name} {--slot=1 : Worker slot on this host and queue pool} {--stop-when-empty : Stop when the ready queue is empty} {--max-time=50 : Stop between jobs after this many seconds} {--max-jobs=0 : Stop after this many jobs, or zero for no job-count limit} {--timeout=600 : Fallback job timeout; a job-specific timeout takes precedence} {--memory=384 : Worker recycle threshold in MiB} {--tries=3 : Fallback maximum attempts} {--sleep=3 : Idle poll interval in seconds}`
 
 Description: Drain Redis work from cron with an owned worker slot and independent heartbeat
 

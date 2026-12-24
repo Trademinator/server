@@ -3,7 +3,6 @@
 return [
     'distributed' => env('PLATFORM_DISTRIBUTED', false),
     'roles' => env('PLATFORM_ROLES', 'web,api,scheduler,worker'),
-    'queues' => env('PLATFORM_QUEUES'),
     'rank' => env('PLATFORM_SCHEDULER_RANK', 1),
     'availability' => env('PLATFORM_AVAILABILITY', 'stable'),
     'max_seconds' => env('PLATFORM_MAX_SECONDS', 60),

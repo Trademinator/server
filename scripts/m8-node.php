@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 // Print a deployment example for this checkout. Never edit .env or crontab.
 $profiles = [
-    'tortulio' => ['web,api,scheduler,worker', 1, ['commercial', 'signals']],
-    'andres' => ['scheduler,worker', 2, ['default', 'features', 'history']],
-    'alma' => ['scheduler,worker', 3, ['signals', 'default', 'history', 'features', 'intelligence', 'tournament', 'archive']],
-    'tux' => ['worker', 1, ['default', 'history', 'features', 'intelligence', 'tournament', 'archive']],
-    'petra' => ['worker', 1, ['default', 'features', 'tournament']],
-    'api' => ['api', 1, []],
-    'web' => ['web', 1, []],
+    'tortulio' => ['web,api,scheduler,worker', 1],
+    'andres' => ['scheduler,worker', 2],
+    'alma' => ['scheduler,worker', 3],
+    'tux' => ['worker', 1],
+    'petra' => ['worker', 1],
+    'api' => ['api', 1],
+    'web' => ['web', 1],
 ];
 
 $mode = $argv[1] ?? '';
@@ -20,12 +20,11 @@ if (! isset($profiles[$profile]) || ! in_array($mode, ['env', 'cron'], true) || 
     fwrite(STDERR, 'Usage: php scripts/m8-node.php env|cron ['.implode('|', array_keys($profiles))."]\n");
     exit(1);
 }
-[$roles,$rank,$queues] = $profiles[$profile];
+[$roles,$rank] = $profiles[$profile];
 if ($mode === 'env') {
     echo "PLATFORM_DISTRIBUTED=true\nPLATFORM_ROLES=$roles\nWORKER_HOSTNAME=$host\n";
     echo "PLATFORM_SCHEDULER_RANK=$rank\nPLATFORM_CAPACITY=auto\nPLATFORM_MAX_SECONDS=60\n";
     echo 'PLATFORM_AVAILABILITY='.($profile === 'petra' ? 'intermittent' : 'stable')."\n";
-    echo 'PLATFORM_QUEUES='.($queues ? implode(',', $queues) : 'null')."\n";
     echo "INTELLIGENCE_SIGNALS_CONNECTION=redis-signals\nINTELLIGENCE_TOURNAMENT_CONNECTION=redis-tournament\n";
     exit(0);
 }
@@ -36,7 +35,10 @@ if (str_contains($root, '%') || str_contains($root, "\n")) {
 }
 $prefix = '* * * * * cd '.escapeshellarg($root).' && '.escapeshellarg(PHP_BINARY).' -d memory_limit=512M artisan ';
 echo $prefix."schedule:run >> storage/logs/scheduler-cron.log 2>&1\n";
-foreach ($queues as $queue) {
+if (! in_array('worker', explode(',', $roles), true)) {
+    exit(0);
+}
+foreach (['default', 'commercial', 'history', 'features', 'signals', 'intelligence', 'tournament', 'archive'] as $queue) {
     [$connection,$timeout,$tries] = match ($queue) {
         'signals' => ['redis-signals', 900, 2],
         'tournament' => ['redis-tournament', 900, 2],
@@ -47,5 +49,5 @@ foreach ($queues as $queue) {
         default => ['redis', 600, 5],
     };
     $lifetime = $queue === 'signals' ? '--max-time=55 --sleep=1' : '--max-time=50 --stop-when-empty';
-    echo $prefix."trademinator:queue-work $connection --queue=$queue --slot=1 $lifetime --memory=384 --timeout=$timeout --tries=$tries >> storage/logs/$queue-cron.log 2>&1\n";
+    echo $prefix."trademinator:queue-work $connection --pool=$queue --slot=1 $lifetime --memory=384 --timeout=$timeout --tries=$tries >> storage/logs/$queue-cron.log 2>&1\n";
 }

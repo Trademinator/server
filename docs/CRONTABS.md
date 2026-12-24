@@ -12,7 +12,7 @@ A checkout with no platform settings retains the combined roles and existing que
 
 Run `php scripts/m8-node.php env` and `php scripts/m8-node.php cron` on each host. The script prints settings and user crontab entries without installing anything. Pass a profile as the second argument if the local short hostname differs. Run with the intended PHP CLI executable. Keep unique short hostnames. Use the listed queue connections even where several connections use the same Redis instance.
 
-| Profile | Roles | Scheduler rank | Baseline consumers |
+| Profile | Roles | Scheduler rank | Initial DB permissions |
 | --- | --- | --- | --- |
 | tortulio | web,api,scheduler,worker | 1 | commercial, signals |
 | andres | scheduler,worker | 2 | default, features, history |
@@ -21,6 +21,10 @@ Run `php scripts/m8-node.php env` and `php scripts/m8-node.php cron` on each hos
 | petra | worker | — | default, features, tournament, intermittent with 60 s predicted limit |
 | api | api | — | none |
 | web | web | — | none |
+
+Each worker host polls all eight pools using the generated `--pool` entries. Regenerate these entries when upgrading. The migration seeds the five hosts above once. New worker hosts register without permissions during platform checks. Use the owner queue backlog to edit each host's assignments. The former `PLATFORM_QUEUES` setting is ignored. Node roles, capacity limits and job eligibility checks still apply.
+
+Redis caches each host's permissions for one hour. Saving through the dashboard invalidates that host immediately. Direct SQL edits bypass invalidation. An unassigned pool returns no job. Redis checks the permission again during reservation, so revoking a queue blocks new claims while active jobs finish. A newly granted pool can take work on its next poll without a restart.
 
 The generated entries replace the equivalent scheduler and worker entries below for distributed installations. No permanent daemon. One slot per queue is a starting point. Additional slots need separate CPU and RAM allocations. Each CLI process uses a 512 MiB PHP limit and workers recycle at 384 MiB between jobs. Keep an independent redis-signals consumer polling for 55 seconds per minute and redis-tournament for tournament. The other pools use redis. A worker's fallback timeout must be positive and below retry_after. Explicit job timeouts take precedence. Distributed reservations add 300 s to the effective timeout. Explicit unbounded legacy timeouts retain the existing connection fallback. Never lower existing reservations to accelerate recovery.
 

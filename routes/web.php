@@ -186,6 +186,7 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'verified', 'server-
     });
 
     Route::get('/', [ReportController::class, 'index'])->name('overview');
+    Route::put('queue-backlog/assignments', [QueueJobController::class, 'assignments'])->middleware('throttle:30,1,queue-assignments')->name('queue-assignments');
     Route::post('queue-backlog/host', [QueueJobController::class, 'host'])->middleware('throttle:12,1,queue-hosts')->name('queue-host');
     Route::get('queue-backlog', [ReportController::class, 'queueBacklog'])->name('queue-backlog');
     $queueJobId = '[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}|[0-9a-f]{64}';

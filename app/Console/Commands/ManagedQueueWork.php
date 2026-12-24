@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Domain\Operations\PlatformNode;
 use App\Domain\Operations\PlatformRelease;
+use App\Domain\Operations\WorkerQueueRoles;
 use App\Domain\Operations\WorkerRegistry;
 use Illuminate\Console\Command;
 use RuntimeException;
@@ -15,6 +16,7 @@ final class ManagedQueueWork extends Command
     protected $signature = 'trademinator:queue-work
         {connection? : The Redis queue connection}
         {--queue= : Comma-separated queue names}
+        {--pool= : Distributed queue pool name}
         {--slot=1 : Worker slot on this host and queue pool}
         {--stop-when-empty : Stop when the ready queue is empty}
         {--max-time=50 : Stop between jobs after this many seconds}
@@ -42,6 +44,15 @@ final class ManagedQueueWork extends Command
             if (! extension_loaded('pcntl')) {
                 throw new RuntimeException('Managed workers require the PCNTL extension.');
             }
+            $node = app(PlatformNode::class);
+            $pool = $this->option('pool');
+            if ($pool !== null) {
+                $names = WorkerQueueRoles::pools();
+                if (! $node->distributed() || ! isset($names[$pool]) || $this->option('queue') !== null) {
+                    throw new RuntimeException('Use a known --pool in distributed mode without --queue.');
+                }
+                $this->input->setOption('queue', $names[$pool]);
+            }
             $queues = array_values(array_filter(array_map('trim', explode(',', (string) ($this->option('queue')
                 ?: config('queue.connections.'.$connection.'.queue', 'default'))))));
             if ($queues === [] || count($queues) > 32) {
@@ -55,12 +66,15 @@ final class ManagedQueueWork extends Command
             if ((int) $this->option('max-time') < 1 || (int) $this->option('timeout') < 1) {
                 throw new RuntimeException('Finite workers require positive --max-time and --timeout values.');
             }
-            $node = app(PlatformNode::class);
             $node->assertWorker($connection, $queues);
             if ($node->distributed() && (int) $this->option('timeout') >= (int) config("queue.connections.$connection.retry_after")) {
                 throw new RuntimeException('Worker timeout must be shorter than retry_after.');
             }
             if ($node->distributed()) {
+                // Poll even non-member pools, but do not start a supervisor or touch queue data for them.
+                if (! array_intersect($queues, $node->queues())) {
+                    return self::SUCCESS;
+                }
                 app(PlatformRelease::class)->ready();
             }
             if ($node->drained()) {

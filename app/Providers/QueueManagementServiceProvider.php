@@ -79,7 +79,7 @@ class QueueManagementServiceProvider extends ServiceProvider
                 throw new RuntimeException('This operation requires a scheduler or worker role.');
             }
             if (in_array($event->command, ['queue:listen', 'queue:work'], true)
-                && (! $node->has('worker') || (($node->distributed() || config('platform.queues') !== null) && ! app(WorkerRegistry::class)->attached()))) {
+                && (! $node->has('worker') || ($node->distributed() && ! app(WorkerRegistry::class)->attached()))) {
                 throw new RuntimeException('Use an enabled managed worker on a worker node.');
             }
             if ($node->distributed() && in_array($event->command, ['schedule:run', 'schedule:test'], true)) {

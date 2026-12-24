@@ -6,6 +6,7 @@ use App\Domain\Operations\ActionLog;
 use App\Domain\Operations\EffortRouter;
 use App\Domain\Operations\PlatformNode;
 use App\Domain\Operations\QueueAdministration;
+use App\Domain\Operations\WorkerQueueRoles;
 use App\Domain\Operations\WorkerRegistry;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
@@ -16,6 +17,23 @@ use Throwable;
 
 class QueueJobController extends Controller
 {
+    public function assignments(Request $request, PlatformNode $node, WorkerQueueRoles $roles, ActionLog $log): RedirectResponse
+    {
+        abort_unless($node->distributed(), 404);
+        $data = $request->validate([
+            'host' => ['required', 'string', 'max:128', 'regex:/^[a-z0-9_.-]+$/D'],
+            'revision' => ['required', 'integer', 'min:1'],
+            'queues' => ['sometimes', 'array', 'list', 'max:8'],
+            'queues.*' => ['string', 'distinct', Rule::in(array_keys($roles::pools()))],
+        ]);
+        $queues = $data['queues'] ?? [];
+        abort_unless($roles->replace($data['host'], $queues, (int) $data['revision']), 409,
+            'The worker role has changed or no longer exists. Refresh before saving again.');
+        $log->write('owner.worker.queues', ['hostname' => $data['host'], 'action' => 'assign', 'queues' => $queues, 'outcome' => 'completed']);
+
+        return to_route('owner.queue-backlog')->with('status', 'Queue permissions saved for '.$data['host'].'.');
+    }
+
     public function host(Request $request, PlatformNode $node, WorkerRegistry $workers, ActionLog $log): RedirectResponse
     {
         abort_unless($node->distributed(), 404);

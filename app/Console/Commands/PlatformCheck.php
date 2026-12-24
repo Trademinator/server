@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Domain\Operations\EffortRouter;
 use App\Domain\Operations\PlatformNode;
 use App\Domain\Operations\PlatformRelease;
+use App\Domain\Operations\WorkerQueueRoles;
 use Illuminate\Console\Command;
 use Throwable;
 
@@ -25,6 +26,7 @@ final class PlatformCheck extends Command
             }
             if (in_array($action, ['publish', 'check'], true)) {
                 $release->check($action === 'publish');
+                app(WorkerQueueRoles::class)->register();
             } elseif (in_array($action, ['drain', 'resume'], true)) {
                 $node->drain($node->hostname(), $action === 'drain');
             } else {
