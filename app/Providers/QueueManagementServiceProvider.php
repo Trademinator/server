@@ -6,6 +6,7 @@ use App\Domain\Operations\EffortRouter;
 use App\Domain\Operations\ManagedRedisConnector;
 use App\Domain\Operations\PlatformMetrics;
 use App\Domain\Operations\PlatformNode;
+use App\Domain\Operations\PlatformRegistry;
 use App\Domain\Operations\PlatformRelease;
 use App\Domain\Operations\ProviderBudget;
 use App\Domain\Operations\QueuePayload;
@@ -29,9 +30,20 @@ class QueueManagementServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        if (! app(PlatformNode::class)->has('web')) {
-            config(['filesystems.disks.local.serve' => false]);
-        }
+        $this->app->booting(function (): void {
+            $args = $this->app->runningInConsole() ? ($_SERVER['argv'] ?? []) : [];
+            $command = $args[1] ?? '';
+            // Installation commands must work before SQL exists. Never bake node data into config:cache.
+            $install = preg_match('/^(migrate|db:wipe|schema:dump|config:cache|config:clear|package:discover|key:generate|vendor:publish|test)(:|$)/D', $command);
+            if (! $install && ! ($this->app->runningUnitTests() && config('database.connections.sqlite.database') === ':memory:' && config('database.default') === 'sqlite')) {
+                $join = ($command === 'trademinator:platform' && in_array($args[2] ?? 'check', ['register', 'check', 'publish'], true))
+                    || ($command === 'trademinator:queue-work' && preg_grep('/^--pool(=|$)/', $args));
+                app(PlatformRegistry::class)->load((bool) $join);
+            }
+            if (! app(PlatformNode::class)->has('web')) {
+                config(['filesystems.disks.local.serve' => false]);
+            }
+        });
         $this->app->singleton(WorkerRegistry::class);
         $this->app->singleton(PlatformRelease::class);
         $this->app->singleton(EffortRouter::class);

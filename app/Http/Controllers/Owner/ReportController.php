@@ -11,6 +11,7 @@ use App\Domain\Operations\FailedJobMarketContext;
 use App\Domain\Operations\GeoLocation;
 use App\Domain\Operations\PlatformMetrics;
 use App\Domain\Operations\PlatformNode;
+use App\Domain\Operations\PlatformRegistry;
 use App\Domain\Operations\QueueBacklog;
 use App\Domain\Operations\WorkerQueueRoles;
 use App\Domain\Operations\WorkerRegistry;
@@ -92,6 +93,7 @@ class ReportController extends Controller
             unset($job->exception);
         });
         $queueDriver = config('queue.default');
+        $platform = app(PlatformRegistry::class)->snapshot(fresh: true);
         $roles = config('platform.distributed') ? app(WorkerQueueRoles::class)->assignments() : [];
         $pools = WorkerQueueRoles::pools();
         $workers = [];
@@ -115,7 +117,7 @@ class ReportController extends Controller
             }
         }
 
-        return view('owner.queue-backlog', compact('roles', 'pools', 'schedulers', 'metrics', 'drains', 'queueBacklog', 'failed', 'failedFilters', 'failedSort', 'failedDirection', 'queueDriver', 'workers', 'workerError'));
+        return view('owner.queue-backlog', compact('platform', 'roles', 'pools', 'schedulers', 'metrics', 'drains', 'queueBacklog', 'failed', 'failedFilters', 'failedSort', 'failedDirection', 'queueDriver', 'workers', 'workerError'));
     }
 
     public function subscriptions(Request $request): View

@@ -1824,4 +1824,4 @@ Signature: `trademinator:platform {action=check}`
 
 Description: Publish or check the distributed release and inspect or drain the local node
 
-Use `publish` once on rank 1 with writers stopped. Run `check` on every node after each deployment or local configuration change. Use `status` for the release fence, `drain` to pause new claims for an hour, and `resume` to lift the pause. See [distributed operations](CRONTABS.md#m8-distributed-operation).
+Use `register` to enrol this machine by its short system hostname. Repeating registration preserves the stored roles and scheduler rank. A second registered worker activates distributed mode. Use `publish` once on rank 1 with writers stopped. Run `check` on every node after each deployment or local configuration change. Use `status` for the release fence, `drain` to pause new claims for an hour, and `resume` to lift the pause. See [distributed operations](CRONTABS.md#m8-distributed-operation).

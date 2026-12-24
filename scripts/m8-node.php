@@ -2,42 +2,17 @@
 
 declare(strict_types=1);
 
-// Print a deployment example for this checkout. Never edit .env or crontab.
-$profiles = [
-    'tortulio' => ['web,api,scheduler,worker', 1],
-    'andres' => ['scheduler,worker', 2],
-    'alma' => ['scheduler,worker', 3],
-    'tux' => ['worker', 1],
-    'petra' => ['worker', 1],
-    'api' => ['api', 1],
-    'web' => ['web', 1],
-];
-
-$mode = $argv[1] ?? '';
-$host = strtolower(explode('.', gethostname())[0]);
-$profile = $argv[2] ?? $host;
-if (! isset($profiles[$profile]) || ! in_array($mode, ['env', 'cron'], true) || ! preg_match('/^[a-z0-9_-]+$/D', $host)) {
-    fwrite(STDERR, 'Usage: php scripts/m8-node.php env|cron ['.implode('|', array_keys($profiles))."]\n");
+// The same crontab works on every host. SQL controls scheduler and worker eligibility.
+if (($argv[1] ?? '') !== 'cron') {
+    fwrite(STDERR, "Usage: php scripts/m8-node.php cron\n");
     exit(1);
 }
-[$roles,$rank] = $profiles[$profile];
-if ($mode === 'env') {
-    echo "PLATFORM_DISTRIBUTED=true\nPLATFORM_ROLES=$roles\nWORKER_HOSTNAME=$host\n";
-    echo "PLATFORM_SCHEDULER_RANK=$rank\nPLATFORM_CAPACITY=auto\nPLATFORM_MAX_SECONDS=60\n";
-    echo 'PLATFORM_AVAILABILITY='.($profile === 'petra' ? 'intermittent' : 'stable')."\n";
-    echo "INTELLIGENCE_SIGNALS_CONNECTION=redis-signals\nINTELLIGENCE_TOURNAMENT_CONNECTION=redis-tournament\n";
-    exit(0);
-}
-
 $root = dirname(__DIR__);
 if (str_contains($root, '%') || str_contains($root, "\n")) {
     throw new RuntimeException('Use a cron-safe checkout path.');
 }
 $prefix = '* * * * * cd '.escapeshellarg($root).' && '.escapeshellarg(PHP_BINARY).' -d memory_limit=512M artisan ';
 echo $prefix."schedule:run >> storage/logs/scheduler-cron.log 2>&1\n";
-if (! in_array('worker', explode(',', $roles), true)) {
-    exit(0);
-}
 foreach (['default', 'commercial', 'history', 'features', 'signals', 'intelligence', 'tournament', 'archive'] as $queue) {
     [$connection,$timeout,$tries] = match ($queue) {
         'signals' => ['redis-signals', 900, 2],

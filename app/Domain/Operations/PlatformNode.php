@@ -9,7 +9,7 @@ final class PlatformNode
     public function distributed(): bool
     {
         if (! is_bool(config('platform.distributed'))) {
-            throw new RuntimeException('PLATFORM_DISTRIBUTED must be true or false.');
+            throw new RuntimeException('Distributed mode must be true or false.');
         }
 
         return config('platform.distributed');
@@ -17,14 +17,23 @@ final class PlatformNode
 
     public function hostname(): string
     {
-        return (string) (config('queue_management.workers.hostname') ?: gethostname());
+        $fixture = app()->runningUnitTests() ? config('queue_management.workers.hostname') : null;
+        $host = strtolower(explode('.', (string) ($fixture ?: gethostname()))[0]);
+        if (! preg_match('/^[a-z0-9_-]{1,128}$/D', $host)) {
+            throw new RuntimeException('Invalid system hostname.');
+        }
+
+        return $host;
     }
 
     public function has(string $role): bool
     {
+        if (config('platform.roles') === '') {
+            return false;
+        }
         $roles = array_map('trim', explode(',', (string) config('platform.roles')));
         if (array_diff($roles, ['web', 'api', 'scheduler', 'worker']) || count(array_unique($roles)) !== count($roles)) {
-            throw new RuntimeException('Invalid or duplicate PLATFORM_ROLES.');
+            throw new RuntimeException('Invalid or duplicate platform roles.');
         }
 
         return in_array($role, $roles, true);
@@ -43,7 +52,7 @@ final class PlatformNode
     {
         $this->has('worker');
         if (! in_array(config('platform.availability'), ['stable', 'intermittent'], true)
-            || ! preg_match('/^[1-3]$/D', (string) config('platform.rank'))
+            || ($this->has('scheduler') && ! preg_match('/^[1-3]$/D', (string) config('platform.rank')))
             || ! preg_match('/^(auto|[1-5])$/D', (string) config('platform.grade'))
             || ! preg_match('/^[1-9][0-9]{0,4}$/D', (string) config('platform.max_seconds'))
             || ! preg_match('/^[A-Za-z0-9_.-]{1,128}$/D', $this->hostname())

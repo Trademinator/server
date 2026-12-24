@@ -6,6 +6,7 @@ use App\Domain\Intelligence\ModelUnavailable;
 use App\Domain\Operations\EffortRouter;
 use App\Domain\Operations\PlatformMetrics;
 use App\Domain\Operations\PlatformNode;
+use App\Domain\Operations\PlatformRegistry;
 use App\Domain\Operations\PlatformRelease;
 use App\Domain\Operations\ProviderBudget;
 use App\Domain\Operations\WorkerQueueRoles;
@@ -26,6 +27,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\Process\Process;
 use Tests\Support\IntelligenceFixtures;
 
@@ -95,14 +97,18 @@ it('enforces workload boundaries even with cached combined routes', function () 
 it('registers only API and health routes and only local metadata on an API host', function () {
     $dir = $this->dir8 = sys_get_temp_dir().'/tm-m8-'.Str::uuid();
     File::makeDirectory($dir);
-    $env = ['PLATFORM_ROLES' => 'api', 'APP_CONFIG_CACHE' => $dir.'/config.php', 'APP_ROUTES_CACHE' => $dir.'/routes.php',
-        'APP_ENV' => 'testing', 'PLATFORM_DISTRIBUTED' => 'false', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:', 'DB_URL' => ''];
+    touch($dir.'/node.sqlite');
+    $env = ['PLATFORM_ROLES' => 'web', 'APP_CONFIG_CACHE' => $dir.'/config.php', 'APP_ROUTES_CACHE' => $dir.'/routes.php',
+        'APP_ENV' => 'testing', 'PLATFORM_DISTRIBUTED' => 'false', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => $dir.'/node.sqlite', 'DB_URL' => ''];
     $run = function (...$args) use ($env) {
         $process = new Process([PHP_BINARY, '-c', php_ini_loaded_file(), base_path('artisan'), ...$args], base_path(), $env);
 
         return $process->mustRun()->getOutput();
     };
     $run('config:cache');
+    $run('migrate', '--force', '--path=database/migrations/2026_12_24_034231_create_platform_settings_table.php');
+    $pdo = new PDO('sqlite:'.$dir.'/node.sqlite');
+    $pdo->prepare("insert or replace into platform_nodes(hostname,roles,registered_at) values (?,'api',CURRENT_TIMESTAMP)")->execute([app(PlatformNode::class)->hostname()]);
     $run('route:cache');
     $routes = json_decode($run('route:list', '--json'), true, flags: JSON_THROW_ON_ERROR);
     expect(count($routes))->toBeGreaterThan(5);
@@ -415,18 +421,114 @@ it('rejects a revoked grant between selection and the atomic claim', function ()
         ->and($this->redis8->llen($queue->key('signals')))->toBe(1);
 });
 
-it('prints every pool on each worker with no environment assignment list', function () {
-    foreach (['tortulio', 'andres', 'alma', 'tux', 'petra', 'api', 'web'] as $host) {
-        $run = fn ($action) => (new Process([PHP_BINARY, '-c', php_ini_loaded_file(), base_path('scripts/m8-node.php'), $action, $host]))->mustRun()->getOutput();
-        expect($run('env'))->not->toContain('PLATFORM_QUEUES');
-        $cron = $run('cron');
-        if (in_array($host, ['api', 'web'], true)) {
-            expect($cron)->not->toContain('queue-work');
+it('prints one universal cron without a hostname list or env generator', function () {
+    $cron = (new Process([PHP_BINARY, '-c', php_ini_loaded_file(), base_path('scripts/m8-node.php'), 'cron']))->mustRun()->getOutput();
+    expect($cron)->toContain('schedule:run')->not->toContain('PLATFORM_');
+    foreach (array_keys(WorkerQueueRoles::pools()) as $pool) {
+        expect($cron)->toContain('--pool='.$pool.' ');
+    }
+});
 
-            continue;
-        }
-        foreach (array_keys(WorkerQueueRoles::pools()) as $pool) {
-            expect($cron)->toContain('--pool='.$pool.' ');
+it('counts only registered workers and assigns persistent scheduler ranks once', function () {
+    m8Redis();
+    config(['queue.default' => 'redis']);
+    $registry = app(PlatformRegistry::class);
+    expect($registry->snapshot()['workers'])->toBe(0);
+    foreach (['tortulio', 'andres', 'alma', 'tux', 'petra', 'extra'] as $i => $host) {
+        config(['queue_management.workers.hostname' => strtoupper($host).'.okay.com.mx']);
+        $registry->load(true);
+        $registry->load(true);
+        expect(app(PlatformNode::class)->hostname())->toBe($host)
+            ->and(config('platform.rank'))->toBe($i < 3 ? $i + 1 : null)
+            ->and(config('platform.distributed'))->toBe($i > 0)
+            ->and($registry->snapshot()['workers'])->toBe($i + 1);
+        if ($host === 'petra') {
+            expect(app(PlatformNode::class)->intermittent())->toBeTrue()->and(config('platform.max_seconds'))->toBe(60);
         }
     }
+    expect(app(PlatformNode::class)->queues())->toBe([]);
+    DB::enableQueryLog();
+    DB::flushQueryLog();
+    $registry->load(true);
+    expect(DB::getQueryLog())->toBe([]);
+    DB::disableQueryLog();
+});
+
+it('lets owners edit profiles, invalidate Redis and return to one registered worker', function () {
+    m8Redis();
+    config(['queue.default' => 'redis']);
+    $registry = app(PlatformRegistry::class);
+    $registry->register('tortulio');
+    $registry->register('petra');
+    $owner = User::factory()->create();
+    config(['operations.owner_uuid' => $owner->getKey()]);
+    $url = '/owner/queue-backlog/profile';
+    $data = ['host' => 'petra', 'roles' => ['worker'], 'availability' => 'intermittent', 'max_seconds' => 35, 'grade' => 'auto', 'revision' => $registry->snapshot()['revision']];
+    $this->actingAs(User::factory()->create())->putJson($url, $data)->assertForbidden();
+    $this->actingAs($owner)->get('/owner/queue-backlog')->assertOk()->assertSee('Save profile');
+    $this->putJson($url, ['roles' => ['scheduler']] + $data)->assertUnprocessable();
+    $this->putJson($url, ['max_seconds' => 0] + $data)->assertUnprocessable();
+    $this->put($url, $data)->assertRedirect();
+    expect($this->redis8->exists(PlatformRegistry::KEY))->toBeFalsy();
+    $this->putJson($url, $data)->assertStatus(409);
+    config(['queue_management.workers.hostname' => 'petra']);
+    $registry->load();
+    expect(config('platform.max_seconds'))->toBe(35)->and(config('platform.distributed'))->toBeTrue();
+    $registry->update(['revision' => config('platform.revision'), 'roles' => ['api']] + $data);
+    $registry->load();
+    expect(config('platform.distributed'))->toBeFalse()->and(app(PlatformNode::class)->has('worker'))->toBeFalse();
+});
+
+it('boots cached Artisan configuration with real Redis and ignores legacy machine settings', function () {
+    m8Redis();
+    $dir = $this->dir8 = sys_get_temp_dir().'/tm-m8-'.Str::uuid();
+    File::makeDirectory($dir);
+    touch($dir.'/node.sqlite');
+    $env = ['APP_ENV' => 'testing', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => $dir.'/node.sqlite', 'DB_URL' => '',
+        'APP_CONFIG_CACHE' => $dir.'/config.php', 'APP_ROUTES_CACHE' => $dir.'/routes.php',
+        'QUEUE_CONNECTION' => 'redis', 'REDIS_PORT' => getenv('QUEUE_TEST_REDIS_PORT'), 'REDIS_HOST' => '127.0.0.1', 'REDIS_URL' => '', 'REDIS_DB' => 13,
+        'REDIS_PREFIX' => config('database.redis.options.prefix'), 'WORKER_HOSTNAME' => 'stale.invalid', 'PLATFORM_DISTRIBUTED' => 'true', 'PLATFORM_ROLES' => 'api', 'PLATFORM_MAX_SECONDS' => '99'];
+    $run = fn (...$args) => (new Process([PHP_BINARY, '-c', php_ini_loaded_file(), base_path('artisan'), ...$args], base_path(), $env))->mustRun()->getOutput();
+    $run('config:cache');
+    $run('migrate', '--force', '--path=database/migrations/2026_12_23_220649_create_worker_queue_roles_table.php', '--path=database/migrations/2026_12_24_034231_create_platform_settings_table.php');
+    $first = json_decode($run('trademinator:platform', 'register'), true, flags: JSON_THROW_ON_ERROR);
+    expect($first)->toMatchArray(['registered' => true, 'distributed' => false, 'node' => strtolower(explode('.', gethostname())[0]), 'max_seconds' => 60])
+        ->and(json_decode($run('trademinator:platform', 'register'), true))->toEqual($first)
+        ->and($this->redis8->exists(PlatformRegistry::KEY))->toBeTruthy();
+});
+
+it('promotes a standby automatically and keeps retired workers out of the count', function () {
+    $registry = app(PlatformRegistry::class);
+    foreach (['tortulio', 'andres', 'alma', 'tux'] as $host) {
+        $registry->register($host);
+    }
+    $set = function ($host, $roles) use ($registry) {
+        $registry->update(['host' => $host, 'roles' => $roles, 'grade' => 'auto', 'availability' => 'stable', 'max_seconds' => 60, 'revision' => $registry->snapshot()['revision']]);
+    };
+    expect(fn () => $set('tux', ['scheduler', 'worker']))->toThrow(ValidationException::class);
+    $set('tortulio', ['web', 'api', 'worker']);
+    $set('tux', ['scheduler', 'worker']);
+    $set('alma', []);
+    $registry->register('alma');
+    $state = $registry->snapshot();
+    expect($state['nodes']['andres']['scheduler_rank'])->toBe(1)
+        ->and($state['nodes']['tux']['scheduler_rank'])->toBe(2)
+        ->and($state['workers'])->toBe(3)
+        ->and($state['nodes']['alma']['roles'])->toBe('');
+});
+
+it('blocks an old worker at reservation even when its previous queue grants are reloaded', function () {
+    m8Cluster();
+    $registry = app(PlatformRegistry::class);
+    $registry->register('primary');
+    $registry->register('tux');
+    $registry->load();
+    $workers = app(WorkerRegistry::class);
+    $lease = $workers->acquire('redis-signals', ['signals'], '1');
+    $workers->attach($lease['worker_id'], $lease['slot_key'], $lease['owner'], posix_getppid());
+    $queue = Queue::connection('redis-signals');
+    $queue->push(new RecordMarketSignal('one'), '', 'signals');
+    $registry->update(['host' => 'primary', 'roles' => ['web', 'api', 'scheduler'], 'grade' => 'auto', 'availability' => 'stable', 'max_seconds' => 60, 'revision' => config('platform.revision')]);
+    $registry->snapshot();
+    expect($queue->pop('signals'))->toBeNull()->and($queue->size('signals'))->toBe(1);
 });

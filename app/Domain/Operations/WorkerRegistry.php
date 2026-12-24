@@ -27,7 +27,7 @@ final class WorkerRegistry
         if (! preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}\z/', $slot)) {
             throw new RuntimeException('A worker slot must contain 1–64 letters, numbers, dots, underscores or hyphens.');
         }
-        $hostname = (string) (config('queue_management.workers.hostname') ?: gethostname() ?: 'unknown');
+        $hostname = app(PlatformNode::class)->hostname();
         $hostname = substr(preg_replace('/[^a-zA-Z0-9_.-]/', '_', $hostname), 0, 128);
         $ip = (string) (config('queue_management.workers.ip') ?: gethostbyname($hostname));
         if (filter_var($ip, FILTER_VALIDATE_IP) === false) {

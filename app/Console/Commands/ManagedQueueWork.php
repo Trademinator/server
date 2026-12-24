@@ -48,8 +48,11 @@ final class ManagedQueueWork extends Command
             $pool = $this->option('pool');
             if ($pool !== null) {
                 $names = WorkerQueueRoles::pools();
-                if (! $node->distributed() || ! isset($names[$pool]) || $this->option('queue') !== null) {
-                    throw new RuntimeException('Use a known --pool in distributed mode without --queue.');
+                if (! isset($names[$pool]) || $this->option('queue') !== null) {
+                    throw new RuntimeException('Use a known --pool without --queue.');
+                }
+                if (! $node->has('worker')) {
+                    return self::SUCCESS;
                 }
                 $this->input->setOption('queue', $names[$pool]);
             }

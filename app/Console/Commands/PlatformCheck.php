@@ -5,7 +5,6 @@ namespace App\Console\Commands;
 use App\Domain\Operations\EffortRouter;
 use App\Domain\Operations\PlatformNode;
 use App\Domain\Operations\PlatformRelease;
-use App\Domain\Operations\WorkerQueueRoles;
 use Illuminate\Console\Command;
 use Throwable;
 
@@ -19,20 +18,24 @@ final class PlatformCheck extends Command
     {
         try {
             $action = $this->argument('action');
-            if (! in_array($action, ['publish', 'check', 'status', 'drain', 'resume'], true) || ! $node->distributed()) {
-                $this->error('Enable distributed mode and choose publish, check, status, drain or resume.');
+            if (! in_array($action, ['register', 'publish', 'check', 'status', 'drain', 'resume'], true) || (! $node->distributed() && in_array($action, ['publish', 'drain', 'resume'], true))) {
+                $this->error('Choose register, check or status. Publishing and draining require multiple registered workers.');
 
                 return self::FAILURE;
             }
+            if ($action === 'register' || ! $node->distributed()) {
+                $this->line(json_encode(['node' => $node->hostname(), 'registered' => config('platform.registered'), 'roles' => config('platform.roles'), 'rank' => config('platform.rank'), 'distributed' => $node->distributed(), 'availability' => config('platform.availability'), 'max_seconds' => config('platform.max_seconds')], JSON_THROW_ON_ERROR));
+
+                return self::SUCCESS;
+            }
             if (in_array($action, ['publish', 'check'], true)) {
                 $release->check($action === 'publish');
-                app(WorkerQueueRoles::class)->register();
             } elseif (in_array($action, ['drain', 'resume'], true)) {
                 $node->drain($node->hostname(), $action === 'drain');
             } else {
                 $release->ready();
             }
-            $this->line(json_encode(['node' => $node->hostname(), 'roles' => config('platform.roles'), 'queues' => $node->queues(),
+            $this->line(json_encode(['node' => $node->hostname(), 'rank' => config('platform.rank'), 'distributed' => $node->distributed(), 'roles' => config('platform.roles'), 'queues' => $node->queues(),
                 'release' => $release->version(), 'drained' => $node->drained(), 'capacity' => $node->has('worker') ? $router->capacity() : null], JSON_THROW_ON_ERROR));
 
             return self::SUCCESS;

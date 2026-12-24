@@ -57,7 +57,7 @@ final class PlatformRelease
 
     private function seal(string $token): string
     {
-        return hash_hmac('sha256', json_encode([$token, $this->node->hostname(), config('platform'),
+        return hash_hmac('sha256', json_encode([$token, $this->node->hostname(), config('platform.api_host'), config('platform.rpm'),
             array_map(fn ($key) => config($key), self::ROOTS), config('app.url'), filemtime(base_path('composer.lock')), filemtime(base_path('config/platform.php')), filemtime(base_path('vendor/composer/installed.php'))], JSON_THROW_ON_ERROR), config('app.key'));
     }
 
@@ -96,7 +96,7 @@ final class PlatformRelease
     private function join(bool $publish): string
     {
         if (! $this->node->distributed() || ($publish && (! $this->node->has('scheduler') || (int) config('platform.rank') !== 1))) {
-            throw new RuntimeException('Enable distributed mode. Only scheduler rank 1 may publish.');
+            throw new RuntimeException('Publishing requires multiple registered workers and scheduler rank 1.');
         }
         File::delete($this->localPath());
         $digest = $this->fingerprint();

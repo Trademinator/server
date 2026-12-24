@@ -13,12 +13,12 @@ final class ProviderBudget
         $limits = [];
         foreach (explode(',', config('platform.rpm')) as $item) {
             if (! preg_match('/^([a-z0-9_-]+)=([1-9][0-9]{0,4})$/D', trim($item), $matches) || isset($limits[$matches[1]])) {
-                throw new RuntimeException('Invalid or duplicate PLATFORM_RPM entry.');
+                throw new RuntimeException('Invalid or duplicate platform rate limit.');
             }
             $limits[$matches[1]] = (int) $matches[2];
         }
         if (array_diff(['exchange', 'coingecko', 'gdelt', 'kraken-assets', 'stripe', 'paypal'], array_keys($limits))) {
-            throw new RuntimeException('Missing required PLATFORM_RPM provider.');
+            throw new RuntimeException('Missing required platform rate limit provider.');
         }
 
         return $limits;

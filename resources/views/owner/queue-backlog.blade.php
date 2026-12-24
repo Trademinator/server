@@ -21,11 +21,41 @@
         <p class="owner-muted">Reserved jobs have been claimed by a worker. Oldest-job times are shown when available.@if(collect($queueBacklog['rows'])->contains('driver', 'sqs')) SQS counts are approximate.@endif</p>
         <section id="workers">
             <h3>Workers</h3>
+                @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+                @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
+            @if($platform['nodes'])
+                <h4>Node settings · {{ $platform['workers'] }} registered workers · {{ $platform['workers'] > 1 ? 'Distributed' : 'Standalone' }}</h4>
+                <p class="owner-muted">Scheduler ranks are automatic. Only intermittent workers use the predicted duration limit. Clear all roles to retire a node. Changing the worker count across the standalone boundary requires a coordinated cutover.</p>
+                @foreach($platform['nodes'] as $profile)
+                    <form method="POST" action="{{ route('owner.queue-profile') }}">
+                        @csrf
+                        @method('PUT')
+                        <input type="hidden" name="host" value="{{ $profile['hostname'] }}">
+                        <input type="hidden" name="revision" value="{{ $platform['revision'] }}">
+                        <fieldset>
+                            <legend>{{ $profile['hostname'] }} @if($profile['scheduler_rank']) · Scheduler #{{ $profile['scheduler_rank'] }} @endif</legend>
+                            @foreach(\App\Domain\Operations\PlatformRegistry::ROLES as $roleName)
+                                <label><input type="checkbox" name="roles[]" value="{{ $roleName }}" @checked(in_array($roleName,explode(',',$profile['roles']),true))> {{ $roleName }}</label>
+                            @endforeach
+                            <label>Availability <select name="availability">
+                                @foreach(['stable','intermittent'] as $availability)
+                                    <option @selected($profile['availability']===$availability)>{{ $availability }}</option>
+                                @endforeach
+                            </select></label>
+                            <label>Max predicted seconds <input name="max_seconds" type="number" min="1" max="99999" required value="{{ $profile['max_seconds'] }}"></label>
+                            <label>Capacity <select name="grade">
+                                @foreach(['auto','1','2','3','4','5'] as $grade)
+                                    <option @selected($profile['grade']===$grade)>{{ $grade }}</option>
+                                @endforeach
+                            </select></label>
+                            <button type="submit">Save profile</button>
+                        </fieldset>
+                    </form>
+                @endforeach
+            @endif
             @if(config('platform.distributed'))
                 <h4>Worker queue permissions</h4>
                 <p class="owner-muted">Each host checks every pool. Changes apply on the next poll. Active jobs finish normally. Clear every box to disable new claims on a host.</p>
-                @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
-                @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
                 <div class="owner-scroll"><table class="owner-table">
                     <thead><tr><th>Host</th>@foreach($pools as $name)<th>{{ $name }}</th>@endforeach<th>Action</th></tr></thead>
                     <tbody>

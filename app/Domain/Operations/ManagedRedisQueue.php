@@ -200,6 +200,10 @@ class ManagedRedisQueue extends RedisQueue
             $token = app(PlatformRelease::class)->token();
             [$slot,$owner] = $token !== '' ? $workers->claimFence() : [$key, ''];
             $result = $redis->eval(<<<'LUA'
+if ARGV[8] ~= '' then
+    local registry = redis.call('get', KEYS[12])
+    if not registry or tostring(cjson.decode(registry).revision) ~= ARGV[8] then return {} end
+end
 if ARGV[5] ~= '' then
     if redis.call('get',KEYS[11]) ~= ARGV[7] then return {} end
     if redis.call('exists',KEYS[7]) == 1 or redis.call('get',KEYS[8]) ~= ARGV[5] then return {} end
@@ -216,12 +220,12 @@ redis.call('incr', KEYS[4])
 redis.call('hdel', KEYS[5], ARGV[3])
 redis.call('incr', KEYS[6])
 return {ARGV[2], reserved}
-LUA, 11, $key, $key.':reserved', $key.':notify', $this->controlKey($queue, 'version'),
+LUA, 12, $key, $key.':reserved', $key.':notify', $this->controlKey($queue, 'version'),
                 $this->controlKey($queue, 'manual'), $this->controlKey($queue, 'claimed'),
                 $token !== '' ? 'm8:drain:'.app(PlatformNode::class)->hostname() : $key, $token !== '' ? 'm8:release' : $key,
                 $slot, $token !== '' ? $workers->maintenanceKey() : $key,
-                $token !== '' ? app(WorkerQueueRoles::class)->key() : $key,
-                $snapshot['version'], $raw, $row['uuid'], $this->reservationExpiresAt($raw), $token, $owner, $permission);
+                $token !== '' ? app(WorkerQueueRoles::class)->key() : $key, PlatformRegistry::KEY,
+                $snapshot['version'], $raw, $row['uuid'], $this->reservationExpiresAt($raw), $token, $owner, $permission, (config('queue.default') === 'redis' ? (string) config('platform.revision', '') : ''));
             if ($result === []) {
                 return null;
             }

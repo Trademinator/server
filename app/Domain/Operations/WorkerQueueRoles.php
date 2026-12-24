@@ -23,15 +23,6 @@ final class WorkerQueueRoles
         ];
     }
 
-    public function register(): void
-    {
-        if ($this->node->has('worker')) {
-            DB::table('worker_queue_roles')->insertOrIgnore([
-                'hostname' => strtolower($this->node->hostname()), 'queues' => '[]', 'updated_at' => now(),
-            ]);
-        }
-    }
-
     public function key(?string $host = null): string
     {
         return 'm8:queue-role:'.strtolower($host ?? $this->node->hostname());
