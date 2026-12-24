@@ -44,7 +44,22 @@ final class PlatformRelease
             'intelligence.tournament.connection', 'archive.portable_queue', 'history_backfill.queue', 'features.queue', 'platform.rpm',
             'queue.connections.redis', 'queue.connections.redis-signals', 'queue.connections.redis-tournament', 'queue_management.aging_seconds'];
         foreach ($settings as $key) {
-            hash_update($hash, json_encode(config($key), JSON_THROW_ON_ERROR)."\n");
+            $value = config($key);
+            if ($key === 'queue.connections.redis' && config('platform.training_limits') !== null) {
+                $limits = TrainingSettings::limits(config('platform.training_limits'));
+                if ($value['retry_after'] !== $limits['redis_retry_after'] || config('intelligence.job_timeout') !== $limits['job_timeout']
+                    || (float) config('intelligence.max_seconds') !== $limits['algorithm_seconds']
+                    || (float) config('research.dataset_max_seconds') !== $limits['dataset_seconds']) {
+                    throw new RuntimeException('Effective training limits differ from the platform settings.');
+                }
+                // Hash the local inputs to the reservation formula. The shared
+                // SQL inputs are fenced separately by the registry revision.
+                $value['retry_after'] = [
+                    'runs' => $limits['runs'],
+                    'publication_seconds' => $limits['publication_seconds'],
+                ];
+            }
+            hash_update($hash, json_encode($value, JSON_THROW_ON_ERROR)."\n");
         }
 
         return hash_hmac('sha256', hash_final($hash), config('app.key'));

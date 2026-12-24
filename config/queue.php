@@ -3,6 +3,13 @@
 $trainingTimeout = (static fn (): array => require __DIR__.'/intelligence.php')()['job_timeout'];
 
 return [
+    // Keep original inputs separate from the derived retry intervals.
+    'training_floors' => [
+        'database' => (int) env('DB_QUEUE_RETRY_AFTER', 2400),
+        'beanstalkd' => (int) env('BEANSTALKD_QUEUE_RETRY_AFTER', 2400),
+        'import_job' => (int) env('INTELLIGENCE_JOB_TIMEOUT', 0),
+        'import_redis' => (int) env('REDIS_QUEUE_RETRY_AFTER', 2400),
+    ],
 
     /*
     |--------------------------------------------------------------------------

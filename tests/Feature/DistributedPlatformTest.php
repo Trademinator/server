@@ -9,6 +9,7 @@ use App\Domain\Operations\PlatformNode;
 use App\Domain\Operations\PlatformRegistry;
 use App\Domain\Operations\PlatformRelease;
 use App\Domain\Operations\ProviderBudget;
+use App\Domain\Operations\TrainingSettings;
 use App\Domain\Operations\WorkerQueueRoles;
 use App\Domain\Operations\WorkerRegistry;
 use App\Jobs\RecordMarketSignal;
@@ -107,7 +108,7 @@ it('registers only API and health routes and only local metadata on an API host'
         return $process->mustRun()->getOutput();
     };
     $run('config:cache');
-    $run('migrate', '--force', '--path=database/migrations/2026_12_24_034231_create_platform_settings_table.php');
+    $run('migrate', '--force', '--path=database/migrations/2026_12_24_034231_create_platform_settings_table.php', '--path=database/migrations/2026_12_24_160847_add_training_limits_to_platform_settings_table.php');
     $pdo = new PDO('sqlite:'.$dir.'/node.sqlite');
     $pdo->prepare("insert or replace into platform_nodes(hostname,roles,registered_at) values (?,'api',CURRENT_TIMESTAMP)")->execute([app(PlatformNode::class)->hostname()]);
     $run('route:cache');
@@ -488,10 +489,27 @@ it('boots cached Artisan configuration with real Redis and ignores legacy machin
     $env = ['APP_ENV' => 'testing', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => $dir.'/node.sqlite', 'DB_URL' => '',
         'APP_CONFIG_CACHE' => $dir.'/config.php', 'APP_ROUTES_CACHE' => $dir.'/routes.php',
         'QUEUE_CONNECTION' => 'redis', 'REDIS_PORT' => getenv('QUEUE_TEST_REDIS_PORT'), 'REDIS_HOST' => '127.0.0.1', 'REDIS_URL' => '', 'REDIS_DB' => 13,
-        'REDIS_PREFIX' => config('database.redis.options.prefix'), 'WORKER_HOSTNAME' => 'stale.invalid', 'PLATFORM_DISTRIBUTED' => 'true', 'PLATFORM_ROLES' => 'api', 'PLATFORM_MAX_SECONDS' => '99'];
+        'REDIS_PREFIX' => config('database.redis.options.prefix'), 'WORKER_HOSTNAME' => 'stale.invalid', 'PLATFORM_DISTRIBUTED' => 'true', 'PLATFORM_ROLES' => 'api', 'PLATFORM_MAX_SECONDS' => '99',
+        'INTELLIGENCE_MAX_SECONDS' => '172800', 'INTELLIGENCE_JOB_TIMEOUT' => '15000', 'RESEARCH_DATASET_MAX_SECONDS' => '14400', 'REDIS_QUEUE_RETRY_AFTER' => '720'];
     $run = fn (...$args) => (new Process([PHP_BINARY, '-c', php_ini_loaded_file(), base_path('artisan'), ...$args], base_path(), $env))->mustRun()->getOutput();
     $run('config:cache');
-    $run('migrate', '--force', '--path=database/migrations/2026_12_23_220649_create_worker_queue_roles_table.php', '--path=database/migrations/2026_12_24_034231_create_platform_settings_table.php');
+    $run('migrate', '--force', '--path=database/migrations/2026_12_23_220649_create_worker_queue_roles_table.php', '--path=database/migrations/2026_12_24_034231_create_platform_settings_table.php', '--path=database/migrations/2026_12_24_160847_add_training_limits_to_platform_settings_table.php');
+    $env['INTELLIGENCE_MAX_SECONDS'] = '86400';
+    $env['INTELLIGENCE_JOB_TIMEOUT'] = '90000000';
+    $env['RESEARCH_DATASET_MAX_SECONDS'] = '540';
+    $env['REDIS_QUEUE_RETRY_AFTER'] = '99000000';
+    $run = fn (...$args) => (new Process([PHP_BINARY, '-c', php_ini_loaded_file(), base_path('artisan'), ...$args], base_path(), $env))->mustRun()->getOutput();
+    $run('config:cache');
+    $probe = new Process([PHP_BINARY, '-c', php_ini_loaded_file(), '-r', <<<'PHP'
+require 'vendor/autoload.php';
+$app=require 'bootstrap/app.php';
+$app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+echo json_encode([config('platform.training_limits'),config('intelligence.max_seconds'),config('research.dataset_max_seconds'),config('intelligence.job_timeout'),config('queue.connections.redis.retry_after')]);
+PHP], base_path(), $env);
+    [$stored,$algorithm,$dataset,$timeout,$retry] = json_decode($probe->mustRun()->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+    expect($stored)->toEqual(['algorithm_seconds' => 172800, 'job_timeout_floor' => 15000, 'dataset_seconds' => 14400, 'redis_retry_floor' => 720])
+        ->and($algorithm)->toBe(172800)->and($dataset)->toBe(14400)->and($timeout)->toBeLessThan(90000000)
+        ->and($retry)->toBe($timeout + 300);
     $first = json_decode($run('trademinator:platform', 'register'), true, flags: JSON_THROW_ON_ERROR);
     expect($first)->toMatchArray(['registered' => true, 'distributed' => false, 'node' => strtolower(explode('.', gethostname())[0]), 'max_seconds' => 60])
         ->and(json_decode($run('trademinator:platform', 'register'), true))->toEqual($first)
@@ -605,4 +623,63 @@ it('generates valid system cron entries without accepting injected or root accou
     foreach (['root', 'bad user', "dieu\n* * * * *"] as $user) {
         expect($run($user)->run())->toBe(1);
     }
+});
+
+it('lets only the owner change the shared training budget and refreshes Redis on the next boot', function () {
+    m8Redis();
+    config(['queue.default' => 'redis']);
+    $registry = app(PlatformRegistry::class);
+    $registry->load();
+    $revision = config('platform.revision');
+    $owner = User::factory()->create();
+    config(['operations.owner_uuid' => $owner->getKey()]);
+    $values = ['algorithm_seconds' => 1800, 'dataset_seconds' => 14400, 'job_timeout_floor' => 95000000, 'redis_retry_floor' => 96000000];
+    $data = $values + ['revision' => $revision];
+    $url = '/owner/queue-backlog/training';
+    $this->actingAs(User::factory()->create())->putJson($url, $data)->assertForbidden();
+    $this->actingAs($owner)->get('/owner/queue-backlog')->assertOk()->assertSee('Shared training limits');
+    foreach (['algorithm_seconds' => 59, 'dataset_seconds' => -1, 'job_timeout_floor' => -1, 'redis_retry_floor' => -2] as $field => $bad) {
+        $this->putJson($url, [$field => $bad] + $data)->assertUnprocessable();
+    }
+    $this->putJson($url, ['algorithm_seconds' => 2147483347] + $data)->assertUnprocessable();
+    $this->put($url, $data)->assertRedirect();
+    expect($this->redis8->exists(PlatformRegistry::KEY))->toBeFalsy();
+    $this->putJson($url, $data)->assertStatus(409);
+    $registry->load();
+    expect(config('platform.revision'))->toBe($revision + 1)
+        ->and(config('intelligence.job_timeout'))->toBe(95000000)
+        ->and(config('queue.connections.redis.retry_after'))->toBe(96000000)
+        ->and(config('queue.connections.database.retry_after'))->toBe(95000300)
+        ->and(config('queue.connections.beanstalkd.retry_after'))->toBe(95000300);
+    $registry->updateTraining(['job_timeout_floor' => 0, 'redis_retry_floor' => 0] + $values, $revision + 1);
+    $registry->load();
+    DB::enableQueryLog();
+    DB::flushQueryLog();
+    $registry->load();
+    expect(DB::getQueryLog())->toBe([])
+        ->and(config('intelligence.job_timeout'))->toBeLessThan(95000000)
+        ->and(config('queue.connections.redis.retry_after'))->toBe(config('intelligence.job_timeout') + 300);
+    DB::disableQueryLog();
+});
+
+it('keeps shared edits compatible with the published code while rejecting local retry drift', function () {
+    $values = ['algorithm_seconds' => 172800, 'dataset_seconds' => 14400, 'job_timeout_floor' => 15000, 'redis_retry_floor' => 720];
+    // Reproduce the 466-run production budget with two optional passes.
+    config(['human_training.trend_enabled' => true, 'intelligence.coingecko_insight.enabled' => true]);
+    TrainingSettings::apply($values);
+    expect(config('intelligence.job_timeout'))->toBe(80539800)
+        ->and(config('queue.connections.redis.retry_after'))->toBe(80540100);
+    m8Cluster();
+    $primary = app(PlatformRelease::class);
+    $registry = app(PlatformRegistry::class);
+    $registry->register('primary');
+    $registry->register('andres');
+    $registry->updateTraining(['algorithm_seconds' => 86400] + $values, $registry->snapshot()['revision']);
+    config(['queue_management.workers.hostname' => 'andres', 'queue.connections.redis.retry_after' => 98765432]);
+    $registry->load();
+    $worker = new PlatformRelease(app(PlatformNode::class));
+    expect($worker->check())->toBe($primary->version())->and(config('intelligence.max_seconds'))->toBe(86400)
+        ->and(config('queue.connections.redis.retry_after'))->toBe(40277700);
+    config(['queue.connections.redis.retry_after' => 900]);
+    expect(fn () => $worker->check())->toThrow(RuntimeException::class, 'Effective training limits');
 });

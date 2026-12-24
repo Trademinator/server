@@ -7,6 +7,7 @@ use App\Domain\Operations\EffortRouter;
 use App\Domain\Operations\PlatformNode;
 use App\Domain\Operations\PlatformRegistry;
 use App\Domain\Operations\QueueAdministration;
+use App\Domain\Operations\TrainingSettings;
 use App\Domain\Operations\WorkerQueueRoles;
 use App\Domain\Operations\WorkerRegistry;
 use App\Http\Controllers\Controller;
@@ -18,6 +19,18 @@ use Throwable;
 
 class QueueJobController extends Controller
 {
+    public function training(Request $request, PlatformRegistry $registry, ActionLog $log): RedirectResponse
+    {
+        $data = $request->validate(['revision' => ['required', 'integer', 'min:1']] + array_fill_keys(array_keys(TrainingSettings::FIELDS), ['required', 'integer']));
+        $revision = (int) $data['revision'];
+        unset($data['revision']);
+        $values = array_map('intval', $data);
+        $registry->updateTraining($values, $revision);
+        $log->write('owner.training.limits', ['action' => 'update', 'outcome' => 'completed']);
+
+        return to_route('owner.queue-backlog')->with('status', 'Shared training limits saved. New processes will use them.');
+    }
+
     public function profile(Request $request, PlatformRegistry $registry, ActionLog $log): RedirectResponse
     {
         $data = $request->validate([

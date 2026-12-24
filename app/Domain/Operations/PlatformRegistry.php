@@ -8,7 +8,7 @@ use RuntimeException;
 
 final class PlatformRegistry
 {
-    public const KEY = 'm8:platform:registry:v1';
+    public const KEY = 'm8:platform:registry:v2';
 
     public const ROLES = ['web', 'api', 'scheduler', 'worker'];
 
@@ -36,7 +36,8 @@ final class PlatformRegistry
                 $nodes[$row->hostname] = (array) $row;
                 $workers += (int) in_array('worker', explode(',', $row->roles), true);
             }
-            $data = ['nodes' => $nodes, 'workers' => $workers, 'revision' => (int) $settings->revision, 'rpm' => $settings->rpm, 'api_host' => $settings->api_host];
+            $training = json_decode($settings->training_limits, true, flags: JSON_THROW_ON_ERROR);
+            $data = ['training' => $training, 'nodes' => $nodes, 'workers' => $workers, 'revision' => (int) $settings->revision, 'rpm' => $settings->rpm, 'api_host' => $settings->api_host];
             if ($redis && ! $redis->setex(self::KEY, 3600, json_encode($data, JSON_THROW_ON_ERROR))) {
                 throw new RuntimeException('Cannot cache platform registry.');
             }
@@ -53,6 +54,7 @@ final class PlatformRegistry
             $this->register($host);
             $state = $this->snapshot();
         }
+        TrainingSettings::apply($state['training']);
         $node = $state['nodes'][$host] ?? null;
         config([
             'platform.distributed' => $state['workers'] > 1,
@@ -134,11 +136,26 @@ final class PlatformRegistry
         }, 3);
     }
 
-    private function invalidate(string $host): void
+    public function updateTraining(array $values, int $revision): void
+    {
+        TrainingSettings::limits($values);
+        DB::transaction(function () use ($values, $revision) {
+            $settings = DB::table('platform_settings')->lockForUpdate()->find(1);
+            abort_unless((int) $settings->revision === $revision, 409, 'Refresh the training settings before saving.');
+            DB::table('platform_settings')->where('id', 1)->update(['training_limits' => json_encode($values, JSON_THROW_ON_ERROR)]);
+            $this->invalidate();
+        }, 3);
+    }
+
+    private function invalidate(?string $host = null): void
     {
         DB::table('platform_settings')->where('id', 1)->increment('revision');
         $redis = $this->redis();
-        if ($redis && ! is_int($redis->del(self::KEY, app(WorkerQueueRoles::class)->key($host)))) {
+        $keys = [self::KEY];
+        if ($host !== null) {
+            $keys[] = app(WorkerQueueRoles::class)->key($host);
+        }
+        if ($redis && ! is_int($redis->del(...$keys))) {
             throw new RuntimeException('Cannot invalidate platform settings.');
         }
     }

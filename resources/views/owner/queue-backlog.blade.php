@@ -23,6 +23,19 @@
             <h3>Workers</h3>
                 @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
                 @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
+            <h4>Shared training limits</h4>
+            <p class="owner-muted">All values are in seconds. Each algorithm run has its own budget. A minimum of zero uses the calculated limit. Changes leave existing reservations intact.</p>
+            <form method="POST" action="{{ route('owner.queue-training') }}">
+                @csrf
+                @method('PUT')
+                <input type="hidden" name="revision" value="{{ $platform['revision'] }}">
+                @foreach(\App\Domain\Operations\TrainingSettings::FIELDS as $key => $label)
+                    <label>{{ $label }} <input type="number" name="{{ $key }}" min="{{ str_ends_with($key,'_floor') ? 0 : 60 }}" required value="{{ $platform['training'][$key] }}"></label>
+                @endforeach
+                <button type="submit">Save training limits</button>
+            </form>
+            @php $limits = \App\Domain\Operations\TrainingSettings::limits($platform['training']); @endphp
+            <p class="owner-muted">Maximum runs {{ array_sum($limits['runs']) }} · Job timeout {{ number_format($limits['job_timeout']) }} s · Redis retry {{ number_format($limits['redis_retry_after']) }} s</p>
             @if($platform['nodes'])
                 <h4>Node settings · {{ $platform['workers'] }} registered workers · {{ $platform['workers'] > 1 ? 'Distributed' : 'Standalone' }}</h4>
                 <p class="owner-muted">Scheduler ranks are automatic. Only intermittent workers use the predicted duration limit. Clear all roles to retire a node. Changing the worker count across the standalone boundary requires a coordinated cutover.</p>

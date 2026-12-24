@@ -186,6 +186,7 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'verified', 'server-
     });
 
     Route::get('/', [ReportController::class, 'index'])->name('overview');
+    Route::put('queue-backlog/training', [QueueJobController::class, 'training'])->middleware('throttle:30,1,queue-training')->name('queue-training');
     Route::put('queue-backlog/profile', [QueueJobController::class, 'profile'])->middleware('throttle:30,1,queue-profile')->name('queue-profile');
     Route::put('queue-backlog/assignments', [QueueJobController::class, 'assignments'])->middleware('throttle:30,1,queue-assignments')->name('queue-assignments');
     Route::post('queue-backlog/host', [QueueJobController::class, 'host'])->middleware('throttle:12,1,queue-hosts')->name('queue-host');
