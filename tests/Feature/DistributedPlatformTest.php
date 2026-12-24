@@ -22,6 +22,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Queue\Events\JobAttempted;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Redis\Events\CommandExecuted;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
@@ -531,4 +532,77 @@ it('blocks an old worker at reservation even when its previous queue grants are 
     $registry->update(['host' => 'primary', 'roles' => ['web', 'api', 'scheduler'], 'grade' => 'auto', 'availability' => 'stable', 'max_seconds' => 60, 'revision' => config('platform.revision')]);
     $registry->snapshot();
     expect($queue->pop('signals'))->toBeNull()->and($queue->size('signals'))->toBe(1);
+});
+
+it('joins a new worker automatically before polling even an unassigned pool', function () {
+    m8Cluster();
+    $token = app(PlatformRelease::class)->token();
+    config(['queue_management.workers.hostname' => 'new-worker', 'platform.roles' => 'worker']);
+    app()->forgetInstance(PlatformRelease::class);
+    $this->artisan('trademinator:queue-work redis --pool=default --timeout=600 --stop-when-empty')->assertSuccessful();
+    $path = storage_path('framework/m8-new-worker.json');
+    expect(json_decode(file_get_contents($path), true)['token'])->toBe($token)
+        ->and(app(PlatformNode::class)->queues())->toBe([])
+        ->and($this->redis8->get('m8:release'))->toBe($token);
+
+    DB::enableQueryLog();
+    DB::flushQueryLog();
+    $next = new PlatformRelease(app(PlatformNode::class));
+    $next->ensureJoined();
+    expect($next->token())->toBe($token)->and(DB::getQueryLog())->toBe([]);
+    DB::disableQueryLog();
+    file_put_contents($path, '{"seal":false,"token":42}');
+    (new PlatformRelease(app(PlatformNode::class)))->ensureJoined();
+    expect(json_decode(file_get_contents($path), true)['token'])->toBe($token);
+});
+
+it('rejoins after publication only from a fresh invocation', function () {
+    m8Cluster();
+    $node = app(PlatformNode::class);
+    $primary = app(PlatformRelease::class);
+    config(['queue_management.workers.hostname' => 'andres', 'platform.rank' => 2]);
+    $old = new PlatformRelease($node);
+    $old->ensureJoined();
+    config(['queue_management.workers.hostname' => 'primary', 'platform.rank' => 1]);
+    $primary->check(true);
+    config(['queue_management.workers.hostname' => 'andres', 'platform.rank' => 2]);
+    expect(fn () => $old->ensureJoined())->toThrow(RuntimeException::class, 'Release changed');
+    $new = new PlatformRelease($node);
+    $new->ensureJoined();
+    expect($new->token())->toBe($primary->token())->not->toBe($old->token());
+});
+
+it('fails closed on an unpublished or mismatched release and retries after cooldown', function () {
+    m8Cluster();
+    $node = app(PlatformNode::class);
+    $token = app(PlatformRelease::class)->token();
+    config(['queue_management.workers.hostname' => 'petra', 'platform.roles' => 'worker']);
+    $fresh = new PlatformRelease($node);
+    $this->redis8->del('m8:release');
+    expect(fn () => $fresh->ensureJoined())->toThrow(RuntimeException::class, 'Waiting for rank 1');
+    $this->redis8->set('m8:release', $token);
+    $rpm = config('platform.rpm');
+    config(['platform.rpm' => $rpm.',more=1']);
+    expect(fn () => $fresh->ensureJoined())->toThrow(RuntimeException::class, 'shared settings');
+    config(['platform.rpm' => $rpm]);
+    expect(fn () => $fresh->ensureJoined())->toThrow(RuntimeException::class, 'Retrying')
+        ->and(file_exists(storage_path('framework/m8-petra.json')))->toBeFalse()
+        ->and($fresh->token())->toBe('');
+    Cache::forget('m8:auto-join:petra:failed:'.hash('sha256', $token));
+    $fresh->ensureJoined();
+    expect($fresh->token())->toBe($token);
+});
+
+it('generates valid system cron entries without accepting injected or root accounts', function () {
+    $run = fn ($user) => new Process([PHP_BINARY, '-c', php_ini_loaded_file(), base_path('scripts/m8-node.php'), 'cron', '--system='.$user]);
+    foreach (['apache', 'dieu'] as $user) {
+        $lines = explode("\n", trim($run($user)->mustRun()->getOutput()));
+        expect($lines)->toHaveCount(9);
+        foreach ($lines as $line) {
+            expect($line)->toStartWith("* * * * * $user cd ")->not->toContain('platform publish');
+        }
+    }
+    foreach (['root', 'bad user', "dieu\n* * * * *"] as $user) {
+        expect($run($user)->run())->toBe(1);
+    }
 });

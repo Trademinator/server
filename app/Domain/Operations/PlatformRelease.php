@@ -83,6 +83,69 @@ final class PlatformRelease
         }
     }
 
+    /**
+     * Only cron entry points may join. A running worker must keep its original
+     * release token and fail its claim fence if a newer release appears.
+     */
+    public function ensureJoined(): void
+    {
+        if (! $this->node->distributed() || $this->verified !== null) {
+            $this->guard();
+
+            return;
+        }
+
+        $token = app('redis')->connection()->get('m8:release');
+        if (! is_string($token) || $token === '' || Cache::get('m8:release') !== $token) {
+            throw new RuntimeException('No consistent published release. Waiting for rank 1 to publish.');
+        }
+
+        if ($this->matchesLocalRelease($token)) {
+            $this->verified = $token;
+
+            return;
+        }
+
+        // The scheduler and eight pool processes can arrive in the same second.
+        $key = 'm8:auto-join:'.$this->node->hostname();
+        Cache::lock($key, 300)->block(8, function () use ($key, $token): void {
+            if ($this->matchesLocalRelease($token)) {
+                $this->guard();
+
+                return;
+            }
+
+            $cooldown = $key.':failed:'.hash('sha256', $token);
+            if (Cache::has($cooldown)) {
+                throw new RuntimeException('Automatic platform verification failed. Retrying on the next cron tick.');
+            }
+            try {
+                $this->check();
+            } catch (\Throwable $error) {
+                Cache::put($cooldown, true, 20);
+                throw $error;
+            }
+        });
+    }
+
+    private function matchesLocalRelease(string $token): bool
+    {
+        $local = $this->localRelease();
+
+        return $local !== null && hash_equals($token, $local);
+    }
+
+    private function localRelease(): ?string
+    {
+        $local = json_decode(@file_get_contents($this->localPath()) ?: '{}', true);
+        if (! is_string($local['token'] ?? null) || ! is_string($local['seal'] ?? null)
+            || ! hash_equals($this->seal($local['token']), $local['seal'])) {
+            return null;
+        }
+
+        return $local['token'];
+    }
+
     public function check(bool $publish = false): string
     {
         $this->node->validate();
@@ -154,11 +217,7 @@ final class PlatformRelease
             return;
         }
         if ($this->verified === null) {
-            $local = json_decode(@file_get_contents($this->localPath()) ?: '{}', true);
-            if (! isset($local['token'],$local['seal']) || ! hash_equals($this->seal($local['token']), $local['seal'])) {
-                throw new RuntimeException('Run trademinator:platform check on this node.');
-            }
-            $this->verified = $local['token'];
+            $this->verified = $this->localRelease() ?? throw new RuntimeException('Run trademinator:platform check on this node.');
         }
         if (app('redis')->connection()->get('m8:release') !== $this->verified || Cache::get('m8:release') !== $this->verified) {
             throw new RuntimeException('Release changed or shared coordination unavailable.');

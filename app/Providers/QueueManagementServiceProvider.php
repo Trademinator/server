@@ -95,6 +95,9 @@ class QueueManagementServiceProvider extends ServiceProvider
                 throw new RuntimeException('Use an enabled managed worker on a worker node.');
             }
             if ($node->distributed() && in_array($event->command, ['schedule:run', 'schedule:test'], true)) {
+                if ($event->command === 'schedule:run' && config('platform.registered') && $node->has('scheduler')) {
+                    app(PlatformRelease::class)->ensureJoined();
+                }
                 app(PlatformRelease::class)->ready();
                 if ($node->has('scheduler')) {
                     app(PlatformMetrics::class)->scheduler();

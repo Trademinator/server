@@ -69,6 +69,9 @@ final class ManagedQueueWork extends Command
             if ((int) $this->option('max-time') < 1 || (int) $this->option('timeout') < 1) {
                 throw new RuntimeException('Finite workers require positive --max-time and --timeout values.');
             }
+            if ($pool !== null && $node->distributed()) {
+                app(PlatformRelease::class)->ensureJoined();
+            }
             $node->assertWorker($connection, $queues);
             if ($node->distributed() && (int) $this->option('timeout') >= (int) config("queue.connections.$connection.retry_after")) {
                 throw new RuntimeException('Worker timeout must be shorter than retry_after.');
