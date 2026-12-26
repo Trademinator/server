@@ -120,7 +120,11 @@ class ReportController extends Controller
         $benchmarks = DB::table('worker_benchmarks')->whereIn('id', DB::table('worker_benchmarks')->selectRaw('MAX(id)')->groupBy('hostname'))
             ->get()->mapWithKeys(fn ($row) => [$row->hostname => json_decode($row->measurement, true, flags: JSON_THROW_ON_ERROR)]);
 
-        return view('owner.queue-backlog', compact('benchmarks', 'platform', 'roles', 'pools', 'schedulers', 'metrics', 'drains', 'queueBacklog', 'failed', 'failedFilters', 'failedSort', 'failedDirection', 'queueDriver', 'workers', 'workerError'));
+        $verifications = DB::table('release_verifications')->get()->keyBy('hostname');
+        $publications = DB::table('release_publications')->latest('id')->limit(10)->get();
+        $published = DB::table('platform_releases')->where('id', 1)->value('digest');
+
+        return view('owner.queue-backlog', compact('verifications', 'publications', 'published', 'benchmarks', 'platform', 'roles', 'pools', 'schedulers', 'metrics', 'drains', 'queueBacklog', 'failed', 'failedFilters', 'failedSort', 'failedDirection', 'queueDriver', 'workers', 'workerError'));
     }
 
     public function subscriptions(Request $request): View

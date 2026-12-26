@@ -1834,6 +1834,23 @@ Description: Publish or check the distributed release and inspect or drain the l
 
 Use `register` to enrol this machine by its short system hostname. Repeating registration preserves the stored roles and scheduler rank. A second registered worker activates distributed mode. Use `publish` once on rank 1 with writers stopped. The universal worker crontab verifies a new or rotated release automatically. Run `check` to force verification after local changes or on nodes without the universal worker crontab. Use `status` for the release fence, `drain` to pause new claims for an hour, and `resume` to lift the pause. See [distributed operations](CRONTABS.md#m8-distributed-operation).
 
+### Distributed release integrity
+
+Run `php8.5 artisan trademinator:platform verify` as the account that runs cron. It computes a fresh digest without registering, joining, publishing or replacing the local certificate. It prints JSON and exits with failure when a distributed node cannot join. Compare the full `local` field across hosts. The `sql` field checks the local digest against SQL. The `redis` and `cache` fields compare each shared token against SQL. A null storage result means the proof check was skipped. Standalone installations need no publication.
+
+For the initial upgrade, stage the patched code separately from serving directories. Run the release integrity migration once on the primary. Keep local storage and locks out of file synchronization. Git removes tracked locks when applying this patch, so avoid applying it over open locks. Do not copy node certificates across hosts.
+
+1. Install locked dependencies in the staged directories and rebuild deployment caches. Use matching PHP major/minor versions and the existing shared configuration.
+2. Run `verify` on each staged node. The old publication has no component history and will yield `LEGACY_OR_UNKNOWN_RELEASE`. Confirm identical local digests before switching. Resolve missing dependencies or different digests first.
+3. Coordinate the switch with existing work drained and web traffic held. Use atomic release directories and reload persistent PHP processes including OPcache. Cron may stay enabled. During the transition changed nodes reject work and distributed HTTP requests return 503 until verified.
+4. Run `php8.5 artisan trademinator:platform publish` once on scheduler rank 1. Cron automatically checks the other nodes. Run `php8.5 artisan trademinator:platform check` on any node without node-run. Confirm `verify` and `status` on all nodes before resuming traffic. On rollback restore the previous builds together and explicitly publish from rank 1 again.
+
+Only publication rotates the release token. The published digest covers PHP under app, config, routes and database/migrations, bootstrap entry points, Composer manifests, runtime compatibility and shared settings. Installed production package references must match composer.lock. Keep vendor files immutable. SQL-managed worker parameters retain their independent revision checks.
+
+Every distributed node-run cycle verifies content under a local lock. Child processes inherit a short-lived proof from the launcher without any .env setting. Linux workers check file identities, change times and the current settings at claim boundaries. They compare bytes as well for files changed during the certificate second or later. Keep application code on local filesystems with reliable change times. Avoid editing a live release in place. A previously loaded PHP class cannot be replaced by a file check.
+
+Owner → Queue backlog displays node-run checks, the last successful digest and recent SQL publications. Repeated identical verification warnings are suppressed for 15 minutes. Successful rechecks clear warnings. Use the CLI if the web node itself returns 503. A missing or stale report requires checking the node's cron and connectivity.
+
 ## trademinator:capacity-sample
 
 Signature: `trademinator:capacity-sample`

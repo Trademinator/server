@@ -22,6 +22,7 @@ use App\Models\ClientApiKey;
 use App\Models\User;
 use ccxt\kraken;
 use GuzzleHttp\Psr7\Request;
+use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Scheduling\CacheSchedulingMutex;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Queue\Events\JobAttempted;
@@ -34,6 +35,8 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Process\Process;
 use Tests\Support\IntelligenceFixtures;
 
@@ -293,7 +296,7 @@ it('allows only an owner to pause known hosts and automatically expires a pause'
     $this->actingAs($owner)->postJson($path, ['host' => 'other', 'action' => 'drain'])->assertNotFound();
     $this->actingAs($owner)->post($path, ['host' => 'primary', 'action' => 'drain'])->assertRedirect();
     expect($this->redis8->ttl('m8:drain:primary'))->toBeGreaterThan(3500);
-    $this->get('/owner/queue-backlog')->assertOk()->assertSee('Resume primary')->assertSee('MiB free')->assertDontSee('BogoMIPS')->assertSee('Last shared task start');
+    $this->get('/owner/queue-backlog')->assertOk()->assertSee('Release integrity')->assertSee('Recent SQL publications')->assertSee('Resume primary')->assertSee('MiB free')->assertDontSee('BogoMIPS')->assertSee('Last shared task start');
     $this->post($path, ['host' => 'primary', 'action' => 'resume'])->assertRedirect();
     expect(app(PlatformNode::class)->drained())->toBeFalse();
 });
@@ -543,6 +546,8 @@ it('blocks an old worker at reservation even when its previous queue grants are 
     $registry->register('primary');
     $registry->register('tux');
     $registry->load();
+    // Publish after switching the fixture to SQL-managed training settings.
+    app(PlatformRelease::class)->check(true);
     $workers = app(WorkerRegistry::class);
     $lease = $workers->acquire('redis-signals', ['signals'], '1');
     $workers->attach($lease['worker_id'], $lease['slot_key'], $lease['owner'], posix_getppid());
@@ -763,4 +768,157 @@ it('restores the versioned SQL baseline on a Redis miss and invalidates incompat
     $this->redis8->del($key);
     expect($capacity->current())->toMatchArray(['grade' => 2, 'provisional' => true])
         ->and(DB::table('worker_benchmarks')->count())->toBe(2);
+});
+
+function m8SourceFixture(Closure $test): void
+{
+    m8Cluster();
+    $original = base_path();
+    $root = test()->dir8.'/build';
+    foreach (['app', 'routes', 'config', 'database/migrations', 'vendor/composer', 'bootstrap', 'public'] as $dir) {
+        File::makeDirectory($root.'/'.$dir, 0700, true);
+    }
+    foreach (['composer.lock', 'composer.json', 'vendor/composer/installed.php', 'bootstrap/providers.php', 'bootstrap/app.php', 'public/index.php', 'artisan'] as $file) {
+        copy(base_path($file), $root.'/'.$file);
+    }
+    $file = $root.'/app/Example.php';
+    file_put_contents($file, '<?php return 1;');
+    touch($file, 1000000000);
+    try {
+        app()->setBasePath($root);
+        $release = app(PlatformRelease::class);
+        $release->check(true);
+        $test($file, $release);
+    } finally {
+        putenv('TRADEMINATOR_LAUNCH_PROOF');
+        app()->setBasePath($original);
+    }
+}
+
+it('rejects source drift even with an intact signed local certificate', function (string $change) {
+    m8SourceFixture(function ($file, $release) use ($change) {
+        $token = $release->token();
+        putenv('TRADEMINATOR_LAUNCH_PROOF='.$release->launchProof());
+        match ($change) {
+            'edit' => file_put_contents($file, '<?php return 2;'),
+            'add' => file_put_contents(base_path('routes/new.php'), '<?php'),
+            'delete' => unlink($file),
+            'rename' => rename($file, $file.'.new.php'),
+            'preserve' => (function () use ($file) {
+                file_put_contents($file, '<?php return 3;');
+                touch($file, 1000000000);
+            })(),
+        };
+        $child = new PlatformRelease(app(PlatformNode::class));
+        expect(fn () => $release->guard())->toThrow(RuntimeException::class, 'Release changed')
+            ->and(fn () => $child->ensureJoined())->toThrow(RuntimeException::class, 'shared settings')
+            ->and($child->token())->toBe('')
+            ->and($child->verify()['reason'])->toBe('SOURCE_MISMATCH')
+            ->and(app('redis')->connection()->get('m8:release'))->toBe($token);
+    });
+})->with(['edit', 'add', 'delete', 'rename', 'preserve']);
+
+it('checks bytes without git and ignores documentation and commit-only changes', function () {
+    m8SourceFixture(function ($file, $release) {
+        expect(is_dir(base_path('.git')))->toBeFalse();
+        $report = $release->verify();
+        mkdir(base_path('.git'));
+        file_put_contents(base_path('.git/HEAD'), str_repeat('a', 40));
+        file_put_contents(base_path('README.md'), 'documentation');
+        expect($report['eligible'])->toBeTrue()->and($release->verify())->toBe($report);
+    });
+});
+
+it('records a mismatch once in the log and clears it after synchronization', function () {
+    m8SourceFixture(function ($file, $release) {
+        $node = app(PlatformNode::class);
+        $new = fn () => new PlatformRelease($node);
+        expect($new()->cycle())->toBeTrue();
+        $row = DB::table('release_verifications')->first();
+        $bytes = file_get_contents($file);
+        file_put_contents($file, '<?php return 2;');
+        expect(fn () => $new()->cycle())->toThrow(RuntimeException::class, 'SOURCE_MISMATCH')
+            ->and($new()->cycle())->toBeFalse()
+            ->and(DB::table('release_verifications')->first()->verified_digest)->toBe($row->verified_digest);
+        file_put_contents($file, $bytes);
+        expect($new()->cycle())->toBeTrue()
+            ->and(DB::table('release_verifications')->value('reason'))->toBe('OK')
+            ->and(app('redis')->connection()->exists('m8:verification:primary:warning'))->toBeFalsy();
+    });
+});
+
+it('serializes node checks and rejects a legacy certificate without changing publication', function () {
+    m8Cluster();
+    $release = app(PlatformRelease::class);
+    $path = storage_path('framework/m8-primary.json');
+    $lock = fopen(storage_path('framework/m8-verification.lock'), 'c');
+    try {
+        flock($lock, LOCK_EX);
+        expect((new PlatformRelease(app(PlatformNode::class)))->cycle())->toBeFalse();
+    } finally {
+        fclose($lock);
+    }
+    file_put_contents($path, json_encode(['token' => $release->token(), 'seal' => 'old']));
+    $fresh = new PlatformRelease(app(PlatformNode::class));
+    expect(fn () => $fresh->guard())->toThrow(RuntimeException::class);
+    expect($fresh->cycle())->toBeTrue()
+        ->and($fresh->token())->toBe($release->token())
+        ->and(DB::table('release_publications')->count())->toBe(1);
+});
+
+it('diagnoses settings and storage without rewriting local state or publication', function () {
+    m8Cluster();
+    $release = app(PlatformRelease::class);
+    $file = storage_path('framework/m8-primary.json');
+    $before = file_get_contents($file);
+    $url = config('app.url');
+    config(['app.url' => 'https://different.test']);
+    expect($release->verify()['reason'])->toBe('SETTINGS_MISMATCH');
+    config(['app.url' => $url]);
+    unlink(config('research.path').'/.m8-research-path');
+    expect($release->verify()['reason'])->toBe('STORAGE_MISMATCH')
+        ->and(file_get_contents($file))->toBe($before)
+        ->and(DB::table('release_verifications')->count())->toBe(0);
+});
+
+it('leaves standalone execution independent of shared release coordination', function () {
+    config(['platform.distributed' => false]);
+    $release = app(PlatformRelease::class);
+    $release->guard();
+    expect($release->cycle())->toBeTrue()->and($release->verify()['reason'])->toBe('STANDALONE');
+});
+
+it('denies stale web, API, scheduler and manual operations before dispatch', function () {
+    m8Cluster();
+    config(['app.url' => 'http://localhost:8080']);
+    $this->getJson('/owner')->assertStatus(503);
+    $this->getJson('/api/v1/client/exchanges')->assertStatus(503);
+    foreach (['schedule:run', 'trademinator:dispatch-maintenance'] as $cmd) {
+        expect(fn () => Event::dispatch(new CommandStarting(
+            $cmd, new ArrayInput([]), new NullOutput
+        )))->toThrow(RuntimeException::class, 'Release changed');
+    }
+});
+
+it('reports a dependency failure and never republishes it', function () {
+    m8SourceFixture(function ($file, $release) {
+        file_put_contents(base_path('composer.lock'), '{"packages":[{"name":"missing/test-package"}]}');
+        expect($release->verify()['reason'])->toBe('DEPENDENCY_MISMATCH')
+            ->and(fn () => $release->check(true))->toThrow(RuntimeException::class, 'dependency')
+            ->and(DB::table('release_publications')->count())->toBe(2);
+    });
+});
+
+it('keeps the verify command read-only and records explicit checks for web nodes', function () {
+    m8Cluster();
+    $this->artisan('trademinator:platform verify')->assertSuccessful();
+    expect(DB::table('release_verifications')->count())->toBe(0);
+    config(['platform.roles' => 'web', 'queue_management.workers.hostname' => 'web-only']);
+    $this->artisan('trademinator:platform check')->assertSuccessful();
+    $report = DB::table('release_verifications')->where('hostname', 'web-only')->first();
+    expect($report->reason)->toBe('OK')
+        ->and($report->verified_digest)->toBe(DB::table('platform_releases')->value('digest'));
+    config(['app.url' => 'https://changed.test']);
+    $this->artisan('trademinator:platform verify')->assertFailed();
+    expect(DB::table('release_verifications')->value('reason'))->toBe('OK');
 });

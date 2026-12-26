@@ -80,6 +80,7 @@ class QueueManagementServiceProvider extends ServiceProvider
         }
         if ($node->distributed()) {
             Event::listen(ScheduledTaskStarting::class, static function (ScheduledTaskStarting $event): void {
+                app(PlatformRelease::class)->guard();
                 if ($event->task->onOneServer) {
                     app(PlatformMetrics::class)->scheduler(true);
                 }
@@ -98,6 +99,10 @@ class QueueManagementServiceProvider extends ServiceProvider
             if (in_array($event->command, ['queue:listen', 'queue:work'], true)
                 && (! $node->has('worker') || ($node->distributed() && ! app(WorkerRegistry::class)->attached()))) {
                 throw new RuntimeException('Use an enabled managed worker on a worker node.');
+            }
+            if ($node->distributed() && str_starts_with($event->command, 'trademinator:')
+                && ! in_array($event->command, ['trademinator:platform', 'trademinator:node-run', 'trademinator:queue-work'], true)) {
+                app(PlatformRelease::class)->guard();
             }
             if ($node->distributed() && in_array($event->command, ['schedule:run', 'schedule:test'], true)) {
                 if ($event->command === 'schedule:run' && config('platform.registered') && $node->has('scheduler')) {

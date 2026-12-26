@@ -18,8 +18,14 @@ final class PlatformCheck extends Command
     {
         try {
             $action = $this->argument('action');
+            if ($action === 'verify') {
+                $result = $release->verify();
+                $this->line(json_encode($result, JSON_THROW_ON_ERROR));
+
+                return $result['eligible'] || $result['reason'] === 'STANDALONE' ? self::SUCCESS : self::FAILURE;
+            }
             if (! in_array($action, ['register', 'publish', 'check', 'status', 'drain', 'resume'], true) || (! $node->distributed() && in_array($action, ['publish', 'drain', 'resume'], true))) {
-                $this->error('Choose register, check or status. Publishing and draining require multiple registered workers.');
+                $this->error('Choose register, verify, check or status. Publishing and draining require multiple registered workers.');
 
                 return self::FAILURE;
             }
@@ -29,7 +35,7 @@ final class PlatformCheck extends Command
                 return self::SUCCESS;
             }
             if (in_array($action, ['publish', 'check'], true)) {
-                $release->check($action === 'publish');
+                $release->operatorCheck($action === 'publish');
             } elseif (in_array($action, ['drain', 'resume'], true)) {
                 $node->drain($node->hostname(), $action === 'drain');
             } else {

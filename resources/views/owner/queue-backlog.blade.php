@@ -1,4 +1,38 @@
 <x-owner.layout title="Queue backlog">
+    @if(config('platform.distributed'))
+        <section class="owner-panel" id="release-integrity">
+            <h2>Release integrity</h2>
+            <p>Published release <code>{{ $published ? substr($published, 0, 12) : 'Unpublished' }}</code>. Checks older than three minutes are stale.</p>
+            <div class="owner-scroll">
+                <table class="owner-table">
+                    <thead><tr><th>Node</th><th>Status</th><th>Local</th><th>Last verified</th><th>Last success (UTC)</th><th>Checked (UTC)</th><th>Duration</th></tr></thead>
+                    <tbody>
+                    @foreach($platform['nodes'] as $hostname => $node)
+                        @php
+                            $check = $verifications->get($hostname);
+                            $state = $check->reason ?? 'PENDING';
+                            if ($state === 'OK' && $check->verified_digest !== $published) {
+                                $state = 'RELEASE_CHANGED';
+                            }
+                            $stale = $check && now()->subMinutes(3)->gt($check->checked_at);
+                        @endphp
+                        <tr><td>{{ $hostname }}</td>
+                            <td>@if($state !== 'OK' || $stale)<strong role="status">{{ $stale ? 'STALE · ' : '' }}{{ $state }}</strong>@else OK @endif</td>
+                            <td>{{ substr($check->local_digest ?? '—', 0, 12) }}</td>
+                            <td>{{ substr($check->verified_digest ?? '—', 0, 12) }}</td>
+                            <td>{{ $check->verified_at ?? '—' }}</td><td>{{ $check->checked_at ?? '—' }}</td>
+                            <td>{{ $check ? $check->duration_ms.' ms' : '—' }}</td></tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            </div>
+            <details><summary>Recent SQL publications</summary>
+                <ol>@foreach($publications as $item)
+                    <li>{{ $item->created_at }} UTC · {{ $item->hostname }} · <code>{{ substr($item->digest, 0, 12) }}</code></li>
+                @endforeach</ol>
+            </details>
+        </section>
+    @endif
     <section class="owner-panel" id="queue-backlog"><h2>Queue backlog</h2>
         <p class="owner-muted">Configured queue connection: {{ $queueDriver }}. Monitored connections: {{ implode(', ', $queueBacklog['connections']) ?: 'None' }}.</p>
         @foreach($queueBacklog['notices'] as $notice)<p class="owner-muted">{{ $notice }}</p>@endforeach

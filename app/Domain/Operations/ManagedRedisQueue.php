@@ -197,6 +197,7 @@ class ManagedRedisQueue extends RedisQueue
             }
             $workers = app(WorkerRegistry::class);
             $workers->guard(beforeClaim: true);
+            app(PlatformRelease::class)->guard();
             $token = app(PlatformRelease::class)->token();
             [$slot,$owner] = $token !== '' ? $workers->claimFence() : [$key, ''];
             $result = $redis->eval(<<<'LUA'

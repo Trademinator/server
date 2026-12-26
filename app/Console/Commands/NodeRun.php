@@ -48,9 +48,8 @@ final class NodeRun extends Command
             if (! $node->has('worker') && ! $node->has('scheduler')) {
                 return self::SUCCESS;
             }
-            if ($node->distributed()) {
-                $release->ensureJoined();
-                $release->ready();
+            if (!$release->cycle()) {
+                return self::FAILURE;
             }
         }
         $resources = config('platform.worker_resources');
@@ -153,6 +152,6 @@ LUA, 2, PlatformRegistry::KEY, $tick, (string) $revision);
             throw new RuntimeException("Cannot append to $log.");
         }
         (new Process(['/bin/sh', '-c', 'log=$1; shift; "$@" </dev/null >>"$log" 2>&1 &', 'node-run', $log, ...$args],
-            base_path(), ['TRADEMINATOR_NODE_REVISION' => (string) $revision]))->mustRun();
+            base_path(), ['TRADEMINATOR_NODE_REVISION' => (string) $revision, 'TRADEMINATOR_LAUNCH_PROOF' => app(PlatformRelease::class)->launchProof()]))->mustRun();
     }
 }

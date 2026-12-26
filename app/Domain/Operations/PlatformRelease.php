@@ -2,11 +2,11 @@
 
 namespace App\Domain\Operations;
 
-use Composer\InstalledVersions;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use RuntimeException;
+use Throwable;
 
 final class PlatformRelease
 {
@@ -16,57 +16,20 @@ final class PlatformRelease
 
     public function __construct(private PlatformNode $node) {}
 
+    private ?array $snapshot = null;
+
+    private ?array $pinned = null;
+
+    private bool $leader = false;
+
     private function fingerprint(): string
     {
-        $locked = json_decode(file_get_contents(base_path('composer.lock')), true, flags: JSON_THROW_ON_ERROR);
-        foreach ($locked['packages'] as $package) {
-            $name = $package['name'];
-            if (! InstalledVersions::isInstalled($name) || InstalledVersions::getReference($name) !== ($package['source']['reference'] ?? $package['dist']['reference'] ?? null)) {
-                throw new RuntimeException("Installed dependency differs from composer.lock for $name.");
-            }
-        }
-        $files = ['composer.lock', 'composer.json', 'bootstrap/providers.php', 'bootstrap/app.php'];
-        foreach (['app', 'routes', 'config', 'database/migrations'] as $directory) {
-            foreach (File::allFiles(base_path($directory)) as $file) {
-                if ($file->getExtension() === 'php') {
-                    $files[] = $directory.'/'.$file->getRelativePathname();
-                }
-            }
-        }
-        sort($files);
-        $hash = hash_init('sha256');
-        hash_update($hash, PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION.':'.PHP_INT_SIZE);
-        foreach ($files as $file) {
-            hash_update($hash, $file."\0".hash_file('sha256', base_path($file)));
-        }
-        $settings = ['app.url', 'intelligence.enabled', 'intelligence.targets', 'dashboard.signals_enabled', 'session.connection', 'commercial.cache_store', 'cache.stores.redis', 'app.timezone', 'cache.prefix', 'database.redis.options.prefix', 'session.driver',
-            'session.cookie', 'session.domain', 'intelligence.queue', 'intelligence.signals', 'intelligence.tournament.queue',
-            'intelligence.tournament.connection', 'archive.portable_queue', 'history_backfill.queue', 'features.queue', 'platform.rpm',
-            'queue.connections.redis', 'queue.connections.redis-signals', 'queue.connections.redis-tournament'];
-        foreach ($settings as $key) {
-            $value = config($key);
-            // SQL-managed settings are protected by the registry revision at claim time.
-            if (in_array($key, ['queue.connections.redis-signals', 'queue.connections.redis-tournament'], true)) {
-                unset($value['retry_after']);
-            }
-            if ($key === 'queue.connections.redis' && config('platform.training_limits') !== null) {
-                $limits = TrainingSettings::limits(config('platform.training_limits'));
-                if ($value['retry_after'] !== $limits['redis_retry_after'] || config('intelligence.job_timeout') !== $limits['job_timeout']
-                    || (float) config('intelligence.max_seconds') !== $limits['algorithm_seconds']
-                    || (float) config('research.dataset_max_seconds') !== $limits['dataset_seconds']) {
-                    throw new RuntimeException('Effective training limits differ from the platform settings.');
-                }
-                // Hash the local inputs to the reservation formula. The shared
-                // SQL inputs are fenced separately by the registry revision.
-                $value['retry_after'] = [
-                    'runs' => $limits['runs'],
-                    'publication_seconds' => $limits['publication_seconds'],
-                ];
-            }
-            hash_update($hash, json_encode($value, JSON_THROW_ON_ERROR)."\n");
-        }
+        return (new ReleaseManifest)->measure()['digest'];
+    }
 
-        return hash_hmac('sha256', hash_final($hash), config('app.key'));
+    private function measure(): array
+    {
+        return $this->snapshot ??= (new ReleaseManifest)->measure();
     }
 
     private function localPath(): string
@@ -74,10 +37,27 @@ final class PlatformRelease
         return storage_path('framework/m8-'.$this->node->hostname().'.json');
     }
 
-    private function seal(string $token): string
+    private function seal(string $token, array $snapshot): string
     {
-        return hash_hmac('sha256', json_encode([$token, $this->node->hostname(), config('platform.api_host'), config('platform.rpm'),
-            array_map(fn ($key) => config($key), self::ROOTS), config('app.url'), filemtime(base_path('composer.lock')), filemtime(base_path('config/platform.php')), filemtime(base_path('vendor/composer/installed.php'))], JSON_THROW_ON_ERROR), config('app.key'));
+        return hash_hmac('sha256', json_encode([2, $token, $snapshot, $this->node->hostname(), config('platform.api_host'),
+            array_map(fn ($key) => config($key), self::ROOTS)], JSON_THROW_ON_ERROR), config('app.key'));
+    }
+
+    private function writeCertificate(string $token, array $snapshot): void
+    {
+        $seal = $this->seal($token, $snapshot);
+        File::replace($this->localPath(), json_encode(compact('token', 'snapshot', 'seal'), JSON_THROW_ON_ERROR), 0600);
+        $this->pinned = $snapshot;
+    }
+
+    public function launchProof(): string
+    {
+        return $this->verified && $this->pinned ? $this->seal($this->verified, $this->pinned) : '';
+    }
+
+    private function unchanged(array $snapshot): bool
+    {
+        return hash_equals($snapshot['stamp'], (new ReleaseManifest)->stamp($snapshot['at']));
     }
 
     private function roots(): array
@@ -125,6 +105,9 @@ final class PlatformRelease
             return;
         }
 
+        if (! $this->leader) {
+            $this->snapshot = null;
+        }
         $token = app('redis')->connection()->get('m8:release');
         if (! is_string($token) || $token === '' || Cache::get('m8:release') !== $token) {
             throw new RuntimeException('No consistent published release. Waiting for rank 1 to publish.');
@@ -140,6 +123,7 @@ final class PlatformRelease
         $key = 'm8:auto-join:'.$this->node->hostname();
         Cache::lock($key, 300)->block(8, function () use ($key, $token): void {
             if ($this->matchesLocalRelease($token)) {
+                $this->verified = $token;
                 $this->guard();
 
                 return;
@@ -150,8 +134,9 @@ final class PlatformRelease
                 throw new RuntimeException('Automatic platform verification failed. Retrying on the next cron tick.');
             }
             try {
-                $this->check();
-            } catch (\Throwable $error) {
+                $this->node->validate();
+                $this->join(false);
+            } catch (Throwable $error) {
                 Cache::put($cooldown, true, 20);
                 throw $error;
             }
@@ -168,17 +153,48 @@ final class PlatformRelease
     private function localRelease(): ?string
     {
         $local = json_decode(@file_get_contents($this->localPath()) ?: '{}', true);
-        if (! is_string($local['token'] ?? null) || ! is_string($local['seal'] ?? null)
-            || ! hash_equals($this->seal($local['token']), $local['seal'])) {
+        $snapshot = $local['snapshot'] ?? null;
+        $token = $local['token'] ?? null;
+        if (! is_string($token) || ! is_array($snapshot) || ! is_int($snapshot['at'] ?? null)
+            || ! is_string($local['seal'] ?? null) || ! hash_equals($this->seal($token, $snapshot), $local['seal'])
+            || ! hash_equals(substr($token, 33), $snapshot['digest'])) {
             return null;
         }
 
-        return $local['token'];
+        $age = time() - $snapshot['at'];
+        $child = hash_equals($local['seal'], (string) getenv('TRADEMINATOR_LAUNCH_PROOF'));
+        if (! $this->leader && ($child || ! app()->runningInConsole()) && $age >= 0 && $age <= 65 && $this->unchanged($snapshot)) {
+            $this->pinned = $snapshot;
+
+            return $token;
+        }
+        // Independently started commands must verify bytes even with a valid seal.
+        $current = $this->measure();
+        if (! hash_equals($snapshot['digest'], $current['digest'])) {
+            return null;
+        }
+        $this->pinned = $current;
+
+        return $token;
+    }
+
+    public function operatorCheck(bool $publish): void
+    {
+        $start = hrtime(true);
+        try {
+            $this->check($publish);
+        } catch (Throwable $error) {
+            $report = $this->verify();
+            $this->record($report['eligible'] ? 'JOIN_FAILED' : $report['reason'], $report['local'], $report['published'], $start);
+            throw $error;
+        }
+        $this->record('OK', $this->pinned['digest'], $this->pinned['digest'], $start);
     }
 
     public function check(bool $publish = false): string
     {
         $this->node->validate();
+        $this->snapshot = null;
         if ($publish) {
             return Cache::lock('m8:publish', 300)->block(1, fn () => $this->join(true));
         }
@@ -191,8 +207,8 @@ final class PlatformRelease
         if (! $this->node->distributed() || ($publish && (! $this->node->has('scheduler') || (int) config('platform.rank') !== 1))) {
             throw new RuntimeException('Publishing requires multiple registered workers and scheduler rank 1.');
         }
-        File::delete($this->localPath());
-        $digest = $this->fingerprint();
+        $snapshot = $this->measure();
+        $digest = $snapshot['digest'];
         $redis = app('redis')->connection();
         $row = DB::table('platform_releases')->useWritePdo()->find(1);
         $nonce = $publish ? bin2hex(random_bytes(16)) : ($row->nonce ?? '');
@@ -204,7 +220,16 @@ final class PlatformRelease
             $this->verifyProof($key, $token, $publish);
         }
         if ($publish) {
-            DB::table('platform_releases')->updateOrInsert(['id' => 1], compact('digest', 'nonce'));
+            if (! $this->unchanged($snapshot)) {
+                throw new RuntimeException('Source changed during publication.');
+            }
+            DB::transaction(function () use ($digest, $nonce, $snapshot) {
+                DB::table('platform_releases')->updateOrInsert(['id' => 1], compact('digest', 'nonce'));
+                DB::table('release_publications')->insert([
+                    'hostname' => $this->node->hostname(), 'digest' => $digest,
+                    'source' => $snapshot['source'], 'settings' => $snapshot['settings'], 'created_at' => now(),
+                ]);
+            });
             Cache::forever('m8:release', $token);
             $redis->set('m8:release', $token);
         }
@@ -216,8 +241,8 @@ final class PlatformRelease
             throw new RuntimeException('Shared lock unavailable.');
         }
         try {
-            File::replace($this->localPath(), json_encode(['token' => $token, 'seal' => $this->seal($token)], JSON_THROW_ON_ERROR), 0600);
-            $this->verified = null;
+            $this->writeCertificate($token, $snapshot);
+            $this->verified = $token;
             $this->ready();
         } finally {
             $lock->release();
@@ -246,12 +271,146 @@ final class PlatformRelease
         if (! $this->node->distributed()) {
             return;
         }
+        if ($this->verified !== null && (! $this->pinned || ! $this->unchanged($this->pinned))) {
+            throw new RuntimeException('Release changed on disk or in shared settings. Restart this process.');
+        }
         if ($this->verified === null) {
+            $this->snapshot = null;
             $this->verified = $this->localRelease() ?? throw new RuntimeException('Run trademinator:platform check on this node.');
         }
         if (app('redis')->connection()->get('m8:release') !== $this->verified || Cache::get('m8:release') !== $this->verified) {
             throw new RuntimeException('Release changed or shared coordination unavailable.');
         }
+    }
+
+    // Never join, publish, delete certificates or change coordination keys here.
+    public function verify(): array
+    {
+        return $this->diagnose(null);
+    }
+
+    private function diagnose(?array $snapshot): array
+    {
+        $result = ['node' => $this->node->hostname(), 'local' => null, 'published' => null,
+            'sql' => false, 'redis' => false, 'cache' => false, 'storage' => null, 'eligible' => false];
+        $stage = 'SOURCE_UNAVAILABLE';
+        try {
+            $snapshot ??= (new ReleaseManifest)->measure();
+            $result['local'] = $snapshot['digest'];
+            if (! $this->node->distributed()) {
+                return $result + ['reason' => 'STANDALONE'];
+            }
+            $stage = 'SQL_UNAVAILABLE';
+            $row = DB::table('platform_releases')->useWritePdo()->find(1);
+            if (! $row) {
+                return $result + ['reason' => 'UNPUBLISHED'];
+            }
+            $result['published'] = $row->digest;
+            $result['sql'] = hash_equals($row->digest, $snapshot['digest']);
+            $token = $row->nonce.':'.$row->digest;
+            $stage = 'REDIS_UNAVAILABLE';
+            $result['redis'] = app('redis')->connection()->get('m8:release') === $token;
+            $stage = 'CACHE_UNAVAILABLE';
+            $result['cache'] = Cache::get('m8:release') === $token;
+            if (! $result['sql']) {
+                $stage = 'SQL_UNAVAILABLE';
+                $history = DB::table('release_publications')->useWritePdo()->where('digest', $row->digest)->latest('id')->first();
+
+                return $result + ['reason' => ! $history ? 'LEGACY_OR_UNKNOWN_RELEASE' :
+                    ($history->source === $snapshot['source'] ? 'SETTINGS_MISMATCH' : 'SOURCE_MISMATCH')];
+            }
+            if (! $result['redis'] || ! $result['cache']) {
+                return $result + ['reason' => 'COORDINATION_MISMATCH'];
+            }
+            $stage = 'SETTINGS_MISMATCH';
+            $this->node->validate();
+            $stage = 'STORAGE_MISMATCH';
+            $result['storage'] = false;
+            foreach ($this->roots() as $key) {
+                $this->verifyProof($key, $token);
+            }
+            $result['storage'] = $result['eligible'] = true;
+
+            return $result + ['reason' => 'OK'];
+        } catch (Throwable $e) {
+            return $result + ['reason' => $this->reason($e, $stage)];
+        }
+    }
+
+    private function reason(Throwable $e, string $fallback): string
+    {
+        return match (true) {
+            str_contains($e->getMessage(), 'dependency'), str_contains($e->getMessage(), 'composer.lock') => 'DEPENDENCY_MISMATCH',
+            str_contains($e->getMessage(), 'training limits') => 'SETTINGS_MISMATCH',
+            str_contains($e->getMessage(), 'storage'), str_contains($e->getMessage(), 'artifact proof') => 'STORAGE_MISMATCH',
+            default => $fallback,
+        };
+    }
+
+    public function cycle(): bool
+    {
+        if (! $this->node->distributed()) {
+            return true;
+        }
+        $lock = fopen(storage_path('framework/m8-verification.lock'), 'c');
+        if (! $lock) {
+            throw new RuntimeException('Cannot open local verification lock.');
+        }
+        try {
+            if (! flock($lock, LOCK_EX | LOCK_NB)) {
+                return false;
+            }
+            $start = hrtime(true);
+            try {
+                // Always measure in the parent, even if it inherited a launch proof.
+                $this->leader = true;
+                $this->snapshot = null;
+                $this->snapshot = (new ReleaseManifest)->measure();
+                $this->ensureJoined();
+                $this->ready();
+                $this->writeCertificate($this->verified, $this->pinned);
+                $this->record('OK', $this->pinned['digest'], $this->pinned['digest'], $start);
+
+                return true;
+            } catch (Throwable $error) {
+                $report = $this->diagnose($this->snapshot);
+                $reason = $report['eligible'] ? $this->reason($error, 'JOIN_FAILED') : $report['reason'];
+                $log = $this->record($reason, $report['local'], $report['published'], $start);
+                if ($log) {
+                    throw new RuntimeException('Release verification failed: '.$reason.'. Run trademinator:platform verify.');
+                }
+
+                return false;
+            }
+        } finally {
+            $this->leader = false;
+            fclose($lock);
+        }
+    }
+
+    private function record(string $reason, ?string $local, ?string $published, int $start): bool
+    {
+        $host = $this->node->hostname();
+        $data = ['hostname' => $host, 'local_digest' => $local, 'published_digest' => $published,
+            'reason' => $reason, 'duration_ms' => (int) round((hrtime(true) - $start) / 1000000), 'checked_at' => now()];
+        if ($reason === 'OK') {
+            $data += ['verified_digest' => $local, 'verified_at' => now()];
+        }
+        DB::table('release_verifications')->upsert([$data], ['hostname'], array_diff(array_keys($data), ['hostname']));
+        $redis = app('redis')->connection();
+        $key = 'm8:verification:'.$host;
+        $redis->setex($key, 180, json_encode($data, JSON_THROW_ON_ERROR));
+        if ($reason === 'OK') {
+            $redis->del($key.':warning');
+
+            return true;
+        }
+
+        return (bool) $redis->eval(<<<'LUA'
+if redis.call('get',KEYS[1]) == ARGV[1] then return 0 end
+redis.call('set',KEYS[1],ARGV[1],'EX',900)
+return 1
+LUA, 1, $key.':warning', $reason);
     }
 
     public function token(): string

@@ -25,3 +25,8 @@ yarn-error.log
 /.well-known
 /storage/framework/ccxt-metadata.lock
 .stfolder
+
+# Local worker locks and release certificates
+/storage/framework/m8-*.lock
+/storage/framework/m8-*.json
+/storage/framework/trademinator-*.lock
