@@ -540,6 +540,8 @@ Recorded signals remain immutable when a newer model is later published.
 
 The Client API deliberately separates `action` from evidence quality.
 
+Under `action-only-v1`, a supported Action prediction keeps `reason=supported` even when Outcome is unavailable. The API also recognizes `degraded_action_only` on older records. Interpret each signal using its recorded reason.
+
 | Original evidence | API action | `evidence_status` |
 | --- | --- | --- |
 | `reason=supported`, BUY | `buy` | `supported` |
@@ -792,7 +794,7 @@ Otherwise it returns `signal_action_mismatch`.
 
 ### Current degraded-signal reporting limitation
 
-The live intelligence API can expose `degraded_action_only` BUY/SELL signals. However, the current report controller accepts non-protective `acted`/`fill` only when the original signal reason is exactly `supported`.
+Older records can contain `degraded_action_only` BUY/SELL signals. However, the current report controller accepts non-protective `acted`/`fill` only when the original signal reason is exactly `supported`.
 
 Therefore a non-protective report for a `degraded_action_only` signal currently fails with `signal_action_mismatch`.
 

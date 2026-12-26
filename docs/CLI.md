@@ -1804,11 +1804,11 @@ The automated documentation test checks command coverage, normalized signatures/
 
 ### Current Outcome + Action KNN contract
 
-trademinator:knn-build builds independently tuned Outcome and Action KNNs. H is the frequency-weighted mean spacing of opposite Action pivots. Outcome uses M=tanh(beta*sqrt(H)/V), V=ATR_t/Close_t, and hard boundaries -0.60/-0.20/0.20/0.60. K candidates begin at 4. Human source weight is min(0.60,0.60*sqrt(N_H/750)). Decision matrix v3 allows Action BUY with Neutral/Bull/Super Bull, keeps the Bear/Super Bear BUY veto, and preserves previous SELL rules. 1800 seconds is the default allowance for each algorithm and parameter run. The complete build has a derived hard timeout, renewable ownership leases, and retry_after at least 300 seconds longer than that timeout. A 24-hour setting (86400) applies independently to each run.
+trademinator:knn-build builds independently tuned Outcome and Action KNNs. H is the frequency-weighted mean spacing of opposite Action pivots. Outcome uses M=tanh(beta*sqrt(H)/V), V=ATR_t/Close_t, and hard boundaries -0.60/-0.20/0.20/0.60. K candidates begin at 4. Human source weight is min(0.60,0.60*sqrt(N_H/750)). Only Action determines the signal under `action-only-v1`. 1800 seconds is the default allowance for each algorithm and parameter run. The complete build has a derived hard timeout, renewable ownership leases, and retry_after at least 300 seconds longer than that timeout. A 24-hour setting (86400) applies independently to each run.
 
 ### Degraded KNN availability
 
-When Outcome is unavailable, supported Action KNN BUY/HOLD/SELL predictions are retained with `degraded_action_only`, preserving Action confidence and evidence metadata; the Client still applies its normal safeguards. Outcome-only states return HOLD. An abstaining Action KNN cannot initiate a trade. Old recorded signals remain immutable; new recordings use `outcome-action-matrix-v3`. A model rebuild is not required for this inference-only policy change.
+A supported Action retains its prediction and confidence when Outcome is unavailable. If Action abstains, the decision is HOLD even when Outcome is available. Use the [evidence fields](API.md#hold-abstention-and-degraded-evidence) to distinguish supported HOLD from abstention. Historical records retain their original policy.
 
 ## trademinator:dispatch-maintenance
 

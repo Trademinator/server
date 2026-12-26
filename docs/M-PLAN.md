@@ -1,6 +1,6 @@
 # Trademinator M plan
 
-Updated 2026-10-07. This plan follows the current Server implementation and preserves the M0–M4.3 foundations. M4.4 adds human-guided supervised learning before Client execution reporting and paper trading in M5.
+Updated 2026-12-25. The milestone table summarizes the current Server release. Earlier deployment notes describe the policies and rollout steps in effect at the time.
 
 The M4.2 integration is based on GitHub `main` at `a2c7d8f2e67cf5e1bb7c68db448ced359274f781`. It preserves the owner administration, account suspension, access statistics, syslog, local GeoIP and compression changes already present there. Dashboard routes, model relationships, frontend loading and scheduled recording/discovery are integrated alongside those features.
 
@@ -27,11 +27,11 @@ The Server collects canonical exchange candles, computes features, trains and va
 | **M4.4 — Outcome + Action supervised intelligence** | **Implemented** | Outcome KNN predicts five forward market states over a market-derived horizon; Action KNN predicts BUY/HOLD/SELL. Human Outcome Training and Human Action Training are independent sources inside their matching KNN, with dynamic capped influence. |
 | **M4.5 — Algorithm-independent intelligence architecture and UI** | **Complete** | M4.5.1–M4.5.7 deployed and accepted (PR #13; operator confirmation 2026-12-08). KNN remains the only enabled production learner; mixed production storage, qualification and promotion are deferred to M5.4. |
 | **M5 — Decisions, paper trading and Client integration** | **Implemented** | Versioned subscription-gated Client API, hashed multi-key authentication, explicit per-market trading/paper selection, expiring risk-gated decision context, cost-aware paper evaluation, immutable idempotent execution/fill reports and dashboard provenance. The Server still does not hold exchange credentials or place orders. |
-| **M5.4 — Intelligence tournament and production qualification** | **In progress (M5.4.6)** | Compare independent Outcome and Action learners on equivalent chronological evaluation windows; qualify additional production implementations and storage, compare challengers against incumbents, monitor shadow evidence and establish explicit promotion and rollback policies. Research rankings alone cannot authorize production. |
+| **M5.4 — Intelligence tournament and production qualification** | **Complete through M5.4.8** | Compare challengers with incumbents, collect paired shadow evidence and verify promotion through the Client API. A research ranking alone cannot authorize production. |
 | M6 — Commercial access | Complete · isolated acceptance passed 2026-12-23 | Stripe/PayPal credit packages, renewals and hourly market access. Purchasing credits must never enable trading. |
 | **M7 — Optimizations and internal data API** | **Complete · 2026-12-23** | Performance work that preserves model/data semantics: one canonical OHLCV read gateway, bounded shared Redis history caching, SQL-visible generated metadata for JSON predicates, registry-driven learner optimization and profiling-led indicator work. |
-| **M8 — Distributed platform** | **Implemented, deployment acceptance pending** | Scale the existing Server across configurable web, API, scheduler and worker roles, with shared state, durable artifacts, coordinated jobs and independent workload capacity. Include the E patch for adaptive E1–E5 job-effort and worker-capacity scheduling across all queues. Start with one project; evaluate a separate API project only when a demonstrated boundary justifies it. |
-| **M9 — Directory-based modules** | **Planned** | Group related Server code by responsibility inside the existing Laravel project to simplify development. Preserve all application behaviour. |
+| **M8 — Distributed platform** | **Deployed** | One Laravel project serves web, API, scheduler and worker roles. Shared release checks, E1–E5 job routing and measured worker capacity coordinate the nodes. See [distributed operation](CRONTABS.md#m8-distributed-operation). |
+| **M9 — Directory-based modules** | **Cancelled 2026-12-25** | The expected maintenance benefit did not justify moving the files. Keep the existing directory layout. |
 
 ## M6 — Credit packages and hourly market access
 
@@ -86,24 +86,22 @@ The Server reported a 2,000-row history cache limit and a 30-second TTL. Isolate
 
 ## M8 acceptance gates — distributed platform
 
-**Implementation ready for coordinated rollout.** The initial production home remains `server.trademinator.com` for both the dashboard and Client API. See [distributed operations](CRONTABS.md#m8-distributed-operation) and the Redis-backed DistributedPlatformTest. Close after verifying the actual mounts, compatible releases, three scheduler ranks, worker routing, recovery and under-load latency in production.
+**Deployment record · 2026-12-25.** The operator confirmed worker synchronization and restart. Tortulio published the release as scheduler rank 1. The dashboard and Client API share `server.trademinator.com`. For subsequent releases, follow the [platform checks](CLI.md#trademinatorplatform) and [worker calibration procedure](CRONTABS.md#worker-capacity-version-2). Check each node separately. Publication alone does not establish failover behaviour or latency under load.
 
 **Recommended initial architecture:** deploy the same Laravel project and compatible release to each node, with explicit, composable roles selecting the work that node performs. A dedicated API node can run the existing project without serving the dashboard or processing collection/training jobs. Sharing a codebase keeps authentication, subscription entitlements, questionnaire risk, signal semantics and migrations consistent while allowing different workloads to scale separately.
 
-| Proposed node role | Responsibility |
+| Node role | Responsibility |
 | --- | --- |
 | Web | Dashboard, account/owner administration and human-training interfaces. |
 | API | Existing authenticated, versioned Client API and its request/reporting operations. |
 | Scheduler | Dispatch shared scheduled work with cluster-wide overlap and election locks. |
-| Worker | Drain only its configured queues; initially `default`, `history`, `intelligence`, `signals` and `archive`, with independent worker capacity and resource budgets. |
+| Worker | Consume queues granted to this node in Owner → Queue backlog, subject to capacity and availability limits. |
 
 One machine may combine all roles; additional machines may combine any supported subset. These are deployment roles, separate from user/owner authorization roles.
 
 ### Deployment preferences
 
 Tortulio is the primary scheduler, Andres the always-on secondary and Alma the third choice. Use shared coordination to avoid duplicate dispatch. Alma and Tux are both high-capacity machines with almost permanent availability. Petra is faster than Andres but disconnects frequently. Assign Petra short jobs based on predicted duration, independently of its compute grade. Keep long-running work on more stable hosts.
-
-M8 covers distributed operation. Defer general source-directory reorganization to M9.
 
 ### Acceptance criteria
 
@@ -123,18 +121,6 @@ M8 covers distributed operation. Defer general source-directory reorganization t
 
 **Separate API project decision:** keep extraction open rather than making it a prerequisite for distribution. Revisit it when independent release cadence, dependency footprint, a stronger trust boundary or measured operating constraints justify the extra maintenance. Define ownership of authentication, entitlements, shared domain logic, database migrations and API compatibility before extracting anything; avoid copying business rules into a second project.
 
-
-
-## M9 — Directory-based modules
-
-**Scope.** Keep one repository, one Laravel project and one release. Group related source files into directories for easier navigation and maintenance. Use the existing domain directories as a starting point for shared logic. Group worker and scheduling code, API handlers, web and owner interfaces, and infrastructure adapters by responsibility. Keep Core and Worker inside the project.
-
-**Acceptance criteria**
-
-1. Limit changes to file placement and the references needed to resolve moved files. Keep existing class identities where practical, especially queued jobs and serialized models. Leave a class in place if moving it would require changing its behaviour.
-2. Preserve algorithms, numerical precision, trading decisions, commercial rules, API contracts, routes, database schema, queue semantics, configuration and deployment commands. Schedule any functional improvements separately.
-3. Compare the same fixtures before and after each group of moves. Verify route and command inventories, cached configuration, representative API responses, existing queued jobs and saved models. Run the regression suite. Require no migration, retraining or data rebuild.
-
 ## M4.4 Outcome + Action KNN contract
 
 - Outcome KNN predicts SUPER BEAR / BEAR / NEUTRAL / BULL / SUPER BULL.
@@ -143,7 +129,7 @@ M8 covers distributed operation. Defer general source-directory reorganization t
 - Action KNN predicts BUY / HOLD / SELL from the existing retrospective fee-aware auto-label algorithm.
 - Outcome and Action tune independent K values. Candidates below K=4 are skipped.
 - Human Outcome Training and Human Action Training never overwrite algorithmic labels. For either KNN, W_H = min(0.60, 0.60 * sqrt(N_H / 750)); W_A = 1 - W_H. If one source abstains, the supported source receives 100% effective weight.
-- Final matrix: SELL with SUPER BEAR/BEAR/NEUTRAL => SELL; SELL with BULL/SUPER BULL => HOLD. HOLD => HOLD. BUY with SUPER BEAR/BEAR/NEUTRAL => HOLD; BUY with BULL/SUPER BULL => BUY.
+- Current policy (`action-only-v1`) uses the supported Action prediction directly. Outcome provides context. If Action abstains, the result is HOLD.
 - Existing old-version models and frozen semantic datasets must be rebuilt; they are never silently reinterpreted.
 - **Per algorithm run** defaults to 1800 seconds per algorithm and parameter run, including each K candidate across its tuning folds. Training jobs carry a whole-build timeout derived from all enabled runs plus dataset work and cleanup; it overrides the worker timeout fallback. Queue reservations remain at least 300 seconds longer, while training locks and database leases renew through ownership-checked progress checkpoints and cover the longest single stage. Composer requires `ext-pcntl` so CLI workers can enforce hard timeouts.
 
@@ -189,7 +175,7 @@ The subscription access requirement is enforced for the Server dashboard/chart/i
 - **Agreement:** the owner sees exact-label agreement and disagreement across up to the latest 1,000 reviewed snapshots. Agreement is a consistency measure, not a profitability/reputation score. Each trainer has one equal vote; confidence is metadata, not voting power. Training uses current authorized trainers, requires the configured minimum number of reviewers and agreement (defaults: one reviewer, 67%), and excludes ties. Removing a trainer affects subsequent builds, not immutable past artifacts.
 - **Independent learning:** Outcome KNN learns five-class forward slope outcomes; Action KNN learns retrospective BUY/HOLD/SELL actions. Both have algorithmic and optional Human Training sources. Human Outcome Training feeds only Outcome KNN; Human Action Training feeds only Action KNN. Pattern/lead-lag evidence remains part of the causal market feature path.
 - **Evaluation:** Outcome and Action algorithmic validation each retain chronological tuning and a separate holdout. Human Action uses 60/20/20 chronological training/tuning/holdout with horizon purging. Natural versus target-prior class weights are selected on tuning only. Its gates measure agreement with human actions, not agreement with automatic labels or profitability. After validation, each model retains all eligible examples from available history without an age limit. Today's annotations make this retrospective research, not historical live performance.
-- **Publication:** Outcome KNN and Action KNN predict independently and then pass through the fixed decision matrix. Within each KNN, algorithmic and Human Training sources use dynamic weights: W_H = min(0.60, 0.60 * sqrt(N_H / 750)) and W_A = 1 - W_H; if one source abstains, the supported source receives 100% effective weight. New artifacts require rebuilding old model versions. No trade/order execution is added.
+- **Publication:** Outcome KNN and Action KNN predict independently and only Action determines the signal. Within each KNN, algorithmic and Human Training sources use dynamic weights: W_H = min(0.60, 0.60 * sqrt(N_H / 750)) and W_A = 1 - W_H; if one source abstains, the supported source receives 100% effective weight. New artifacts require rebuilding old model versions. No trade/order execution is added.
 - **Export:** owner download or `trademinator:human-training-export` writes versioned JSONL with a manifest, immutable snapshots, submitted reviews and a checksum footer. Trainer UUIDs are retained; account names, emails, passwords and API keys are excluded. The checksum covers every preceding byte including line endings. This is an export for research/provenance; importing trusted production models remains unsupported.
 
 Existing annotation data remains valid after compatibility checks. No new migration, assets, queue or cron entry is required for two-KNN scoring. Run `trademinator:knn-build EXCHANGE SYMBOL PERIOD` (or use `--dataset=UUID`) to rebuild each old model. See [INTELLIGENCE-RECOVERY.md](INTELLIGENCE-RECOVERY.md) for settings, scoring and deployment; [CLI.md](CLI.md#trademinatorhuman-training-export) documents export.
@@ -242,6 +228,7 @@ M4.5.7 deployed (operator confirmation; PR #13, 2026-12-08). The M4.5 milestone 
 
 ## M5.4 intelligence tournament and production qualification
 
+M5.4.8 completed the deployment sequence. The [acceptance test](../tests/Feature/TournamentAcceptanceTest.php) follows a daily challenger through promotion, replay, live signal retrieval and paper evaluation. A former champion must earn a fresh win to return. The following notes record the earlier stages.
 M5.4.1 is an audit of the existing research, shadow and production qualification boundaries. See [M5.4 audit and proposed delivery sequence](M5.4-AUDIT.md) for the observed baseline, outstanding gaps and proposed M5.4.2–M5.4.8 acceptance gates. The audit is read-only. No alternate production learner is authorized, no production head is changed, and no existing historical report is removed.
 
 M5.4.1 deployed (operator confirmation; PR #14, 2026-12-08).
@@ -371,4 +358,4 @@ npm run build
 
 The standard PHP suite uses SQLite `:memory:` only. Follow [the test safety rules](M3-R1-RECOVERY.md); never aim tests at deployment databases.
 
-- **Degraded KNN availability:** Supported Action-only BUY/HOLD/SELL are preserved with Action-only evidence; Outcome-only becomes HOLD. Client execution can BUY from validated Action-only evidence after its normal trading safeguards. With both models supported, Action BUY + Outcome NEUTRAL becomes BUY; BEAR/SUPER BEAR still veto BUY.
+- **Signal interpretation.** A supported SELL remains SELL even with a strongly bullish Outcome. A supported BUY remains BUY even with a strongly bearish Outcome. The Client applies its own execution safeguards. See [API evidence states](API.md#hold-abstention-and-degraded-evidence).

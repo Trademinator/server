@@ -1,6 +1,6 @@
 # Outcome + Action intelligence recovery
 
-Current contract (2026-10-07): rebuild old-version models and frozen Outcome datasets. Outcome KNN and Action KNN use independent K values, dynamic Human Training source weights, and the fixed Outcome × Action decision matrix.
+Outcome KNN and Action KNN use independent K values and dynamic Human Training source weights. Check model and dataset versions before rebuilding. An unavailable Outcome model alone does not invalidate a supported Action prediction.
 
 This document describes the Outcome + Action redesign prepared from GitHub `main`
 at commit `194ee23bc33a48196c84cdc486e1742a828bed7d` (2026-10-07).
@@ -42,7 +42,7 @@ Action KNN predicts BUY, HOLD or SELL. Its algorithmic targets come from the sam
 
 Each KNN has an algorithmic source and an optional Human Training source. Human Outcome Training contributes only to Outcome KNN. Human Action Training contributes only to Action KNN. Human Training never overwrites algorithmic labels. For either KNN, W_H = min(0.60, 0.60 * sqrt(N_H / 750)) and W_A = 1 - W_H. When one source abstains, the supported source receives 100% effective weight for that inference.
 
-The final Server action is not a weighted average of Outcome and Action classes. It comes from the fixed decision matrix: SELL with SUPER BEAR/BEAR/NEUTRAL becomes SELL; SELL with BULL/SUPER BULL becomes HOLD. HOLD always remains HOLD. BUY with SUPER BEAR/BEAR/NEUTRAL becomes HOLD; BUY with BULL/SUPER BULL becomes BUY.
+Under `action-only-v1`, Action determines BUY, HOLD or SELL. Outcome describes the expected market direction. A bullish Outcome can coexist with a SELL signal.
 
 K candidates below 4 are skipped. Old published model versions and old frozen semantic datasets are not reinterpreted and must be rebuilt.
 
@@ -207,7 +207,7 @@ idempotence, and owner authorization. Application integration tests require the
 project's locked Composer dependencies and its PHP extensions.
 ## Degraded KNN availability
 
-If Action KNN is supported while Outcome KNN is unavailable, its BUY/HOLD/SELL prediction remains unchanged. The Server reports `degraded_action_only`, retaining the Action confidence/evidence and explicitly marking the lack of Outcome confirmation. If only Outcome KNN is supported, the Server returns HOLD with `degraded_outcome_only`. With both KNNs supported, Action BUY + Outcome NEUTRAL is now BUY; BEAR/SUPER BEAR still veto BUY. Client execution still requires a fresh signal and all configured execution safeguards. New scoring uses `outcome-action-matrix-v3`; old recorded snapshots remain immutable.
+Check Action first. A supported Action returns `reason=supported` and uses Action confidence and evidence even if Outcome is missing. If Action abstains, the decision resolver returns `hodl` with `knn_abstention`. Outcome alone cannot initiate a trade. Preserve older snapshots with their recorded policy and reason.
 
 ## Weekly auto-label and horizon provenance
 
