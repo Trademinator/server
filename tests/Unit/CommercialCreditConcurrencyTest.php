@@ -73,6 +73,15 @@ final class CommercialCreditConcurrencyTest extends TestCase
             DB::table('users')->insert(['user_id' => $user->getKey()]);
             $migration = require dirname(__DIR__, 2).'/database/migrations/2026_12_16_194528_create_commercial_credit_ledger.php';
             $migration->up();
+            // Install the emergency schema against empty API key and dispute fixtures.
+            Schema::table('users', fn (Blueprint $t) => $t->dateTime('commercial_closed_at')->nullable());
+            Schema::create('client_api_keys', fn (Blueprint $t) => $t->uuid('id')->primary());
+            Schema::create('commercial_dispute_holds', function (Blueprint $t): void {
+                $t->uuid('user_id')->primary();
+                $t->dateTime('resolved_at')->nullable();
+            });
+            (require dirname(__DIR__, 2).'/database/migrations/2026_12_23_114419_create_emergency_controls.php')->up();
+            (require dirname(__DIR__, 2).'/database/migrations/2026_12_23_132542_create_commercial_diagnostics.php')->up();
             $this->assertSame(0, (new CreditLedger)->balance($user));
             $this->assertSame(1, DB::table('commercial_credit_wallets')->count());
 

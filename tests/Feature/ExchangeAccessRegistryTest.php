@@ -37,7 +37,9 @@ it('covers every installed adapter and distinguishes market discovery from candl
     sort($actual);
     expect($actual)->toBe($ids)->and($metadata)->toHaveCount(count($ids));
     $counts = array_count_values(array_column(array_column($metadata, 'access'), 'state'));
-    expect($counts)->toEqual(['public' => 73, 'authentication_required' => 2, 'unknown' => 30])
+    expect($counts)->toEqual(['public' => 73, 'authentication_required' => 2, 'unknown' => 31])
+        ->and($metadata['kalshi']['access'])->toMatchArray(['state' => 'unknown', 'reason' => 'not_reviewed'])
+        ->and(ExchangeMetadata::eligible($metadata['kalshi']))->toBeFalse()
         ->and($metadata['alpaca']['access'])->toMatchArray(['markets' => 'authentication_required', 'candles' => 'public', 'state' => 'authentication_required'])
         ->and($metadata['luno']['access'])->toMatchArray(['markets' => 'public', 'candles' => 'authentication_required'])
         ->and($metadata['binance']['access'])->toMatchArray(['state' => 'public', 'reason' => 'source_reviewed'])

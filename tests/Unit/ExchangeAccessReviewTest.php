@@ -22,7 +22,7 @@ it('requires a matching reviewed source before accepting any access classificati
 
 it('binds the reviewed NDAX adapter to its imported history traits', function () {
     $entry = CcxtAdapterInspector::inspect('ndax');
-    $review = ExchangeMetadataBuilder::read(resource_path('data/ccxt-access-reviews.json'))['exchanges']['ndax'];
+    $review = ExchangeMetadataBuilder::read(dirname(__DIR__, 2).'/resources/data/ccxt-access-reviews.json')['exchanges']['ndax'];
     expect($entry['source_files'])->toHaveKeys(['php/NdaxAccountHistory.php', 'php/NdaxWithdrawalHistory.php'])
         ->and(ExchangeMetadataBuilder::classify($entry, $review)['state'])->toBe('public');
 });
@@ -118,5 +118,23 @@ SOURCE);
         }
     } finally {
         unlink($path);
+    }
+});
+
+it('verifies CCXT shared exchange classes and traits without accepting arbitrary paths', function () {
+    $root = \Composer\InstalledVersions::getInstallPath('ccxt/ccxt');
+    $hashes = [];
+    foreach (['apex', 'dydx', 'extended', 'mexc', 'paradex'] as $id) {
+        $files = CcxtAdapterInspector::inspect($id)['source_files'];
+        expect(CcxtAdapterInspector::matches($files, $root, $hashes))->toBeTrue();
+        foreach ($files as $path => $digest) {
+            if (str_starts_with($path, 'php/base/exchanges/')) {
+                expect(CcxtAdapterInspector::matches([$path => str_repeat('0', 64)], $root, $hashes))->toBeFalse();
+            }
+        }
+    }
+    foreach (['php/base/exchanges/../exchanges/MexcExchange.php', 'php/base/exchanges/Other.php', 'php/base/Other.php'] as $path) {
+        $hashes = [$root.'/'.$path => 'same'];
+        expect(CcxtAdapterInspector::matches([$path => 'same'], $root, $hashes))->toBeFalse();
     }
 });

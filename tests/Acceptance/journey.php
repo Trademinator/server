@@ -119,10 +119,17 @@ $result = ['passed' => false, 'checks' => []];
 $redis = $web = null;
 try {
     $redis = startRedis();
-    bootAcceptance($stage);
+    // This process creates the schema. Boot as an installer until migrations exist.
+    $originalArgs = $_SERVER['argv'];
+    try {
+        $_SERVER['argv'] = [__FILE__, 'migrate'];
+        bootAcceptance($stage);
+    } finally {
+        $_SERVER['argv'] = $originalArgs;
+    }
+    verify(Artisan::call('migrate', ['--force' => true]) === 0, 'Migration');
     Emergency::store()->put('probe', 'isolated', 30);
     verify(Emergency::store()->get('probe') === 'isolated', 'Redis ping');
-    verify(Artisan::call('migrate', ['--force' => true]) === 0, 'Migration');
     Notification::fake();
     Carbon::setTestNow('2027-01-31 12:00:00 UTC');
     $hours = app(MarketHours::class);

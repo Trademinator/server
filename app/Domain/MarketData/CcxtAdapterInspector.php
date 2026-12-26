@@ -59,7 +59,7 @@ final class CcxtAdapterInspector
             return false;
         }
         foreach ($files as $file => $expected) {
-            if (! preg_match('~^php/(?:abstract/)?[A-Za-z0-9_]+\.php$~D', $file)) {
+            if (! preg_match('~^php/(?:(?:abstract/)?[A-Za-z0-9_]+|base/exchanges/(?:Dydx|Mexc|Starknet|Zklink)Exchange(?:Trait)?)\.php$~D', $file)) {
                 return false;
             }
             $path = $root.'/'.$file;

@@ -16,6 +16,8 @@ require __DIR__.'/RenewFixture.php';
 $root = workspace();
 [, $mode,$timestamp] = $argv;
 bootAcceptance('S5');
+// Platform settings load during boot. Restore the disposable queue's short crash lease.
+config(['queue.connections.database.retry_after' => 2]);
 Carbon::setTestNow(Carbon::createFromTimestampUTC((int) $timestamp));
 if ($mode === 'mail-queue') {
     $user = User::firstOrFail();

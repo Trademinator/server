@@ -1,14 +1,14 @@
 {
   "schema": 2,
-  "reviewed_at": "2026-12-18",
-  "ccxt_version": "dev-trademinator-4.5.98-composer",
-  "ccxt_upstream_reference": "44ebb50708526c33d24443bb48aaa665a12128dc",
-  "exchange_php_sha256": "f3eca352dd8ade5fdbd9341ddc1cbfd93678eee94cb360a9379bfcd5c824c37e",
-  "ndax_php_sha256": "87b86e58ea5d2ad2f125c4302c1430f90b9462ef8a6a84c585b3f026ff1548c2",
-  "scope": "Reviewed the synchronous PHP adapters in CCXT v4.5.98 with the Trademinator NDAX 404 and JSON precision changes. Compared default market discovery, currency discovery, load_markets and synthetic spot candle requests against the previous fork with no credentials. Requests were intercepted before HTTP transport. Source fingerprints bind the review to the access paths. The generated exchange catalogue records the installed fork commit. Live availability, regions and individual pairs were not tested.",
+  "reviewed_at": "2026-12-26",
+  "ccxt_version": "dev-trademinator-4.5.99-composer",
+  "ccxt_upstream_reference": "9bcbe46a2dda750cd6cb908b647a7b798ed94c69",
+  "exchange_php_sha256": "18cab1aed5e455f165763a9265b092b60eb6def5f0eca95b74e9b1e45e1036ca",
+  "ndax_php_sha256": "0f399e18ddedf8bf15b05218102f16ae3ead2044fcc3c5cbc72c2d22e99f54fe",
+  "scope": "CCXT 4.5.99 with Trademinator NDAX fixes. Compared the first outbound route or exception for fetch_markets, fetch_currencies, load_markets and synthetic spot fetch_ohlcv with the previous Server fork offline. No credentials or live connectivity tests. Previous access classifications retained where the probes matched. Kalshi remains unreviewed.",
   "exchanges": {
     "alpaca": {
-      "source_fingerprint": "562d82128488a60e6a85565615742d5acaa757c54afb995f3edd45a6180a86aa",
+      "source_fingerprint": "e2cb9e65e3e292b80f9277e776961dda94e2a6caf21cc3532a1fc42b38090b7c",
       "markets": "authentication_required",
       "candles": "public",
       "note": "Asset discovery requires credentials. Crypto bars use the public market route.",
@@ -21,17 +21,17 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
           "file": "php/alpaca.php",
-          "line": 2394
+          "line": 2396
         },
         {
           "method": "fetch_ohlcv",
@@ -41,17 +41,17 @@
         {
           "method": "check_required_credentials",
           "file": "php/Exchange.php",
-          "line": 7494
+          "line": 7408
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "traderPrivateGetV2Assets",
@@ -61,7 +61,7 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "marketPublicGetV1beta3CryptoLocBars",
@@ -71,7 +71,7 @@
       ]
     },
     "apex": {
-      "source_fingerprint": "cc8d571abc83006fb8f4f1db633905cd90192fbd3a79a0e7f1373eeaeb3233fa",
+      "source_fingerprint": "e912145d2bac437da66d80fa490058186ff13c318d7799ecba85edc442768e15",
       "markets": "public",
       "candles": "unknown",
       "note": "No spot support. Synthetic candle routing is not evidence of spot availability.",
@@ -84,7 +84,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -94,27 +94,27 @@
         {
           "method": "sign",
           "file": "php/apex.php",
-          "line": 2205
+          "line": 2207
         },
         {
           "method": "fetch_ohlcv",
           "file": "php/apex.php",
-          "line": 886
+          "line": 888
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetV3Symbols",
@@ -129,7 +129,7 @@
       ]
     },
     "aster": {
-      "source_fingerprint": "c483cbfd578339344fbb1767aba7c7198cfa26512520a4f7dc310bc978bdad12",
+      "source_fingerprint": "627fdd813870d038c070f07616e3755279439137c2c98532e161fc116d0bb3c0",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -142,7 +142,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -162,17 +162,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "sapiPublicGetV3ExchangeInfo",
@@ -192,7 +192,7 @@
       ]
     },
     "backpack": {
-      "source_fingerprint": "3b31a08af726bb2074048ca25e85b3a8ba7ec295401b99d5b37a9e1cfdb081b1",
+      "source_fingerprint": "d1354ecf06f846cc6079aa4837d2bfc9485b8c6a15d98b3c62e33724de8fdad1",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -205,7 +205,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -225,17 +225,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetApiV1Markets",
@@ -255,7 +255,7 @@
       ]
     },
     "bequant": {
-      "source_fingerprint": "a5209af09f25d2cb5c8677a5d3ce61c1d907c9b412f8da9ac73d5ce835f6ba78",
+      "source_fingerprint": "73425d0c4c734f5de5600788c6098b02b09dcb82c6dd255548fbf63818f12dc9",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -268,7 +268,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -288,17 +288,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetPublicSymbol",
@@ -323,7 +323,7 @@
       ]
     },
     "bigone": {
-      "source_fingerprint": "ca627c2f804a8be3971c06a51c03aacab876558375e1939302e0320e9e12985d",
+      "source_fingerprint": "2b65b3dbddaf94803d97cf91c5c3721696c0b480618615c38a030b6ada1fa0c9",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -336,7 +336,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -356,17 +356,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetAssetPairs",
@@ -381,7 +381,7 @@
       ]
     },
     "binance": {
-      "source_fingerprint": "e6ee89c721a97285d9983d564619ce82da292b0f089fa5a8ab00a9f30b814254",
+      "source_fingerprint": "f6c4b7bfc402a477e4f9ad28ad30f3929c440fd513bcc0c7d748cbd812886108",
       "markets": "public",
       "candles": "public",
       "note": "Spot discovery and candles reach public exchangeInfo and klines. Extra margin and currency requests depend on credentials.",
@@ -394,7 +394,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -404,27 +404,27 @@
         {
           "method": "sign",
           "file": "php/binance.php",
-          "line": 14724
+          "line": 14740
         },
         {
           "method": "fetch_ohlcv",
           "file": "php/binance.php",
-          "line": 6905
+          "line": 6915
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/binance.php",
-          "line": 15015
+          "line": 15031
         },
         {
           "method": "publicGetExchangeInfo",
@@ -439,12 +439,12 @@
         {
           "method": "request_klines",
           "file": "php/binance.php",
-          "line": 7015
+          "line": 7025
         }
       ]
     },
     "binancecoinm": {
-      "source_fingerprint": "00463502869b9222407995c5b625bdb15f6757c7a746a37a0a3a6debe0bf1b50",
+      "source_fingerprint": "5c447409ea2c9bce9799f4e0cac0dbf5210e039bac2e64354bb7a7494fa6dcbf",
       "markets": "public",
       "candles": "unknown",
       "note": "No spot support. Synthetic candle routing is not evidence of spot availability.",
@@ -457,7 +457,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -467,27 +467,27 @@
         {
           "method": "sign",
           "file": "php/binance.php",
-          "line": 14724
+          "line": 14740
         },
         {
           "method": "fetch_ohlcv",
           "file": "php/binance.php",
-          "line": 6905
+          "line": 6915
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/binance.php",
-          "line": 15015
+          "line": 15031
         },
         {
           "method": "dapiPublicGetExchangeInfo",
@@ -502,12 +502,12 @@
         {
           "method": "request_klines",
           "file": "php/binance.php",
-          "line": 7015
+          "line": 7025
         }
       ]
     },
     "binanceus": {
-      "source_fingerprint": "a5495d394da4c23618e6c58dee0f3473f3795f992fbfd2c77ef47e46071b4f9f",
+      "source_fingerprint": "6c445106a714edfcc127105d7597e61270531ab118d446fa19e5f19189583c2e",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -520,7 +520,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -530,27 +530,27 @@
         {
           "method": "sign",
           "file": "php/binance.php",
-          "line": 14724
+          "line": 14740
         },
         {
           "method": "fetch_ohlcv",
           "file": "php/binance.php",
-          "line": 6905
+          "line": 6915
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/binance.php",
-          "line": 15015
+          "line": 15031
         },
         {
           "method": "publicGetExchangeInfo",
@@ -565,12 +565,12 @@
         {
           "method": "request_klines",
           "file": "php/binance.php",
-          "line": 7015
+          "line": 7025
         }
       ]
     },
     "binanceusdm": {
-      "source_fingerprint": "1e2f5897b8ef7614e2adda08dc6aaf0ba9798dce2dafbee5abdb3e1565232f97",
+      "source_fingerprint": "604566108ee707dee7ebb2f74b7b40c4f704d2c8a37a8369167cca6f14f0bd4b",
       "markets": "public",
       "candles": "unknown",
       "note": "No spot support. Synthetic candle routing is not evidence of spot availability.",
@@ -583,7 +583,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -593,27 +593,27 @@
         {
           "method": "sign",
           "file": "php/binance.php",
-          "line": 14724
+          "line": 14740
         },
         {
           "method": "fetch_ohlcv",
           "file": "php/binance.php",
-          "line": 6905
+          "line": 6915
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/binance.php",
-          "line": 15015
+          "line": 15031
         },
         {
           "method": "fapiPublicGetExchangeInfo",
@@ -633,7 +633,7 @@
       ]
     },
     "bingx": {
-      "source_fingerprint": "3d8936690b96f9dd18aa1217c36c8bd53c0cb543935eca18f48d374b62ce2c97",
+      "source_fingerprint": "a0fa8e215a56eb365f64b2938a880a1add27053d178ff7093e5f5d8f4e6f9590",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -646,7 +646,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -666,17 +666,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "swapV2PublicGetQuoteContracts",
@@ -701,7 +701,7 @@
       ]
     },
     "bit2c": {
-      "source_fingerprint": "6f58c0f086696ec076814eb6eb60ed690804166dada2442b7c35ea2d813bd65f",
+      "source_fingerprint": "f578e5997b662db50251f64a54ac2f3b023d5bbb0f27ecb0e9dc47598e6008bf",
       "markets": "public",
       "candles": "unknown",
       "note": "Market discovery returns locally without credentials. No native OHLCV support.",
@@ -709,17 +709,17 @@
         {
           "method": "fetch_markets",
           "file": "php/Exchange.php",
-          "line": 2355
+          "line": 2299
         },
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -729,12 +729,12 @@
         {
           "method": "fetch_ohlcv",
           "file": "php/Exchange.php",
-          "line": 6001
+          "line": 5907
         }
       ]
     },
     "bit2me": {
-      "source_fingerprint": "8e5a978a67b61a0245ba22ea294d9145bdc3a3f9dbc3df52652128261b6a9391",
+      "source_fingerprint": "cf786785a9e151a3695bc88054b2106b6506a822cc1833d747edcb9c44015b6e",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -747,7 +747,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -757,7 +757,7 @@
         {
           "method": "sign",
           "file": "php/bit2me.php",
-          "line": 1896
+          "line": 1903
         },
         {
           "method": "fetch_ohlcv",
@@ -767,17 +767,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetV2TradingMarketConfig",
@@ -797,7 +797,7 @@
       ]
     },
     "bitbank": {
-      "source_fingerprint": "a7fd094147bcb697f8192613567154208071501e379d6f0a25319e9e2e454bc3",
+      "source_fingerprint": "7ed064cb5c759245404b30b32bb6959f795e61e355c96bea2dd68b5047e1ab6e",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -810,12 +810,12 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -830,17 +830,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "marketsGetSpotPairs",
@@ -855,7 +855,7 @@
       ]
     },
     "bitbns": {
-      "source_fingerprint": "8df5ff349ee0cbda1e46ee5e69d75d5b7674ba1bb5a373df07662c9633c200eb",
+      "source_fingerprint": "4835c78b66322ec4e13f38a3136e03d7421b4614972bdfb9afaa67a9b523d2a8",
       "markets": "public",
       "candles": "unknown",
       "note": "No native OHLCV support.",
@@ -868,12 +868,12 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -883,22 +883,22 @@
         {
           "method": "fetch_ohlcv",
           "file": "php/Exchange.php",
-          "line": 6001
+          "line": 5907
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "wwwGetOrderFetchMarkets",
@@ -908,7 +908,7 @@
       ]
     },
     "bitfinex": {
-      "source_fingerprint": "041fa1406670544e813248ac6f9b2df0d8a4eadf699e6b0e137b24853ed09091",
+      "source_fingerprint": "b9950b8249e9aa9b74e7a8a10e5c488bd4c487652dccc6551424dc9b1a020699",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -921,7 +921,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -941,17 +941,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetConfConfig",
@@ -966,7 +966,7 @@
       ]
     },
     "bitflyer": {
-      "source_fingerprint": "814c17bb31abd491c70f2714a1ffd014c29782c6133058f0e9192fd204d5c729",
+      "source_fingerprint": "66a5c29c685e59b6e138cdcc4f4e4922902255a4a117766d969b94ab1a45ed63",
       "markets": "public",
       "candles": "unknown",
       "note": "No native OHLCV support.",
@@ -979,12 +979,12 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -994,22 +994,22 @@
         {
           "method": "fetch_ohlcv",
           "file": "php/Exchange.php",
-          "line": 6001
+          "line": 5907
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetGetmarkets",
@@ -1019,7 +1019,7 @@
       ]
     },
     "bitget": {
-      "source_fingerprint": "ce1d0b5b8f1fef729479ff6586e5ba33d6d310d8b53316dae93c1b48c5f3533c",
+      "source_fingerprint": "4552cd1c09b91e5689f75423edecb91ef31dcb7b8d37033631838ff6266be034",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -1027,42 +1027,42 @@
         {
           "method": "fetch_markets",
           "file": "php/bitget.php",
-          "line": 3736
+          "line": 3769
         },
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/bitget.php",
-          "line": 4395
+          "line": 4426
         },
         {
           "method": "sign",
           "file": "php/bitget.php",
-          "line": 13533
+          "line": 13642
         },
         {
           "method": "fetch_ohlcv",
           "file": "php/bitget.php",
-          "line": 6464
+          "line": 6515
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicSpotGetV2SpotPublicSymbols",
@@ -1072,7 +1072,7 @@
         {
           "method": "fetch_default_markets",
           "file": "php/bitget.php",
-          "line": 3762
+          "line": 3795
         },
         {
           "method": "publicSpotGetV2SpotPublicCoins",
@@ -1092,7 +1092,7 @@
       ]
     },
     "bithumb": {
-      "source_fingerprint": "86b6cec55d1ce27d86bcd5828cfe38ee473a1b9b120fbbc0572d3f4ac379f9f3",
+      "source_fingerprint": "13c15d66751d7c5e8ba13f8315e437c0dc990ce883c77a2109a8866f1a41d4c4",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -1105,12 +1105,12 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -1125,17 +1125,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetV1MarketAll",
@@ -1150,7 +1150,7 @@
       ]
     },
     "bitopro": {
-      "source_fingerprint": "c9030d52236090babcfae887bb50d78968ecf334ce987a7ebab4a522b22411bc",
+      "source_fingerprint": "cc3f8e42e403a737314ace72155f27c7012603b2b01ba78b258f829b4386fa51",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -1163,7 +1163,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -1183,17 +1183,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetProvisioningTradingPairs",
@@ -1213,7 +1213,7 @@
       ]
     },
     "bitrue": {
-      "source_fingerprint": "295047ad5edbb9e1cad75fdfc699f42fd5156ec65319f6ec4bee6b1aa957cff4",
+      "source_fingerprint": "e506aa07d355d56aa05220d15471e05e6a0e46cccb2e017cda7379e1f7242d1b",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -1226,7 +1226,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -1246,17 +1246,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "spotV1PublicGetExchangeInfo",
@@ -1271,7 +1271,7 @@
       ]
     },
     "bitso": {
-      "source_fingerprint": "a740bbda6bbbfe4c9b6b72e1ff9ae5f8ac2e2980d6d459dc6a23c8c54595c942",
+      "source_fingerprint": "45127eead56b92cdf2ea30f37b7e4f6002ce74effc2aa9292def6ee2a9ab8d74",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -1284,7 +1284,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -1304,17 +1304,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetAvailableBooks",
@@ -1334,7 +1334,7 @@
       ]
     },
     "bitstamp": {
-      "source_fingerprint": "695ebb144eba35f7852735a2b5046c22acdf6acdcad50a6422b370e827cd5af3",
+      "source_fingerprint": "1fcae0873b79eeecc297e998d8b840231c3fea4628dfb35f31856071bcd4fb4e",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -1347,7 +1347,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -1367,17 +1367,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetMarkets",
@@ -1397,7 +1397,7 @@
       ]
     },
     "bitteam": {
-      "source_fingerprint": "04b2e9aed91fa44b0406fbd546f6346d8b92a960555c19f9e0df7048edb69a9a",
+      "source_fingerprint": "0264ccbebefdd289a0da64262e173b6ba7c582069f849788014b038f252a96a9",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -1410,7 +1410,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -1430,17 +1430,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetTradeApiCcxtPairs",
@@ -1460,7 +1460,7 @@
       ]
     },
     "bittrade": {
-      "source_fingerprint": "4e3e45c13c56350d7377fb27ad1d77f144dbf84717b0266bb6b82beaa6438166",
+      "source_fingerprint": "2e833d4c88cca06ceddb2630dcc590383e4a4b91af9ab0ba21e2ab60d4b5cbe3",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -1473,7 +1473,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -1493,17 +1493,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetCommonSymbols",
@@ -1523,7 +1523,7 @@
       ]
     },
     "bitvavo": {
-      "source_fingerprint": "77cf65ad22566eed1f621918d90b87210ed6f734b66f059c0492d5e770d96ff2",
+      "source_fingerprint": "34cd0c870c42615a8e318af5d42b8aa905f946e40cfe3f4502b597c75e6f8e45",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -1536,7 +1536,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -1556,17 +1556,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetMarkets",
@@ -1586,7 +1586,7 @@
       ]
     },
     "blockchaincom": {
-      "source_fingerprint": "98ef7be1994729afc61bf6988e4e7ce95a6a2300301f40df6609e056cf2f6f61",
+      "source_fingerprint": "f288cd50ae919bf4bfa780652131657b52016f22eda7d5fe4a6c9de30f525468",
       "markets": "public",
       "candles": "unknown",
       "note": "No native OHLCV support.",
@@ -1599,12 +1599,12 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -1614,22 +1614,22 @@
         {
           "method": "fetch_ohlcv",
           "file": "php/Exchange.php",
-          "line": 6001
+          "line": 5907
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetSymbols",
@@ -1639,7 +1639,7 @@
       ]
     },
     "blofin": {
-      "source_fingerprint": "0f0cd949b7afb4337e07b26c414eef122869227d151db608dd976c10e9c88cdb",
+      "source_fingerprint": "b86db89800e91c6d30e097df3d6367fb4d7eeba1ce703d6beb1db2cab7ee537d",
       "markets": "public",
       "candles": "unknown",
       "note": "No spot support. Synthetic candle routing is not evidence of spot availability.",
@@ -1652,17 +1652,17 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/blofin.php",
-          "line": 2440
+          "line": 2451
         },
         {
           "method": "sign",
           "file": "php/blofin.php",
-          "line": 3989
+          "line": 4001
         },
         {
           "method": "fetch_ohlcv",
@@ -1672,17 +1672,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetMarketInstruments",
@@ -1697,7 +1697,7 @@
       ]
     },
     "btcbox": {
-      "source_fingerprint": "a023c663b7012565988b98a2b9183e429176c06ac0c1d939ca7f7887400f4328",
+      "source_fingerprint": "9c33b38d7b60e4cd5d0326851b5697bdd04d9f58792fcf5b18f4067d5ee9c90e",
       "markets": "public",
       "candles": "unknown",
       "note": "No native OHLCV support.",
@@ -1710,12 +1710,12 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -1725,17 +1725,17 @@
         {
           "method": "fetch_ohlcv",
           "file": "php/Exchange.php",
-          "line": 6001
+          "line": 5907
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
@@ -1750,7 +1750,7 @@
       ]
     },
     "btcmarkets": {
-      "source_fingerprint": "0642a855d7676b6cf5aaa64604fda9acb88e3a46094bc5203ab21d6f2883c7f9",
+      "source_fingerprint": "edd8a2886a8e01b434600f3d326dce55d4d674b0283f032d65a3d05b96c7e515",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -1763,12 +1763,12 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -1783,17 +1783,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetMarkets",
@@ -1808,7 +1808,7 @@
       ]
     },
     "btcturk": {
-      "source_fingerprint": "1b1d51000de7743874f4e1ac9f75c3eedb253cba344c637cdc68e93ee706f957",
+      "source_fingerprint": "62a18567a480a930a21da6108b4814cd1008ce0233281172d382b35bfc022e17",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -1821,12 +1821,12 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -1841,17 +1841,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetServerExchangeinfo",
@@ -1866,7 +1866,7 @@
       ]
     },
     "btse": {
-      "source_fingerprint": "89383702286c9fa3fa6971478e3f95798501e269d129c083e3ef960c44f8a443",
+      "source_fingerprint": "54c7a25e5be2db632b48b25d55582686c91b41d0b11bce88aa9a102a7b46d0df",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -1879,12 +1879,12 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -1899,17 +1899,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetPublicApiMarketV1Markets",
@@ -1924,7 +1924,7 @@
       ]
     },
     "bullish": {
-      "source_fingerprint": "739859deb583842c8c8ee0271660c790b1e526f9ed9f568d6d65cb9438e6641c",
+      "source_fingerprint": "d821041250f8c811ba91a81bdb900b6b7f7a632f0c28e00e5f276fde551fdad1",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -1937,7 +1937,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -1957,17 +1957,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetV1Markets",
@@ -1987,7 +1987,7 @@
       ]
     },
     "bybit": {
-      "source_fingerprint": "5bfc6188d1361317e2efbf913d584019a145e311dcd9eba29a4684c73ad4093b",
+      "source_fingerprint": "7a94aaeeefd1fe59961a8753bf31858f21d22f7cdaaeeae01b90fcf07d84ed3d",
       "markets": "public",
       "candles": "public",
       "note": "Instrument discovery and spot candles reach public endpoints. The private instruments option defaults to false.",
@@ -2000,7 +2000,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -2020,17 +2020,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetV5MarketInstrumentsInfo",
@@ -2060,7 +2060,7 @@
       ]
     },
     "bybiteu": {
-      "source_fingerprint": "370fbc73dd45983a0ebaef17d8ea57a8df46c65f73df96036e12b6d5361d8bb8",
+      "source_fingerprint": "85f98eeae1d433abb0613e3377be0ddefc090a5a32a81c027b4ce6d9c46d06ac",
       "markets": "public",
       "candles": "public",
       "note": "Instrument discovery and spot candles reach public endpoints. The private instruments option defaults to false.",
@@ -2073,7 +2073,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -2093,17 +2093,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetV5MarketInstrumentsInfo",
@@ -2133,7 +2133,7 @@
       ]
     },
     "bybitid": {
-      "source_fingerprint": "e6f647c18f4d7e06de77d50dcd7e44cc5468742e3c087c85a9f4681fddabcb7d",
+      "source_fingerprint": "c1b5b78e137be19c377af3a0128697fb199702fc14a6abbb7eb3ed6e9cdb783d",
       "markets": "public",
       "candles": "public",
       "note": "Instrument discovery and spot candles reach public endpoints. The private instruments option defaults to false.",
@@ -2146,7 +2146,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -2166,17 +2166,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetV5MarketInstrumentsInfo",
@@ -2206,7 +2206,7 @@
       ]
     },
     "cex": {
-      "source_fingerprint": "c27165937842b89710b052724954debadef4ea46c8a4f14617aef110dc74ba7d",
+      "source_fingerprint": "f2a9da6bc38691bceb7203596b165212da51bd182571b4ca81a861c49ccd1f50",
       "markets": "public",
       "candles": "unknown",
       "note": "Requires a bid or ask series instead of trade candles.",
@@ -2219,7 +2219,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -2239,17 +2239,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicPostGetPairsInfo",
@@ -2265,7 +2265,7 @@
       "unsupported": true
     },
     "coinbase": {
-      "source_fingerprint": "0d3019643f843d6ef0e87c6f3dae888cb3b3b44c6708324f1b105fa98095bafa",
+      "source_fingerprint": "20b7a12af260d17e3487caed25f1b968f8d792e13b3b9870445e7b10c233a9ec",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and candles reach public brokerage endpoints. The optional private branch is disabled by default.",
@@ -2278,7 +2278,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -2298,17 +2298,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "v3PublicGetBrokerageMarketProducts",
@@ -2333,7 +2333,7 @@
       ]
     },
     "coinbaseexchange": {
-      "source_fingerprint": "62083acbd57f0a8fc0232b45b58b0e13e6589d707e470c1b3443f4db4edaa2df",
+      "source_fingerprint": "a807078ca4dd0de3c02ca7d83b15274cfc304e096dbf8657ec263fd5c58841b4",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -2346,7 +2346,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -2366,12 +2366,12 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
@@ -2396,7 +2396,7 @@
       ]
     },
     "coinbaseinternational": {
-      "source_fingerprint": "1d42dedbc898461c77d4256493d5b785dd26ca2fc5573ddc7bc0ea2c325e1bdc",
+      "source_fingerprint": "89b30edea2548191ba3fc3f9dff00e30371c1462754dfd46e709365fc7338522",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -2409,7 +2409,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -2429,17 +2429,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetGetInstruments",
@@ -2459,7 +2459,7 @@
       ]
     },
     "coincheck": {
-      "source_fingerprint": "5a0ce84896d71597815ed89981928a2993681c4b8cf39b7e8ede9f70477cb971",
+      "source_fingerprint": "52f43f3c507264a77f5f3e616c4ba3901a8d4f8297df1ad5f6e29b160673504a",
       "markets": "public",
       "candles": "unknown",
       "note": "Market discovery returns locally without credentials. No native OHLCV support.",
@@ -2467,17 +2467,17 @@
         {
           "method": "fetch_markets",
           "file": "php/Exchange.php",
-          "line": 2355
+          "line": 2299
         },
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -2487,12 +2487,12 @@
         {
           "method": "fetch_ohlcv",
           "file": "php/Exchange.php",
-          "line": 6001
+          "line": 5907
         }
       ]
     },
     "coinmate": {
-      "source_fingerprint": "6028d1ab8bff400f3ce90d530d186ff04111ebae96df0c7a67f6a355298396b6",
+      "source_fingerprint": "e1473643175f0d8c4b51b220ac19e226fa73d2781bd2a7f122c4d9893c58fd47",
       "markets": "public",
       "candles": "unknown",
       "note": "No native OHLCV support.",
@@ -2505,12 +2505,12 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -2520,22 +2520,22 @@
         {
           "method": "fetch_ohlcv",
           "file": "php/Exchange.php",
-          "line": 6001
+          "line": 5907
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetTradingPairs",
@@ -2545,7 +2545,7 @@
       ]
     },
     "coinone": {
-      "source_fingerprint": "7b5c845eb9233f8108b2edf1c9695067dcb20dc33128786499675ebf8b4e8567",
+      "source_fingerprint": "d65263d3305f5dab46afd9dd23acfaa8c93bb5dc2972082bd599cf131cf78cd4",
       "markets": "public",
       "candles": "unknown",
       "note": "No native OHLCV support.",
@@ -2558,7 +2558,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -2573,22 +2573,22 @@
         {
           "method": "fetch_ohlcv",
           "file": "php/Exchange.php",
-          "line": 6001
+          "line": 5907
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "v2PublicGetTickerNewQuoteCurrency",
@@ -2603,7 +2603,7 @@
       ]
     },
     "coinsph": {
-      "source_fingerprint": "e8c0f8fbc0d5d7eb16b0b1e5953f729594bf551ef336d6034ded37efdd7446a9",
+      "source_fingerprint": "6fa1b45340c5fb124a739fe1e191d3ed2583ea14d700b367aeb944822e8608f9",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -2616,7 +2616,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -2636,17 +2636,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetOpenapiV1ExchangeInfo",
@@ -2661,7 +2661,7 @@
       ]
     },
     "coinspot": {
-      "source_fingerprint": "8449ad5f584a8172ba130c2768d9b7ba1ec748b27aa8fd27b3ea51515094e36e",
+      "source_fingerprint": "e96d763670f9a91b58bc640a3b8955d66c324ccace709966f8463abd96a6f72c",
       "markets": "public",
       "candles": "unknown",
       "note": "Market discovery returns locally without credentials. No native OHLCV support.",
@@ -2669,17 +2669,17 @@
         {
           "method": "fetch_markets",
           "file": "php/Exchange.php",
-          "line": 2355
+          "line": 2299
         },
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -2689,12 +2689,12 @@
         {
           "method": "fetch_ohlcv",
           "file": "php/Exchange.php",
-          "line": 6001
+          "line": 5907
         }
       ]
     },
     "cryptocom": {
-      "source_fingerprint": "d16ece564b170f91e1b4711c5aac4fa1585cf7f39c1de9ca4eaa6f22961cde83",
+      "source_fingerprint": "6347ef361186554522b961bc1479b7933c30c31a7fe28bebe7a266dd8cad674c",
       "markets": "public",
       "candles": "public",
       "note": "With no credentials the currency network lookup is skipped. Market discovery and candles reach the public instruments and candlestick routes.",
@@ -2707,7 +2707,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -2727,17 +2727,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "v1PublicGetPublicGetInstruments",
@@ -2752,7 +2752,7 @@
       ]
     },
     "cryptomus": {
-      "source_fingerprint": "de6c42b8662eed0e7cd10cf2c152eab79a84607bf9ed2447f2677e97d9ff1a0a",
+      "source_fingerprint": "3e50bf3338333ec76c463dbece131f220407c0d58ca63d312d96a6bc6a942a41",
       "markets": "public",
       "candles": "unknown",
       "note": "No native OHLCV support.",
@@ -2765,7 +2765,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -2780,22 +2780,22 @@
         {
           "method": "fetch_ohlcv",
           "file": "php/Exchange.php",
-          "line": 6001
+          "line": 5907
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetV2UserApiExchangeMarkets",
@@ -2810,7 +2810,7 @@
       ]
     },
     "deepcoin": {
-      "source_fingerprint": "2812933c16cae7aa5f03d9a1ae92584d328956bafdd42813f0373090e62a0c8b",
+      "source_fingerprint": "0c0d9b395f12c627bcf56739243d9e98a7a70675d1395583e17497a8f3c50397",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -2823,12 +2823,12 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -2843,17 +2843,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetDeepcoinMarketInstruments",
@@ -2873,7 +2873,7 @@
       ]
     },
     "delta": {
-      "source_fingerprint": "ea45d56211e4f815b89f6913f9c93261a84a0062089a7bc5356c98273d4b9ffa",
+      "source_fingerprint": "4219e2e4861808604d7eeb091548ba6bb03cd6ad01ab63b68fc7b5ba91e24c51",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -2881,42 +2881,42 @@
         {
           "method": "fetch_markets",
           "file": "php/delta.php",
-          "line": 767
+          "line": 758
         },
         {
           "method": "load_markets",
           "file": "php/delta.php",
-          "line": 736
+          "line": 727
         },
         {
           "method": "fetch_currencies",
           "file": "php/delta.php",
-          "line": 614
+          "line": 605
         },
         {
           "method": "sign",
           "file": "php/delta.php",
-          "line": 4257
+          "line": 4248
         },
         {
           "method": "fetch_ohlcv",
           "file": "php/delta.php",
-          "line": 1749
+          "line": 1740
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetProducts",
@@ -2936,7 +2936,7 @@
       ]
     },
     "deribit": {
-      "source_fingerprint": "0cb5bcf4189bb5a8afbeee025494fa2d40c75758847451f274bd421f6f0bb1a9",
+      "source_fingerprint": "24b101e6f513a1ae6fcf88cc235b6289033c844c1580feec11fa5a563513cb00",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -2949,7 +2949,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -2969,17 +2969,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetGetInstruments",
@@ -2999,7 +2999,7 @@
       ]
     },
     "derive": {
-      "source_fingerprint": "f17a2fb926bfe845c13af19cb59b5a623e2afbfa8967140b99ecfef41a04dbeb",
+      "source_fingerprint": "f1c921ea2f3c3bd7ae521db01094a33fcef6e04bb6caec138d784a663bdf4cb5",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -3012,7 +3012,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -3032,17 +3032,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicPostGetAllInstruments",
@@ -3072,7 +3072,7 @@
       ]
     },
     "digifinex": {
-      "source_fingerprint": "b68131ac8c7f1d041b300822e7fa555bd368c3c9f063a94376ef5a92c25b6e92",
+      "source_fingerprint": "17337df4764c221b14adf59a8516787ced032a60597edd87bef597191b85af36",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -3085,7 +3085,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -3105,17 +3105,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicSpotGetTradesSymbols",
@@ -3140,7 +3140,7 @@
       ]
     },
     "dydx": {
-      "source_fingerprint": "154511aac5151320afdd7dbb2bfbedae6a044556e81a22be6fe0dd141ed7d5d7",
+      "source_fingerprint": "9c2b5e7173a34fa61134eaacdefd7daa5fabb26a96b6eab96e2c82cb6d39fb77",
       "markets": "public",
       "candles": "unknown",
       "note": "No spot support. Synthetic candle routing is not evidence of spot availability.",
@@ -3153,12 +3153,12 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -3173,17 +3173,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "indexerGetPerpetualMarkets",
@@ -3198,7 +3198,7 @@
       ]
     },
     "extended": {
-      "source_fingerprint": "c0da4c349cd9d693a342cf98551f9a9885225741a8a047898e7703d6056ca57c",
+      "source_fingerprint": "3f2ac243f740db0621bc6e3a5b63fa1eea1f6282314cb0c81f78d2446666c16b",
       "markets": "public",
       "candles": "unknown",
       "note": "No spot support. Synthetic candle routing is not evidence of spot availability.",
@@ -3231,17 +3231,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "v1PublicGetInfoMarkets",
@@ -3261,7 +3261,7 @@
       ]
     },
     "fmfwio": {
-      "source_fingerprint": "1eb0d173b74bb7248e15be43fae869a30ab5b64d4bebd97fe4c4fadee0501b77",
+      "source_fingerprint": "9348fc016c34a875e7437ef241bc20429bff52bbd2780048bc3500849f2eaf12",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -3274,7 +3274,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -3294,17 +3294,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetPublicSymbol",
@@ -3329,7 +3329,7 @@
       ]
     },
     "foxbit": {
-      "source_fingerprint": "c70383766fabff16b2d2e2dd8986e83a1b81615d7d0bbc91f2329344da2f475b",
+      "source_fingerprint": "e628ab1c4a87fa0aab4dbe18e21d18e61387200ceff2f03ebb9661f986de56d9",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -3342,7 +3342,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -3362,17 +3362,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "v3PublicGetMarkets",
@@ -3392,7 +3392,7 @@
       ]
     },
     "gate": {
-      "source_fingerprint": "ae46d9f66d118d4a7b6d6aabf46b26d6a7b781d30d98808bd6c3aadb0eccba92",
+      "source_fingerprint": "9f1cd091ee8c4048e6b74f73df8f818d5c0c2e229f734dafb0c2b6371d76ee24",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -3400,67 +3400,67 @@
         {
           "method": "fetch_markets",
           "file": "php/gate.php",
-          "line": 2154
+          "line": 2405
         },
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/gate.php",
-          "line": 2859
+          "line": 3228
         },
         {
           "method": "sign",
           "file": "php/gate.php",
-          "line": 8009
+          "line": 8981
         },
         {
           "method": "fetch_ohlcv",
           "file": "php/gate.php",
-          "line": 4315
+          "line": 4736
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicMarginGetCurrencyPairs",
           "file": "php/abstract/gate.php",
-          "line": 2479
+          "line": 2959
         },
         {
           "method": "fetch_spot_markets",
           "file": "php/gate.php",
-          "line": 2194
+          "line": 2556
         },
         {
           "method": "publicSpotGetCurrencies",
           "file": "php/abstract/gate.php",
-          "line": 2401
+          "line": 2881
         },
         {
           "method": "publicSpotGetCandlesticks",
           "file": "php/abstract/gate.php",
-          "line": 2443
+          "line": 2923
         }
       ]
     },
     "gateeu": {
-      "source_fingerprint": "2e824a1d753f14e1525a2bbc9050ea7302cef305e9ad6621aa62268533ad0731",
+      "source_fingerprint": "137c74f7fada1aacefaa00733421abb711b756c2a4b6d6c62b477e941a14e336",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -3468,67 +3468,67 @@
         {
           "method": "fetch_markets",
           "file": "php/gate.php",
-          "line": 2154
+          "line": 2405
         },
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/gate.php",
-          "line": 2859
+          "line": 3228
         },
         {
           "method": "sign",
           "file": "php/gate.php",
-          "line": 8009
+          "line": 8981
         },
         {
           "method": "fetch_ohlcv",
           "file": "php/gate.php",
-          "line": 4315
+          "line": 4736
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicMarginGetCurrencyPairs",
           "file": "php/abstract/gateeu.php",
-          "line": 2479
+          "line": 2959
         },
         {
           "method": "fetch_spot_markets",
           "file": "php/gate.php",
-          "line": 2194
+          "line": 2556
         },
         {
           "method": "publicSpotGetCurrencies",
           "file": "php/abstract/gateeu.php",
-          "line": 2401
+          "line": 2881
         },
         {
           "method": "publicSpotGetCandlesticks",
           "file": "php/abstract/gateeu.php",
-          "line": 2443
+          "line": 2923
         }
       ]
     },
     "gemini": {
-      "source_fingerprint": "07f68e25b0e6a7d3e5a96164793244eb94a3a256f1d3d5c42718d70240818ec8",
+      "source_fingerprint": "0f13ebb4475d280b6be8c375033338b8b1aa699ed2dcc41d94cb79e22fd15bb9",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -3541,7 +3541,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -3561,17 +3561,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetV1Symbols",
@@ -3591,7 +3591,7 @@
       ]
     },
     "grvt": {
-      "source_fingerprint": "7ad1448bdf8b1df444ec2875e8afc0e6c6381f6e9c9e841c6dfe6d726398b8cb",
+      "source_fingerprint": "f34b136cbed18c3d9e026accb0bb5b1c5afac66a96266aec0bb210ccb821ef19",
       "markets": "public",
       "candles": "unknown",
       "note": "No spot support. Synthetic candle routing is not evidence of spot availability.",
@@ -3604,7 +3604,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -3624,17 +3624,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicMarketPostFullV1AllInstruments",
@@ -3654,7 +3654,7 @@
       ]
     },
     "hashkey": {
-      "source_fingerprint": "c6470a5c0f9b0540140368a58d60df11d34d78aced4ed1e51ea1148284eccc2d",
+      "source_fingerprint": "763afa10c9bd9c8b922d993eca7383d8ed0e640b36af2fd5295dda0c3b0c235b",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -3667,7 +3667,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -3687,17 +3687,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetApiV1ExchangeInfo",
@@ -3712,7 +3712,7 @@
       ]
     },
     "hibachi": {
-      "source_fingerprint": "22b7f48decc2a30ccf66c99ad724492d49251e42773f52c7cb1806a521026d0f",
+      "source_fingerprint": "636cf1c38b535d29b40e19deb7f4b2f7fbf499076573cc7f04b9c4da1597cafe",
       "markets": "public",
       "candles": "unknown",
       "note": "No spot support. Synthetic candle routing is not evidence of spot availability.",
@@ -3725,37 +3725,37 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
           "file": "php/hibachi.php",
-          "line": 1856
+          "line": 1855
         },
         {
           "method": "fetch_ohlcv",
           "file": "php/hibachi.php",
-          "line": 1698
+          "line": 1697
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetMarketExchangeInfo",
@@ -3770,7 +3770,7 @@
       ]
     },
     "hitbtc": {
-      "source_fingerprint": "858607f3aaa9e8b4995607256da91433146dcd3a2ffeb37b972a773a1ea7332d",
+      "source_fingerprint": "40dd3e875ab6f20b457d3287e1f1f037814de687a6d8ee667db589e54c09d581",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -3783,7 +3783,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -3803,17 +3803,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetPublicSymbol",
@@ -3838,7 +3838,7 @@
       ]
     },
     "hollaex": {
-      "source_fingerprint": "d8f6e081793476deb03499a6f8993dbc6a7be0ea50623bd7625c8aeb4f1d4b10",
+      "source_fingerprint": "c4255c33fa5ba9843b3cdb0bd5aa360bfbffbff57c809f21027ca0aa71c8095e",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -3851,7 +3851,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -3861,27 +3861,27 @@
         {
           "method": "sign",
           "file": "php/hollaex.php",
-          "line": 2187
+          "line": 2203
         },
         {
           "method": "fetch_ohlcv",
           "file": "php/hollaex.php",
-          "line": 1016
+          "line": 1021
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetConstants",
@@ -3896,7 +3896,7 @@
       ]
     },
     "htx": {
-      "source_fingerprint": "5a467ad7c68944b93ff065f8756fc17efb699d0c40faa8fd831608d71c6ecce1",
+      "source_fingerprint": "83d14419bca8ead46f699e022b9f0e8c62ddab4691fd78c7566be6365fc6ff3d",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -3909,7 +3909,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -3929,17 +3929,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "spotPublicGetV1CommonSymbols",
@@ -3974,7 +3974,7 @@
       ]
     },
     "hyperliquid": {
-      "source_fingerprint": "13865c3464cb0c07e02fb376e8fff788ff7970d1bfad71b4ed0bb3ab8c050195",
+      "source_fingerprint": "5e0a8c51ce3e906b88c9cc1fcb5299852b5130fa72aa70a70413add0489bd7a0",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -3987,7 +3987,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -3997,27 +3997,27 @@
         {
           "method": "sign",
           "file": "php/hyperliquid.php",
-          "line": 6810
+          "line": 6818
         },
         {
           "method": "fetch_ohlcv",
           "file": "php/hyperliquid.php",
-          "line": 1586
+          "line": 1590
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicPostInfo",
@@ -4032,7 +4032,7 @@
       ]
     },
     "independentreserve": {
-      "source_fingerprint": "0acc768b1973fbb4372d0069975be052d0c52defadac72a7d4e88174ec060eed",
+      "source_fingerprint": "9050370cefb40dc582a8a86bb94a6c5f8a8888da046437c5326a38a45694d10d",
       "markets": "public",
       "candles": "unknown",
       "note": "No native OHLCV support.",
@@ -4045,12 +4045,12 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -4060,22 +4060,22 @@
         {
           "method": "fetch_ohlcv",
           "file": "php/Exchange.php",
-          "line": 6001
+          "line": 5907
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetGetValidPrimaryCurrencyCodes",
@@ -4085,7 +4085,7 @@
       ]
     },
     "indodax": {
-      "source_fingerprint": "a9c89571e0e15dad4816e4dd23f54a1e7cd884ec9c84d19b32c8941b9b694fc2",
+      "source_fingerprint": "2e68d2c021cce0ada90769b4096b7eb608b93d79ac2fc4c31029e070af42e85e",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -4098,12 +4098,12 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -4118,17 +4118,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetApiPairs",
@@ -4143,7 +4143,7 @@
       ]
     },
     "interactivebrokers": {
-      "source_fingerprint": "ecfdd287d0a59d490fb006b241f49d17b2dc77bbddbf0f537868310587bad0f4",
+      "source_fingerprint": "336c35e706ff9459f38b2c14785e3eab968eaa0a8fa8dfaa0a5b54d95e0c6280",
       "markets": "unknown",
       "candles": "unknown",
       "note": "Requires a brokerage gateway or OAuth session with additional key files.",
@@ -4161,7 +4161,7 @@
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -4212,7 +4212,7 @@
       "unsupported": true
     },
     "kraken": {
-      "source_fingerprint": "1dd3c481a5a35633ce4dbf3c81576dda4ed2c1f2bfe5509d93c87b918adc3a7c",
+      "source_fingerprint": "85a43fc57a043c83539c2ab519d42422e3ae74ccd94cd00bfbc9370e1c3b80d9",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -4220,62 +4220,62 @@
         {
           "method": "fetch_markets",
           "file": "php/kraken.php",
-          "line": 704
+          "line": 773
         },
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/kraken.php",
-          "line": 910
+          "line": 979
         },
         {
           "method": "sign",
           "file": "php/kraken.php",
-          "line": 3887
+          "line": 4006
         },
         {
           "method": "fetch_ohlcv",
           "file": "php/kraken.php",
-          "line": 1330
+          "line": 1449
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetAssetPairs",
           "file": "php/abstract/kraken.php",
-          "line": 427
+          "line": 541
         },
         {
           "method": "publicGetAssets",
           "file": "php/abstract/kraken.php",
-          "line": 421
+          "line": 535
         },
         {
           "method": "publicGetOHLC",
           "file": "php/abstract/kraken.php",
-          "line": 439
+          "line": 553
         }
       ]
     },
     "krakenfutures": {
-      "source_fingerprint": "78b89e5f1e4e03882d1014b8f4b0a0933ba49734e83012ca9df596c70b9a3b31",
+      "source_fingerprint": "c4b277bf1cac9306c296c62be6643015f5cd5f616938636a9550793e8f8a9f9e",
       "markets": "public",
       "candles": "unknown",
       "note": "No spot support. Synthetic candle routing is not evidence of spot availability.",
@@ -4288,37 +4288,37 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
           "file": "php/krakenfutures.php",
-          "line": 3946
+          "line": 3951
         },
         {
           "method": "fetch_ohlcv",
           "file": "php/krakenfutures.php",
-          "line": 1012
+          "line": 1017
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetInstruments",
@@ -4333,7 +4333,7 @@
       ]
     },
     "kucoin": {
-      "source_fingerprint": "80a8aee19abba99b6e79bd490e426be8efdbc63fd211e056defe987df965deec",
+      "source_fingerprint": "06e7416c6a745f3f8efad3a77db4f9613494d7ac8a6679a82972e88284d77d9b",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -4346,7 +4346,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -4366,17 +4366,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetSymbols",
@@ -4401,7 +4401,7 @@
       ]
     },
     "kucoinfutures": {
-      "source_fingerprint": "b3c3cfd3109e0adbc25029f2bcd2c9154f2d1e0087659a385626633b3f769697",
+      "source_fingerprint": "a4997fadb35c25a423e212ecca467922cdaf48187ad187d1f3b4532b03d228e4",
       "markets": "public",
       "candles": "unknown",
       "note": "No spot support. Synthetic candle routing is not evidence of spot availability.",
@@ -4414,7 +4414,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -4434,17 +4434,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "futuresPublicGetContractsActive",
@@ -4474,7 +4474,7 @@
       ]
     },
     "latoken": {
-      "source_fingerprint": "c4d4df54a75beb8eadfcdf43d4fbaf1f234a97449464b19c5c5481a59eb6e99a",
+      "source_fingerprint": "967f53ee11bfae776365c76f2b07c4778d211a2473d5d2ad4888f7c82e29a6ca",
       "markets": "public",
       "candles": "unknown",
       "note": "No native OHLCV support.",
@@ -4487,7 +4487,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -4502,22 +4502,22 @@
         {
           "method": "fetch_ohlcv",
           "file": "php/Exchange.php",
-          "line": 6001
+          "line": 5907
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetPair",
@@ -4532,7 +4532,7 @@
       ]
     },
     "lbank": {
-      "source_fingerprint": "1bdf8be7f27c73a63496475d848749ea522e994c786eecca7b7295b23706583a",
+      "source_fingerprint": "9f0863fb17a2348a850f740392cdf4af18abb63f121f7db53cd0628b89674397",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -4545,7 +4545,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -4565,17 +4565,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "spotPublicGetAccuracy",
@@ -4600,7 +4600,7 @@
       ]
     },
     "lighter": {
-      "source_fingerprint": "78f0f2cc07403cd62dd3d54a0af5422765cdda0cadfb10e5eb49ec5e29bf5db2",
+      "source_fingerprint": "5d886b21a3041ec5bf9a18a60194375519aabadf1fc161887ebfe3591b00d23d",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -4608,62 +4608,62 @@
         {
           "method": "fetch_markets",
           "file": "php/lighter.php",
-          "line": 1317
+          "line": 1388
         },
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/lighter.php",
-          "line": 1498
+          "line": 1569
         },
         {
           "method": "sign",
           "file": "php/lighter.php",
-          "line": 3618
+          "line": 3686
         },
         {
           "method": "fetch_ohlcv",
           "file": "php/lighter.php",
-          "line": 1843
+          "line": 1914
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetOrderBookDetails",
           "file": "php/abstract/lighter.php",
-          "line": 409
+          "line": 415
         },
         {
           "method": "publicGetAssetDetails",
           "file": "php/abstract/lighter.php",
-          "line": 403
+          "line": 409
         },
         {
           "method": "publicGetCandles",
           "file": "php/abstract/lighter.php",
-          "line": 487
+          "line": 499
         }
       ]
     },
     "luno": {
-      "source_fingerprint": "8fce96805c96e8291df2b6a471b3e788d8c304beba82cbf8e6a1e542812bf7f3",
+      "source_fingerprint": "87a173ecdb7c6b680743bd77707ae0783c302c7f34a081adfa3324fd88a0a8ea",
       "markets": "public",
       "candles": "authentication_required",
       "note": "Exchange markets are public. Candle retrieval requires credentials.",
@@ -4676,7 +4676,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -4696,17 +4696,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "exchangeGetMarkets",
@@ -4716,7 +4716,7 @@
         {
           "method": "check_required_credentials",
           "file": "php/Exchange.php",
-          "line": 7494
+          "line": 7408
         },
         {
           "method": "exchangePrivateGetCandles",
@@ -4726,7 +4726,7 @@
       ]
     },
     "mercado": {
-      "source_fingerprint": "0e99da9f8a16fdb248d509a7b3a9e6db7c7a1c5bfb40ce074680ff60c9d5b62e",
+      "source_fingerprint": "d907fbc518b8060fa34b62e97d4936a4e7dff51cf5949bd0c607b2e525b43e91",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -4739,12 +4739,12 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -4759,17 +4759,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetCoins",
@@ -4784,7 +4784,7 @@
       ]
     },
     "mexc": {
-      "source_fingerprint": "5ffd8f4e4c013ec5224b2c1efe00d672c782083af523767b00f9957dcfb136ee",
+      "source_fingerprint": "5120a45cc0e8ec7f6b446d8b00b3dd33c258b0bf46543a7d0ba9cc69b10a8e28",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -4797,7 +4797,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -4807,7 +4807,7 @@
         {
           "method": "sign",
           "file": "php/mexc.php",
-          "line": 6711
+          "line": 6719
         },
         {
           "method": "fetch_ohlcv",
@@ -4817,17 +4817,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "spotPublicGetExchangeInfo",
@@ -4847,7 +4847,7 @@
       ]
     },
     "modetrade": {
-      "source_fingerprint": "3d9805f0b3ec9591d357e107cbdb85bb3a65803b2467885c0dcf87301488f012",
+      "source_fingerprint": "1ab28f05ef7e69233f2089d6a09e65c9bd8b2a7cf62b549ba868dfbd9c864985",
       "markets": "public",
       "candles": "unknown",
       "note": "No spot support. Synthetic candle routing is not evidence of spot availability.",
@@ -4860,7 +4860,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -4880,17 +4880,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "v1PublicGetPublicInfo",
@@ -4905,7 +4905,7 @@
         {
           "method": "check_required_credentials",
           "file": "php/Exchange.php",
-          "line": 7494
+          "line": 7408
         },
         {
           "method": "v1PrivateGetKline",
@@ -4915,7 +4915,7 @@
       ]
     },
     "mudrex": {
-      "source_fingerprint": "3a3e88ecd04d525ddf9e0e4dfc10786a4f54ae12e968a90968daa6d9219dd695",
+      "source_fingerprint": "e907f6bfa1c64e6e999cc8aa0cf8f4c1d6a6cb394c36f5962e66938d2df90ed1",
       "markets": "authentication_required",
       "candles": "unknown",
       "note": "No spot support. Synthetic candle routing is not evidence of spot availability.",
@@ -4928,12 +4928,12 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -4948,17 +4948,17 @@
         {
           "method": "check_required_credentials",
           "file": "php/Exchange.php",
-          "line": 7494
+          "line": 7408
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "privateGetFutures",
@@ -4968,7 +4968,7 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "marketGetPriceKline",
@@ -4978,7 +4978,7 @@
       ]
     },
     "myokx": {
-      "source_fingerprint": "19254c23a1b6b6e2694e117771ff42b774c4db9ab5948d2272d96292d52ae384",
+      "source_fingerprint": "597ed0015ad3e88725f3c35648eeadcb145845bd76180c9b17145e20199af006",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -4991,7 +4991,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -5011,17 +5011,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetPublicInstruments",
@@ -5046,7 +5046,7 @@
       ]
     },
     "nado": {
-      "source_fingerprint": "db67c120349173f737581ae3ca245021d11e35135041ed83db6171f582979575",
+      "source_fingerprint": "ee17f00bc3179b6d46385532789394f99d64ccbac37610be1b22f03b4eb79691",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -5059,7 +5059,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -5079,17 +5079,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "gatewayPublicGetSymbols",
@@ -5109,7 +5109,7 @@
       ]
     },
     "ndax": {
-      "source_fingerprint": "89b829ee07166acc80a912bd56b0819e78356a22ac0a8b8bbf1753588403d38a",
+      "source_fingerprint": "7a59476348f5a7d00092217f35898f4748cb9c092c34be43b7f1b54d4e8a85b0",
       "markets": "public",
       "candles": "public",
       "note": "Unauthenticated discovery reaches GetProducts and GetInstruments. Spot candles reach GetTickerHistory. The fork changes HTTP 404 handling and decimal parsing after the request. Reviewed the b69fda9 history traits and history-only response checks. They leave these public requests unchanged.",
@@ -5117,42 +5117,42 @@
         {
           "method": "fetch_markets",
           "file": "php/ndax.php",
-          "line": 764
+          "line": 765
         },
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/ndax.php",
-          "line": 690
+          "line": 691
         },
         {
           "method": "sign",
           "file": "php/ndax.php",
-          "line": 2861
+          "line": 2807
         },
         {
           "method": "fetch_ohlcv",
           "file": "php/ndax.php",
-          "line": 1172
+          "line": 1173
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetGetInstruments",
@@ -5172,17 +5172,17 @@
         {
           "method": "parse_json",
           "file": "php/Exchange.php",
-          "line": 2071
+          "line": 2015
         },
         {
           "method": "handle_errors",
           "file": "php/ndax.php",
-          "line": 2940
+          "line": 2886
         }
       ]
     },
     "okx": {
-      "source_fingerprint": "114e4451af5b3f14c904b84b421c087e82ac0291cf0dd850a73af4898c585cac",
+      "source_fingerprint": "e1d4f199a80359c5d40128b9b1d4a488771460a6768d4fa19dcae19e6fff68aa",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -5195,7 +5195,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -5215,17 +5215,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetPublicInstruments",
@@ -5250,7 +5250,7 @@
       ]
     },
     "okxus": {
-      "source_fingerprint": "37eb4f10d15f8e1b77567d3844e0ef8c3af9fb02c0e8fa04336d11d85fd10f7c",
+      "source_fingerprint": "6fea1203761f23c38a4f0eaeedd280d1f85e623c0ffe5ccfee741c2f12a0a9bb",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -5263,7 +5263,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -5283,17 +5283,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetPublicInstruments",
@@ -5318,7 +5318,7 @@
       ]
     },
     "onetrading": {
-      "source_fingerprint": "c2c79007e51c0771ad00f7c9a197014e57778f521e0a76954b56558ed225e3fe",
+      "source_fingerprint": "f94ae591d9614b797fc4a3418b50595879e2d2c9b9eb8ad33194af71622cacc0",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -5331,7 +5331,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -5351,17 +5351,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetInstruments",
@@ -5381,7 +5381,7 @@
       ]
     },
     "p2b": {
-      "source_fingerprint": "760357376394ad7fedb11f0d935a972b763893a03368130fd260d3aa2562765a",
+      "source_fingerprint": "cd0ba28596be51f5a208b2bc33f618252e41bbd64536df0089e98f7e5a079bbd",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -5394,12 +5394,12 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -5414,17 +5414,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetMarkets",
@@ -5439,7 +5439,7 @@
       ]
     },
     "pacifica": {
-      "source_fingerprint": "3209c11c3c5606188de25f1aeff57cfabc402b12737584bcf9dbc98fdb802ffb",
+      "source_fingerprint": "c0eb749544f73b71cd51e7772b13e7cf9aa9fc36539685679b4be898211b02a0",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -5452,12 +5452,12 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -5472,17 +5472,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetInfo",
@@ -5497,7 +5497,7 @@
       ]
     },
     "paradex": {
-      "source_fingerprint": "3b1e6a2f4b1697b2993e09263c5661034a412b6668a81f672b1e8d01647d77f6",
+      "source_fingerprint": "bc900866ebfc5e972924a861627973c9784f29ff5d034165c2ca3cc52d21a983",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -5510,12 +5510,12 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -5530,17 +5530,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetMarkets",
@@ -5555,7 +5555,7 @@
       ]
     },
     "paymium": {
-      "source_fingerprint": "a18cafb2645bf7178934dfd8c80fa4091bf3007bd9ab16a0ea7fb7fea52213b2",
+      "source_fingerprint": "27939baf4fdc1bb8505b3c15c5ea69d8867cb77e9313694fa961dd7cf7dcda27",
       "markets": "public",
       "candles": "unknown",
       "note": "Market discovery returns locally without credentials. No native OHLCV support.",
@@ -5563,17 +5563,17 @@
         {
           "method": "fetch_markets",
           "file": "php/Exchange.php",
-          "line": 2355
+          "line": 2299
         },
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -5583,12 +5583,12 @@
         {
           "method": "fetch_ohlcv",
           "file": "php/Exchange.php",
-          "line": 6001
+          "line": 5907
         }
       ]
     },
     "phemex": {
-      "source_fingerprint": "806d9d44f68e72fdb91cf63742652966a4b013629b7bf261eb9127d0e709fa30",
+      "source_fingerprint": "987fe6b6e5290f9bf917963b5100091ba98342b6e2c416b809454b48e4a5ca37",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -5601,7 +5601,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -5621,17 +5621,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "v2GetPublicProducts",
@@ -5646,7 +5646,7 @@
       ]
     },
     "poloniex": {
-      "source_fingerprint": "1a0979d01ec3f4206b64dad0b196f892eb020a3513dbd1a8b2fabf003d011d04",
+      "source_fingerprint": "f17095390f7f8a6bfcf5c918be1d46789c41923a97c129d4b4031a247cf4f583",
       "markets": "public",
       "candles": "public",
       "note": "Public markets, V2 currencies and spot market candles use the public branch of sign. Swap discovery uses swapPublic.",
@@ -5679,17 +5679,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetMarkets",
@@ -5714,7 +5714,7 @@
       ]
     },
     "polymarket": {
-      "source_fingerprint": "cd77379063ec6e519bfe95b951fba0f85819fdfb3e1cefbe7ad7b96d2c954fb1",
+      "source_fingerprint": "0ac007f06f6b4988bae1b9b0e11602b3e0ec8f77927121f5187f525a4a0dbe2f",
       "markets": "public",
       "candles": "unknown",
       "note": "No spot support. Synthetic candle routing is not evidence of spot availability.",
@@ -5727,7 +5727,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -5747,17 +5747,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetInfoInstruments",
@@ -5772,7 +5772,7 @@
       ]
     },
     "revolutx": {
-      "source_fingerprint": "1009c622a4fd5be72045d82bb9f05b2b4fe2d2887aec1e4055d25a5c874e98aa",
+      "source_fingerprint": "8476c004a2cad306b847fd636b2fd748b97ab4b4ace960b648a20022dcd2eb32",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -5785,7 +5785,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -5805,17 +5805,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGet10PublicConfigurationPairs",
@@ -5835,7 +5835,7 @@
       ]
     },
     "tokocrypto": {
-      "source_fingerprint": "cb3747d6ea880d81209ff5b9086eaeef0fa969cb86be50f101f92ebfed831303",
+      "source_fingerprint": "88d63eecf3bdc455b6ac68ebd28a6997acafb957ae98996ff5f4a4676acb16d0",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -5848,12 +5848,12 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -5868,17 +5868,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetOpenV1CommonSymbols",
@@ -5893,7 +5893,7 @@
       ]
     },
     "toobit": {
-      "source_fingerprint": "acad7b564420ca28d5456166475fcf3ba7f2a169844a4152852ed2dd4e1b196f",
+      "source_fingerprint": "25f16a02bc402d413871d6ec4550c90c9e45613496c53c69819db8bfb324c19f",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -5906,7 +5906,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -5926,17 +5926,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "commonGetApiV1ExchangeInfo",
@@ -5951,7 +5951,7 @@
       ]
     },
     "upbit": {
-      "source_fingerprint": "2d90ca6dfd755703d3a2c0d236ff86e348d9bc4ab04858ca0fe60268aca8c609",
+      "source_fingerprint": "d6a24486e0118b73131e3a5a27e54b44531afb869d4d3010157016bc395fd169",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -5964,12 +5964,12 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -5984,17 +5984,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetMarketAll",
@@ -6019,7 +6019,7 @@
       ]
     },
     "weex": {
-      "source_fingerprint": "7939d8e28170016c056835526e7c9bfe77f0a1de52175290af335a368552ad65",
+      "source_fingerprint": "8ea60f7068f395ac5ca937d428953cd3de81502c2e899155f2a14147c38e2328",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -6032,7 +6032,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -6052,17 +6052,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetApiV3ExchangeInfo",
@@ -6087,7 +6087,7 @@
       ]
     },
     "whitebit": {
-      "source_fingerprint": "4530f98c7c34eac345b5f3bada136646c6e152c59d8f699ba1494c6d028fcb24",
+      "source_fingerprint": "5363bd15dea8331be668b9fe558c065813e98bda36e879ce5ededf6aada5d86f",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -6100,7 +6100,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -6120,17 +6120,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "v4PublicGetMarkets",
@@ -6150,7 +6150,7 @@
       ]
     },
     "woo": {
-      "source_fingerprint": "f446de097e17bd5c43c8a4e516c5730f08f1d6b842320f6b85ecf6822892c693",
+      "source_fingerprint": "d8ffc40dde869223f726fe0ad0835d747aed73da26f7b612fdaae09b46a23a83",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -6163,7 +6163,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -6183,17 +6183,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "v3PublicGetInstruments",
@@ -6213,7 +6213,7 @@
       ]
     },
     "woofipro": {
-      "source_fingerprint": "ede3637a3fb1921ea8c2c9cd1f7a13e67627dbe9256e488cd4e8abedfa392839",
+      "source_fingerprint": "8016cec7645dc441ff4bd297b700ebb6292690ef2fb65953d9d8b3d5c2701436",
       "markets": "public",
       "candles": "unknown",
       "note": "No spot support. Synthetic candle routing is not evidence of spot availability.",
@@ -6226,7 +6226,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -6246,17 +6246,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "v1PublicGetPublicInfo",
@@ -6271,7 +6271,7 @@
         {
           "method": "check_required_credentials",
           "file": "php/Exchange.php",
-          "line": 7494
+          "line": 7408
         },
         {
           "method": "v1PrivateGetKline",
@@ -6281,7 +6281,7 @@
       ]
     },
     "xt": {
-      "source_fingerprint": "f2ed78d4b28f2861df8e7c706ce17433621fe3050f469b54ef5597ed62f88cc1",
+      "source_fingerprint": "0bbce44cb48f0182bc5541fa6d63b5ae62c3907ec29b7ebd378dadbb5dbf42ee",
       "markets": "public",
       "candles": "public",
       "note": "Discovery and the spot candle request reached the HTTP boundary without credentials.",
@@ -6294,7 +6294,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -6314,17 +6314,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicSpotGetSymbol",
@@ -6354,7 +6354,7 @@
       ]
     },
     "zaif": {
-      "source_fingerprint": "c74ca279912c4b12fe33a39eabb7e7aafc4b005277095e0195f0805b0002d0f5",
+      "source_fingerprint": "2c91679685b31bd65ebb6dc0e53043880a350c5d3f6242b6cb312685fc074dfc",
       "markets": "public",
       "candles": "unknown",
       "note": "No native OHLCV support.",
@@ -6367,12 +6367,12 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
           "file": "php/Exchange.php",
-          "line": 2363
+          "line": 2307
         },
         {
           "method": "sign",
@@ -6382,22 +6382,22 @@
         {
           "method": "fetch_ohlcv",
           "file": "php/Exchange.php",
-          "line": 6001
+          "line": 5907
         },
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicGetCurrencyPairsAll",
@@ -6407,7 +6407,7 @@
       ]
     },
     "zebpay": {
-      "source_fingerprint": "aa125a043abce3fe80e8664beede84734a2d6bba8ff14147187be2d6ba02680d",
+      "source_fingerprint": "b06a5bcd7ae284a0559115d4fce5c13eff5e2d9c1b99edef35ed95704eabdfba",
       "markets": "public",
       "candles": "public",
       "note": "Public spot candles require both since and until in milliseconds.",
@@ -6420,7 +6420,7 @@
         {
           "method": "load_markets",
           "file": "php/Exchange.php",
-          "line": 2334
+          "line": 2278
         },
         {
           "method": "fetch_currencies",
@@ -6440,17 +6440,17 @@
         {
           "method": "fetch",
           "file": "php/Exchange.php",
-          "line": 2122
+          "line": 2066
         },
         {
           "method": "fetch2",
           "file": "php/Exchange.php",
-          "line": 7202
+          "line": 7109
         },
         {
           "method": "request",
           "file": "php/Exchange.php",
-          "line": 7266
+          "line": 7173
         },
         {
           "method": "publicSpotGetV2ExExchangeInfo",
