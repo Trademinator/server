@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\ClientMarketController;
 use App\Http\Controllers\Api\V1\ClientRiskFactorController;
 use App\Http\Controllers\Api\V1\CommercialCatalogController;
 use App\Http\Controllers\Api\V1\EmergencyController;
+use App\Http\Controllers\Api\V1\NewsSignalController;
 use App\Http\Controllers\Api\V1\PaperTradingController;
 use App\Http\Controllers\Api\V1\ReplayController;
 use App\Http\Controllers\CommercialPaymentController;
@@ -35,6 +36,7 @@ Route::prefix('v1/client')->middleware(['client-auth'])->group(function (): void
     Route::put('commercial/priority', [ClientCommercialController::class, 'priority']);
     Route::post('commercial/markets/{subscription}/claim', [ClientCommercialController::class, 'claim'])->whereUuid('subscription');
     Route::put('commercial/markets/{market}/state', [ClientCommercialController::class, 'stop'])->whereUuid('market');
+    Route::post('markets/{subscription}/signal-check', NewsSignalController::class)->whereUuid('subscription');
     Route::get('markets/{subscription}/chart', [ClientMarketController::class, 'chart'])->whereUuid('subscription');
     Route::get('markets/{subscription}/replay/history', [ReplayController::class, 'history'])->whereUuid('subscription');
     Route::get('markets/{subscription}/replay/models', [ReplayController::class, 'models'])->whereUuid('subscription');

@@ -22,6 +22,7 @@ final class EffortRouter
     public const SEEDS = [
         'SendQueuedNotifications' => [.1, 10, true], 'SendQueuedMailable' => [.1, 10, true], 'CallQueuedListener' => [1, 15, true],
         'ScheduledMaintenance' => [120, 300, true],
+        'NewsIntakeWork' => [4, 25, true], 'MeasureNewsWindow' => [1, 30, true], 'EvaluateNewsCandidate' => [24, 5, true],
         'AuditCommercialAccount' => [.1, 2, false], 'ProcessCommercialPayment' => [.1, 15, false],
         'ReconcileCommercialFinance' => [2, 90, true], 'RecordMarketSignal' => [.2, 1, false],
         'CollectMarketFeed' => [.5, 8, false], 'SyncMarketCandles' => [1, 12, false],

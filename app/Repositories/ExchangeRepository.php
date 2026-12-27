@@ -6,6 +6,7 @@ use App\Domain\MarketData\CandleTimeframe;
 use App\Domain\MarketData\ExchangeCredentials;
 use App\Domain\MarketData\MarketCatalogException;
 use App\Domain\MarketData\OhlcvNormalizer;
+use App\Domain\News\IntakeCollect;
 use App\Domain\Operations\ProviderBudget;
 use App\Models\Exchange;
 use App\Models\User;
@@ -324,7 +325,10 @@ class ExchangeRepository extends BaseRepository
     public function markets(): array
     {
         try {
-            return $this->ccxtExchange->load_markets();
+            $markets = $this->ccxtExchange->load_markets();
+            IntakeCollect::rememberWebsites($this->ccxtExchange->id, $this->ccxtExchange->currencies ?? []);
+
+            return $markets;
         } catch (\Throwable $error) {
             throw ExchangeCredentials::safeFailure($error);
         }
@@ -396,6 +400,7 @@ class ExchangeRepository extends BaseRepository
         if ($client instanceof ccxt\bitso || $client instanceof ccxt\ndax) {
             try {
                 $currencies = $client->fetch_currencies();
+                IntakeCollect::rememberWebsites($client->id, $currencies);
             } catch (\Throwable) {
                 $currencies = [];
             }
@@ -486,6 +491,16 @@ class ExchangeRepository extends BaseRepository
     public function model(): string
     {
         return Exchange::class;
+    }
+
+    /** Native intervals outside the main ticker enum stay in the sparse News store. */
+    public function fetchNewsPage(string $symbol, string $period, int $from, int $limit): array
+    {
+        if (! isset($this->periods()[$period]) || $limit < 1 || $limit > 22 || $from < 0) {
+            throw new \InvalidArgumentException('Invalid News page.');
+        }
+
+        return $this->tickerRepository->fetch($symbol, $period, $from, $limit, ['paginate' => false]);
     }
 
     public function periods(): array

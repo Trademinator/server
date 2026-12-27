@@ -37,7 +37,7 @@ final class ClientQuota
             $request->is('*/commercial/shutdown') => 'shutdown',
             $request->is('*/entitlements') => 'entitlements',
             $request->is('*/reports') && $request->isMethod('post') => 'report',
-            $request->is('*/replay/infer', '*/replay/hypothetical') => 'inference',
+            $request->is('*/replay/infer', '*/replay/hypothetical', '*/signal-check') => 'inference',
             $request->is('*/paper') && $request->isMethod('post') => 'paper',
             $request->is('*/settings') => 'settings',default => 'general'
         };

@@ -30,6 +30,7 @@ use App\Http\Controllers\Owner\FailedJobController;
 use App\Http\Controllers\Owner\HistoryRecoveryController;
 use App\Http\Controllers\Owner\KnowledgeActionController;
 use App\Http\Controllers\Owner\MarketEventController;
+use App\Http\Controllers\Owner\NewsController;
 use App\Http\Controllers\Owner\PaymentProviderController;
 use App\Http\Controllers\Owner\QueueJobController;
 use App\Http\Controllers\Owner\ReportController;
@@ -235,6 +236,8 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'verified', 'server-
     Route::put('coingecko-mappings/{mapping}', [CoinGeckoMappingController::class, 'update'])->middleware('throttle:12,1,owner-coingecko-write')->name('coingecko-mappings.update');
     Route::delete('coingecko-mappings/{mapping}', [CoinGeckoMappingController::class, 'destroy'])->middleware('throttle:12,1,owner-coingecko-write')->name('coingecko-mappings.destroy');
     Route::get('intelligence/{model}', [ReportController::class, 'model'])->name('intelligence.show');
+    Route::get('news', [NewsController::class, 'index'])->name('news');
+    Route::post('news', [NewsController::class, 'review'])->middleware('throttle:20,1,news-review')->name('news.review');
     Route::get('events', [MarketEventController::class, 'index'])->name('events');
     Route::put('events/{candidate}', [MarketEventController::class, 'update'])->whereUuid('candidate')->name('events.update');
     Route::get('access', [ReportController::class, 'access'])->name('access');

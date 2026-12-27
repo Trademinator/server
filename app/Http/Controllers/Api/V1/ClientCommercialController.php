@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Domain\Commercial\CommercialAccounts;
 use App\Domain\Commercial\CreditWarnings;
 use App\Domain\Commercial\MarketHours;
+use App\Domain\News\NewsChecks;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -46,6 +47,18 @@ final class ClientCommercialController extends Controller
 
         $snapshot = $hours->heartbeat($request->user(), $data['instance_id']);
         $snapshot['coverage'] = app(CreditWarnings::class)->snapshot($request->user(), $data['instance_id'], $snapshot);
+
+        if (is_array($request->input('news'))) {
+            try {
+                $news = app(NewsChecks::class)->appendix($snapshot, $data['instance_id'], $request->input('news'));
+                if ($news !== null) {
+                    $snapshot['meta']['news'] = $news;
+                }
+            } catch (\Throwable $error) {
+                // A news outage must never suppress a commercial or emergency response.
+                report($error);
+            }
+        }
 
         return response()->json(['owner' => $request->user()->isOwner()] + $snapshot);
     }

@@ -2,6 +2,8 @@
 
 namespace App\Domain\Operations;
 
+use App\Domain\News\NewsBudget;
+use App\Domain\News\NewsMetrics;
 use ccxt\Exchange;
 use Psr\Http\Message\RequestInterface;
 use RuntimeException;
@@ -41,7 +43,7 @@ final class ProviderBudget
     // Preserve any configured URL proxy and never retain the URL or credentials.
     public function attach(Exchange $client): Exchange
     {
-        if (! config('platform.distributed')) {
+        if (! config('platform.distributed') && ! NewsBudget::active()) {
             return $client;
         }
         $id = strtolower($client->id);
@@ -57,7 +59,11 @@ final class ProviderBudget
         }
         $proxy = $existing[0] ?? null;
         $client->proxyUrlCallback = function (...$args) use ($id, $proxy) {
-            $this->pace('exchange-'.$id);
+            NewsBudget::consume($id);
+            NewsMetrics::hit('provider');
+            if (config('platform.distributed')) {
+                $this->pace('exchange-'.$id);
+            }
 
             return ! is_string($proxy) && is_callable($proxy) ? $proxy(...$args) : $proxy;
         };

@@ -117,7 +117,7 @@ final readonly class SemanticLabels
         ];
     }
 
-    private function atr(array $past): float
+    public function atr(array $past): float
     {
         if ($past === []) {
             throw new InvalidArgumentException('Outcome volatility requires historical candles.');

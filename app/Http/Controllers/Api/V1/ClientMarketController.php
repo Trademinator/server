@@ -99,14 +99,19 @@ final class ClientMarketController extends Controller
             $signal = app(HypotheticalInference::class)->attach($item, $signal);
         }
 
-        return response()->json(['api_version' => 1, 'market' => [
-            'subscription_id' => $item->getKey(), 'active' => $item->active && ($request->hasHeader('X-Trademinator-Instance') ? ! $item->pending_target : $visible),
+        return response()->json($this->payload($item, $signal, $request->hasHeader('X-Trademinator-Instance') ? ! $item->pending_target : $visible));
+    }
+
+    public function payload(MarketSubscription $item, ?array $signal, bool $visible): array
+    {
+        return ['api_version' => 1, 'market' => [
+            'subscription_id' => $item->getKey(), 'active' => $item->active && $visible,
             'exchange' => ['class' => $item->market->exchange->class, 'name' => $item->market->exchange->name],
             'symbol' => $item->market->symbol, 'tick_size' => $item->market->tick_size,
             'period' => $item->market->feed?->selected_period,
             'settings' => $this->settingsPayload($item->clientSetting),
             'signal' => $signal,
-        ]]);
+        ]];
     }
 
     /** @param list<string>|null $ids */

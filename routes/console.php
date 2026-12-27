@@ -121,8 +121,26 @@ $scheduleArtisan('trademinator:collect-market-context')
 
 // GDELT publishes a new GKG batch roughly every 15 minutes. Poll every
 // fifteen minutes; the collector downloads a ZIP only when lastupdate.txt changes.
-$scheduleArtisan('trademinator:collect-market-events')
-    ->cron('3,18,33,48 * * * *')->onOneServer()->withoutOverlapping(15)->runInBackground();
+if (config('news.mode') === 'off') {
+    $scheduleArtisan('trademinator:collect-market-events')
+        ->cron('3,18,33,48 * * * *')->onOneServer()->withoutOverlapping(15)->runInBackground();
+} else {
+    $scheduleArtisan('trademinator:news-sources discover')->weeklyOn(1, '02:35')->onOneServer()->withoutOverlapping(60)->runInBackground();
+    $scheduleArtisan('trademinator:news-collect live')->everyMinute()->onOneServer()->withoutOverlapping(5)->runInBackground();
+    $scheduleArtisan('trademinator:news-pertinence train')->dailyAt('03:15')->onOneServer()->withoutOverlapping(90)->runInBackground();
+    $scheduleArtisan('trademinator:news-eligibility analyze')->everyMinute()->onOneServer()->withoutOverlapping(5)->runInBackground();
+    $scheduleArtisan('trademinator:news-outcomes acquire')->everyMinute()->onOneServer()->withoutOverlapping(5)->runInBackground();
+    $scheduleArtisan('trademinator:news-outcomes verify')->hourlyAt(44)->onOneServer()->withoutOverlapping(10)->runInBackground();
+    if (in_array(config('news.mode'), ['shadow', 'paper', 'live'], true)) {
+        $scheduleArtisan('trademinator:news-training dispatch')->everyFiveMinutes()->onOneServer()->withoutOverlapping(30)->runInBackground();
+        $scheduleArtisan('trademinator:news-training capture')->everyMinute()->onOneServer()->withoutOverlapping(10)->runInBackground();
+    }
+}
+
+if (config('news.baseline') || config('news.mode') !== 'off') {
+    $scheduleArtisan('trademinator:news-baseline')->everyMinute()->onOneServer()->withoutOverlapping(5)->runInBackground();
+    $scheduleArtisan('trademinator:news-readiness --snapshot')->everyFifteenMinutes()->onOneServer()->withoutOverlapping(15)->runInBackground();
+}
 
 // Reconcile missing feature requests; live candle collection also requests updates.
 $scheduleArtisan('trademinator:dispatch-market-features')

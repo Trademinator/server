@@ -19,6 +19,7 @@ final class QueuePayload
     private ?array $current = null;
 
     private const JOBS = [
+        'EvaluateNewsCandidate', 'NewsIntakeWork', 'MeasureNewsWindow',
         'CollectMarketFeed', 'BuildMarketFeatures', 'BuildOwnerDatasetSnapshot',
         'TrainMarketIntelligence', 'TrainIntelligenceTournament', 'RunTournamentShadow', 'EvaluateTournamentStep', 'PublishTournamentShadow', 'RunFairShadow',
         'AnalyzeMarketAutoLabels', 'BackfillMarketHistory', 'RebuildBackfilledIntelligence',

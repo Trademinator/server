@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Domain\News\NewsMetrics;
 use App\Domain\Operations\AccessStatistics;
 use App\Domain\Operations\ActionContext;
 use App\Domain\Operations\ActionLog;
@@ -74,6 +75,7 @@ class OperationsServiceProvider extends ServiceProvider
         // Do not trust forwarded client-address headers unless proxy mode is explicitly enabled.
         TrustProxies::at($reverseProxyEnabled ? $trustedProxies : []);
         TrustProxies::withHeaders(Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO | Request::HEADER_X_FORWARDED_PORT);
+        NewsMetrics::watch();
         $this->observeRequests();
         $this->observeCommands();
         $this->observeJobs();
