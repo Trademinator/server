@@ -154,7 +154,7 @@ final class ScheduledEvents
     public function calendar(string $marketId): array
     {
         $now = now()->timestamp;
-        $heads = DB::table('scheduled_revisions')->where('current', true)->where('known', '<=', $now)->where(fn ($q) => $q->whereNull('end')->orWhere('end', '>=', $now - 86400))->orderByRaw('case when scheduled_revisions.start >= ? then 0 else 1 end', [$now])->orderBy('start')->limit(150)->get();
+        $heads = DB::table('scheduled_revisions')->where('current', true)->where('known', '<=', $now)->where(fn ($q) => $q->whereNull('end')->orWhere('end', '>=', $now - 86400))->orderByRaw('case when scheduled_revisions.start >= ? then 0 else 1 end', [$now])->orderBy('start')->limit(500)->get();
         if ($heads->isEmpty()) {
             return [];
         }

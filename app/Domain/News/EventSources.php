@@ -42,6 +42,11 @@ final class EventSources
         }
         foreach (config('scheduled.feeds') + array_fill_keys(config('scheduled.discovery'), 'discovery') as $url => $kind) {
             try {
+                if ($url === BlsCalendar::URL) {
+                    $status[$url] = app(BlsCalendar::class)->collect($this->fetch(...), $this->calendar(...));
+
+                    continue;
+                }
                 $body = $this->fetch($url);
                 $rows = match ($kind) {
                     'fed' => $this->fed($body, $url),
