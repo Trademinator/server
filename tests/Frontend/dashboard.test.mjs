@@ -1,7 +1,7 @@
 import { chartTimeOptions, formatTimestamp, subscribeTimeDisplay, configureTimeDisplay, setTimeMode } from '../../resources/js/components/time-display.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { humanMarkers, signalMarkers, actionDecisionMarkers, outcomeSegments } from '../../resources/js/components/dashboard.js';
+import { humanMarkers, signalMarkers, actionDecisionMarkers, outcomeSegments, newsMarkers, newsTooltipText, mergeNewsMarkers } from '../../resources/js/components/dashboard.js';
 import { historyPanDirection, mergeCandleHistory } from '../../resources/js/components/candlestick-history.js';
 import { chartData, formatPrice } from '../../resources/js/components/market-review-chart.js';
 
@@ -65,35 +65,78 @@ test('uses the same directional edge rule as Candle Training and preserves exist
     assert.equal(newer.added, 1);
 });
 
-async function harness() {
+test('news markers follow the current period signal, preserve source distinction and skip missing bars', () => {
+    const entry = { id: 'first', time: 60, action: 'sell', source: 'prediction', mode: 'shadow', period: '1h', title: 'News',
+        evaluations: [{ period: '1h', action: 'sell', source: 'prediction', mode: 'shadow' },
+            { period: '4h', action: 'hold', source: 'measured' }, { period: '1d', action: 'buy', source: 'measured' }] };
+    const marks = newsMarkers({ series, news_markers: [entry,
+        { id: 'second', time: 120, action: 'buy', source: 'measured' },
+        { id: 'third', time: 240, action: 'hold', source: 'measured' },
+        { id: 'missing', time: 999, action: 'buy' }] });
+    assert.deepEqual(marks.map(({ id, position, color, text }) => ({ id, position, color, text })), [
+        { id: 'news-first', position: 'aboveBar', color: '#c33e50', text: '▤' },
+        { id: 'news-second', position: 'belowBar', color: '#087b6b', text: '▤ M' },
+        { id: 'news-third', position: 'aboveBar', color: '#64748b', text: '▤ M' },
+    ]);
+    assert.match(newsTooltipText(entry), /1h – sell \(prediction · shadow · research\)/);
+    assert.match(newsTooltipText(entry), /1d – buy \(measured T1\)/);
+    assert.doesNotMatch(newsTooltipText(entry), /4h/);
+    assert.match(newsTooltipText({ ...entry, evaluations: [] }), /No directional evaluations/);
+    assert.deepEqual(mergeNewsMarkers([entry], [{ ...entry, action: 'buy' }]).map(item => item.action), ['buy']);
+});
+
+async function harness(news = []) {
     const { readFileSync } = await import('node:fs');
     const { runInNewContext } = await import('node:vm');
     const source = readFileSync(new URL('../../resources/js/components/dashboard.js', import.meta.url), 'utf8')
         .replace(/^import .*;\n/gm, '').replaceAll('export ', '').replace("await import('lightweight-charts')", 'await loadChartLibrary()');
     const elements = new Map();
-    const root = { dataset: { chart: JSON.stringify({ series, signals: [], period: '1m', checked_at_ms: 300000, stale: false }),
+    const root = { dataset: { chart: JSON.stringify({ series, signals: [{ id: 'signal', source_time: 60, action: 'sell', reason: 'supported' }], news_markers: news, period: '1m', checked_at_ms: 300000, stale: false }),
         subscription: 'own-subscription', url: '/chart', tickSize: '0.01' },
         querySelector(selector) {
-            if (!elements.has(selector)) elements.set(selector, { checked: true, hidden: false, disabled: false, textContent: '', listeners: {},
+            if (!elements.has(selector)) elements.set(selector, { checked: true, hidden: false, disabled: false, textContent: '', listeners: {}, style: {}, clientWidth: 600, clientHeight: 390, offsetWidth: 150, offsetHeight: 80,
                 addEventListener(name, callback) { this.listeners[name] = callback; }, removeEventListener(name) { delete this.listeners[name]; } });
             return elements.get(selector);
         } };
     const states = [];
+    let markerState = [], crosshair, click;
     const chart = { addSeries() { const state = { data: [] }; states.push(state); return { setData(data) { state.data = data; } }; },
-        panes: () => [{}, { setHeight() {} }], subscribeCrosshairMove() {}, applyOptions() {}, remove() {},
+        panes: () => [{}, { setHeight() {} }], subscribeCrosshairMove(fn) { crosshair = fn; }, subscribeClick(fn) { click = fn; }, applyOptions() {}, remove() {},
         timeScale: () => ({ fitContent() {}, getVisibleLogicalRange: () => null, setVisibleLogicalRange() {} }) };
     let response = { ok: true, json: async () => ({ subscription_id: 'own-subscription', chart: JSON.parse(root.dataset.chart) }) };
     let scheduled = 0;
     const context = { chartTimeOptions, formatTimestamp, subscribeTimeDisplay, chartData, formatPrice, historyPanDirection, mergeCandleHistory, Intl, Math, Number, JSON, Date, Array, Error, AbortController,
-        loadChartLibrary: async () => ({ createChart: () => chart, createSeriesMarkers: () => ({ setMarkers() {} }) }),
+        loadChartLibrary: async () => ({ createChart: () => chart, createSeriesMarkers: () => ({ setMarkers(items) { markerState = items; } }) }),
         document: { hidden: false, documentElement: { classList: { contains: () => false } }, addEventListener() {}, removeEventListener() {} },
         window: { addEventListener() {}, removeEventListener() {} }, MutationObserver: class { observe() {} disconnect() {} },
         setTimeout() { return ++scheduled; }, clearTimeout() {}, fetch: async () => response };
     runInNewContext(source, context);
     const dispose = await context.mountDashboardChart(root);
-    return { elements, states, dispose, setResponse(value) { response = value; },
+    return { elements, states, dispose, markers: () => markerState, hover: event => crosshair(event), click: event => click(event), setResponse(value) { response = value; },
         refresh: () => elements.get('[data-refresh]').listeners.click(), scheduled: () => scheduled };
 }
+
+test('news overlay stacks after Server markers and opens on hover or click, then hides independently', async () => {
+    const entry = { id: 'a', time: 60, action: 'sell', source: 'measured', period: '1h', title: 'Test event',
+        evaluations: [{ period: '1h', action: 'sell', source: 'measured' }] };
+    const view = await harness([entry]);
+    assert.equal(view.markers().at(-1).id, 'news-a');
+    const tooltip = view.elements.get('[data-news-tooltip]');
+    const hit = { hoveredInfo: { objectId: 'news-a' }, point: { x: 20, y: 30 }, time: 60 };
+    view.hover(hit);
+    assert.equal(tooltip.hidden, false);
+    assert.match(tooltip.textContent, /1h – sell/);
+    view.click(hit);
+    view.hover({});
+    assert.equal(tooltip.hidden, false);
+    const checkbox = view.elements.get('[data-news-intelligence]');
+    checkbox.checked = false;
+    checkbox.listeners.change();
+    assert.equal(tooltip.hidden, true);
+    assert.equal(view.markers().some(marker => marker.id === 'news-a'), false);
+    assert.equal(view.markers().some(marker => marker.id === 'signal'), true);
+    view.dispose();
+});
 
 test('refreshes safely, retains the previous chart during outages and clears it after subscription revocation', async () => {
     const view = await harness();

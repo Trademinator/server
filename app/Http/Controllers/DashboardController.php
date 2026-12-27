@@ -42,7 +42,6 @@ final class DashboardController extends Controller
             $subscription = $data['details']['subscription'];
             $chart = $data['details']['chart'];
             $data['details']['chart']['client_events'] = $this->clientEvents($clientActivity, $user, $subscription, $chart);
-            $data['details']['client_reports'] = $clientActivity->latestBySignal($user, $subscription, $data['details']['history']);
         }
         $user->forceFill(['dashboard_seen_at_ms' => $now])->save();
 
@@ -90,6 +89,8 @@ final class DashboardController extends Controller
             $page['human_labels'] = [];
             $page['client_events'] = [];
         }
+
+        $page['news_markers'] = $dashboard->newsMarkers($item->market, $page);
 
         return response()->json(['subscription_id' => $item->getKey(), 'symbol' => $item->market->symbol, 'chart' => $page])
             ->header('Cache-Control', 'private, no-store');

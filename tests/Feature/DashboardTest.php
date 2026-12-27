@@ -62,7 +62,7 @@ it('requires verification and scopes dashboard charts to active subscriptions of
     $this->get('/dashboard')->assertOk()->assertDontSee('BTC/USD')->assertDontSee('privateExchange');
     $this->actingAs($owner)->get('/dashboard')->assertOk()->assertSee('BTC/USD')->assertSee('Waiting for evidence')
         ->assertSee('aria-label="Outcome KNN: Ready · Informational"', false)->assertSee('Action KNN: Not ready')
-        ->assertSee('does not enable trading')->assertSee('Unknown')->assertSee('&lt;script&gt;', false)
+        ->assertSee('does not enable trading')->assertDontSee('Recorded signal journal')->assertSee('&lt;script&gt;', false)
         ->assertDontSee('<script>privateExchange()</script>', false)->assertHeader('Cache-Control', 'no-store, private');
     $this->getJson($url)->assertOk()->assertJsonPath('subscription_id', $sub->getKey());
     $sub->update(['active' => false]);

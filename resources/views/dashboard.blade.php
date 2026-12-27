@@ -105,12 +105,13 @@
                     :data-subscription="$selected->getKey()"
                     :data-chart="json_encode($chart, JSON_THROW_ON_ERROR)"
                     :data-tick-size="$market->tick_size"
-                    :aria-label="$market->symbol.' price history with recorded Server decisions, Client activity, and my Action Training labels'"
-                    legend="Closed exchange candles with recorded Server decisions and Client reports.">
-                    <noscript><p>Enable JavaScript for the interactive chart. Recent candle values and the signal journal remain available.</p></noscript>
+                    :aria-label="$market->symbol.' price history with recorded Server decisions, Client activity, news intelligence, and my Action Training labels'"
+                    legend="Closed exchange candles with recorded Server decisions, news intelligence and Client reports.">
+                    <noscript><p>Enable JavaScript for the interactive chart. Recent candle values remain available.</p></noscript>
                 </x-market-decision-chart>
                 <p class="guide-help">Server: ↑ BUY · ↓ SELL. HOLD and abstentions are hidden. Optional blue Action proposals and blue Outcome observation lines are disabled by default. Client: C BUY/C SELL decisions and FILL markers include reported fill price. Client reports are shown only when the authenticated user submitted them.</p>
-                <p class="guide-help">Server decisions are attached to the evaluated candle; actual recording times remain in the journal. Outcome lines connect observed closes across H later candles after the endpoint closes, not predicted target prices. No past decisions are synthesized.</p>
+                <p class="guide-help">Server decisions are attached to the evaluated candle; recording times are separate from candle times. Outcome lines connect observed closes across H later candles after the endpoint closes, not predicted target prices. No past decisions are synthesized.</p>
+                <p class="guide-help">News: green BUY · red SELL · grey HOLD. ▤ Recorded prediction · ▤ M measured T1 outcome. Hover or select a marker for non-overlapping directional evaluations by period.</p>
                 <p class="guide-help">TradingView Lightweight Charts™ · <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView</a> · Market data collected by Trademinator.</p>
                 <details class="mt-3"><summary>Recent closed candle values</summary><div class="dashboard-table-wrap"><table><thead><tr><th>Open time (<x-timezone-label />)</th><th>Open</th><th>High</th><th>Low</th><th>Close</th><th>Volume</th></tr></thead><tbody>
                     @forelse (array_reverse(array_slice($chart['series'], -10)) as $candle)<tr><td><x-display-time :value="$candle['time'] * 1000" unit="milliseconds" /></td><td>{{ $number($candle['open'], 8) }}</td><td>{{ $number($candle['high'], 8) }}</td><td>{{ $number($candle['low'], 8) }}</td><td>{{ $number($candle['close'], 8) }}</td><td>{{ $number($candle['volume'], 8) }}</td></tr>@empty<tr><td colspan="6">No closed candles yet.</td></tr>@endforelse
@@ -152,26 +153,6 @@
                     <div class="guide-notice mt-4"><strong>{{ \App\Domain\Intelligence\SignalJournal::label($details['signal']->action, $details['signal']->reason) }}</strong> · {{ \App\Domain\Intelligence\SignalJournal::explain($details['signal']->reason) }}
                         @if (\App\Domain\Intelligence\SignalJournal::hasDecision($details['signal']->action, $details['signal']->reason))<p>Confidence score: {{ $number(($details['signal']->payload['confidence'] ?? 0) * 100, 1) }}%. Confidence is an evidence score, not a probability of profit.</p><x-algorithm-prediction-evidence :signal="$details['signal']->payload" :report="$details['report']" compact />@endif</div>
                 @else<p class="guide-notice mt-4">No current recorded signal is available. Collection and the scheduled signal recorder must run before a fresh observation appears.</p>@endif
-            </section>
-            <section class="guide-panel" aria-labelledby="journal-title"><h2 id="journal-title">Recorded signal journal · {{ $market->symbol }}</h2><p>Latest 20 Server observations with any Client reports linked to the exact immutable signal. No report means Unknown.</p>
-                <div class="dashboard-table-wrap"><table><thead><tr><th>Recorded (<x-timezone-label />)</th><th>Server decision</th><th>Explanation and evidence</th><th>Client execution</th></tr></thead><tbody>
-                    @forelse ($details['history'] as $signal)
-                        @php($reports = $details['client_reports']->get($signal->getKey(), collect()))
-                        @php($latestReport = $reports->last())
-                        <tr><td><x-display-time :value="$signal->recorded_at_ms" unit="milliseconds" /></td><td>{{ \App\Domain\Intelligence\SignalJournal::label($signal->action, $signal->reason) }}</td><td>{{ \App\Domain\Intelligence\SignalJournal::explain($signal->reason) }}<details><summary>Trace this observation</summary><p>Source candle closed: <x-display-time :value="$signal->decision_at_ms" unit="milliseconds" /><br>Period: {{ $signal->period }}<br>Model: {{ $signal->model_id ?? 'None' }}<br>Signal: {{ $signal->getKey() }}<br>Horizon: {{ $signal->payload['horizon_candles'] ?? 'Unknown' }} candles<br>Confidence score: {{ \App\Domain\Intelligence\SignalJournal::hasDecision($signal->action, $signal->reason) ? $number(($signal->payload['confidence'] ?? 0) * 100, 1).'%' : 'Not supported' }}</p><x-algorithm-prediction-evidence :signal="$signal->payload" /></details></td><td>
-                            @if ($latestReport)
-                                <strong>{{ strtoupper($latestReport->event) }}@if($latestReport->side) · {{ strtoupper($latestReport->side) }}@endif</strong><br>
-                                <span><x-display-time :value="$latestReport->occurred_at_ms" unit="milliseconds" /></span>
-                                @if ($latestReport->event === 'fill')<br><span>Price {{ $number($latestReport->price, 8) }} · Qty {{ $number($latestReport->quantity, 8) }}</span>@endif
-                                @if ($latestReport->reason)<br><span>{{ $latestReport->reason }}</span>@endif
-                                @if ($latestReport->protective)<br><span>Protective / exit report</span>@endif
-                                @if ($reports->count() > 1)<details><summary>{{ $reports->count() }} Client reports</summary>@foreach($reports as $report)<p>{{ strtoupper($report->event) }} · <x-display-time :value="$report->occurred_at_ms" unit="milliseconds" />@if($report->price) · {{ $number($report->price, 8) }}@endif</p>@endforeach</details>@endif
-                            @else
-                                Unknown
-                            @endif
-                        </td></tr>
-                    @empty<tr><td colspan="4">No signals recorded yet. History starts when the signal recorder runs; past decisions are not invented.</td></tr>@endforelse
-                </tbody></table></div>
             </section>
         @endif
         <div class="grid gap-5 lg:grid-cols-2">

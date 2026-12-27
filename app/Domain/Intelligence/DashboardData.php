@@ -11,6 +11,7 @@ use App\Domain\MarketData\MarketCatalog;
 use App\Domain\MarketData\MarketCatalogException;
 use App\Domain\MarketData\MarketChart;
 use App\Domain\MarketSuggestions\MarketDiscovery;
+use App\Domain\News\NewsChart;
 use App\Models\HumanCandleLabel;
 use App\Models\Market;
 use App\Models\MarketSignal;
@@ -25,7 +26,7 @@ final class DashboardData
 {
     public function __construct(private MarketChart $charts, private IntelligenceReadiness $readiness,
         private CandleTimeframe $timeframe, private MarketDiscovery $discovery, private CoinGeckoReadiness $contextReadiness,
-        private SignalFreshness $freshness, private ModelStore $models) {}
+        private SignalFreshness $freshness, private ModelStore $models, private NewsChart $news) {}
 
     public function subscriptions(User $user): Builder
     {
@@ -104,7 +105,14 @@ final class DashboardData
         $chart['human_labels'] = $first === null || $last === null
             ? [] : $this->humanLabels($user, $market, $first * 1000, $last * 1000);
 
+        $chart['news_markers'] = $this->newsMarkers($market, $chart);
+
         return $chart;
+    }
+
+    public function newsMarkers(Market $market, array $chart): array
+    {
+        return $this->news->forSeries($market, $chart['period'], $chart['series']);
     }
 
     public function humanLabels(User $user, Market $market, int $fromMs, int $toMs): array
@@ -213,9 +221,7 @@ final class DashboardData
             $details = ['subscription' => $selected, 'report' => $report, 'signal' => $signal, 'signal_fresh' => $fresh,
                 'training_report' => $trainingReport,
                 'coingecko' => $this->contextReadiness->forMarkets([$market])->get($this->key($market)),
-                'progress' => $progress, 'chart' => $this->chart($user, $market),
-                'history' => MarketSignal::query()->where('market_id', $market->getKey())
-                    ->orderByDesc('recorded_at_ms')->orderByDesc('market_signal_id')->limit(20)->get()];
+                'progress' => $progress, 'chart' => $this->chart($user, $market)];
         }
         $overlap = $cards->groupBy(fn (array $card): string => explode('/', $card['subscription']->market->symbol)[0])
             ->filter(fn ($group): bool => $group->count() > 1)->map->count();

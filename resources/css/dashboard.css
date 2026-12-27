@@ -35,6 +35,12 @@ button.dashboard-stat[hidden] { display: none; }
 .dashboard-link { text-decoration: underline; font-weight: 650; }
 .dashboard-page button:disabled { opacity: .55; cursor: wait; }
 .dashboard-chart { width: 100%; height: 390px; }
+.dashboard-chart-wrap { position: relative; }
+.dashboard-news-tooltip { position: absolute; z-index: 5; max-width: min(300px, 100%); max-height: 95%; overflow: auto;
+    padding: 10px 12px; border: 1px solid #ccd7e1; border-radius: 8px; background: #fff; color: #172c43;
+    font-size: .85rem; white-space: pre-line; overflow-wrap: anywhere; box-shadow: 0 3px 12px #172c4326; pointer-events: none; }
+.dashboard-news-tooltip[hidden] { display: none; }
+.dark .dashboard-news-tooltip { background: #111827; border-color: #516174; color: #e5edf5; }
 .dashboard-attention > summary { cursor: pointer; }
 .dashboard-attention > summary h2 { display: inline; font-size: 1.15rem; font-weight: 750; }
 .dashboard-attention-row { display: flex; flex-direction: column; gap: 4px; padding: 12px 0; border-bottom: 1px solid #ccd7e1; }

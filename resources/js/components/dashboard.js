@@ -220,6 +220,41 @@ export function clientMarkers(chart, tickSize = 0.00000001) {
     }).sort((a, b) => a.time - b.time);
 }
 
+// Text-only markers use the chart's own stacking and hit-testing. A monochrome
+// news/document glyph preserves the signal colour even on emoji-capable systems.
+export function newsMarkers(chart) {
+    const candles = new Set((chart.series ?? []).map(row => Number(row.time)));
+    return (chart.news_markers ?? []).flatMap(entry => {
+        const time = Number(entry.time);
+        const action = entry.action;
+        if (!candles.has(time) || !['buy', 'sell', 'hold'].includes(action)) return [];
+        return [{
+            id: 'news-' + entry.id, time,
+            position: action === 'buy' ? 'belowBar' : 'aboveBar',
+            color: action === 'buy' ? '#087b6b' : action === 'sell' ? '#c33e50' : '#64748b',
+            shape: 'square', size: 0,
+            text: entry.source === 'measured' ? '▤ M' : '▤',
+        }];
+    });
+}
+
+export function newsTooltipText(entry) {
+    const source = item => item.source === 'measured' ? 'measured T1'
+        : 'prediction' + (item.mode ? ' · ' + item.mode : '') + (item.qualified ? '' : ' · research');
+    const directions = (entry.evaluations ?? []).filter(item => ['buy', 'sell'].includes(item.action));
+    return [
+        entry.title || 'News intelligence',
+        'Current ' + entry.period + ' · ' + source(entry),
+        ...directions.map(item => item.period + ' – ' + item.action + ' (' + source(item) + ')'),
+        ...(directions.length ? [] : ['No directional evaluations.']),
+    ].join('\n');
+}
+
+export function mergeNewsMarkers(current = [], incoming = []) {
+    return [...new Map([...current, ...incoming].map(item => [item.id, item])).values()]
+        .sort((a, b) => Number(a.time) - Number(b.time));
+}
+
 export async function mountDashboardChart(root) {
     const canvas = root.querySelector('[data-canvas]');
     const status = root.querySelector('[data-status]');
@@ -234,10 +269,13 @@ export async function mountDashboardChart(root) {
     const showAction = root.querySelector('[data-action-decisions]');
     const showOutcome = root.querySelector('[data-outcome-decisions]');
     const showClient = root.querySelector('[data-client-activity]');
+    const showNews = root.querySelector('[data-news-intelligence]');
+    const newsTooltip = root.querySelector('[data-news-tooltip]');
     const automatic = root.querySelector('[data-auto]');
     let data = JSON.parse(root.dataset.chart);
     data.human_labels ??= [];
     data.client_events ??= [];
+    data.news_markers ??= [];
     data.has_older ??= false;
     data.has_newer ??= false;
 
@@ -263,14 +301,52 @@ export async function mountDashboardChart(root) {
     }])).values()].sort((a, b) => a.time - b.time);
     const mergeClient = (current = [], incoming = []) => [...new Map([...current, ...incoming].map(item => [item.id, item])).values()]
         .sort((a, b) => Number(a.occurred_at_ms) - Number(b.occurred_at_ms));
+    let pinnedNewsId = null;
+    const hideNewsTooltip = () => {
+        pinnedNewsId = null;
+        if (newsTooltip) {
+            newsTooltip.hidden = true;
+            newsTooltip.textContent = '';
+        }
+    };
+    const showNewsTooltip = (event, clicked = false) => {
+        if (!newsTooltip || !showNews?.checked) return;
+        const id = event.hoveredInfo?.objectId ?? event.hoveredObjectId;
+        const entry = typeof id === 'string' && id.startsWith('news-')
+            ? data.news_markers.find(item => 'news-' + item.id === id) : null;
+        if (!entry || !event.point) {
+            if (clicked || !pinnedNewsId) hideNewsTooltip();
+            return;
+        }
+        if (clicked && pinnedNewsId === id) {
+            hideNewsTooltip();
+            return;
+        }
+        if (pinnedNewsId && !clicked) return;
+        if (clicked) pinnedNewsId = id;
+        newsTooltip.textContent = newsTooltipText(entry);
+        newsTooltip.hidden = false;
+        const width = newsTooltip.offsetWidth, height = newsTooltip.offsetHeight;
+        const x = Math.max(0, Math.min(event.point.x + 12, canvas.clientWidth - width));
+        const preferredY = event.point.y + 12 + height <= canvas.clientHeight
+            ? event.point.y + 12 : event.point.y - height - 12;
+        const y = Math.max(0, Math.min(preferredY, canvas.clientHeight - height));
+        newsTooltip.style.left = x + 'px';
+        newsTooltip.style.top = y + 'px';
+    };
+    const newsClick = event => showNewsTooltip(event, true);
     const updateMarkers = () => {
         if (!markers) return;
+        hideNewsTooltip();
         markers.setMarkers([
             ...(showMarkers?.checked ? signalMarkers(data) : []),
             ...(showAction?.checked ? actionDecisionMarkers(data) : []),
             ...(showHuman?.checked ? humanMarkers(data) : []),
             ...(showClient?.checked ? clientMarkers(data, tickSize) : []),
-        ].sort((a, b) => Number(a.time) - Number(b.time) || String(a.id).localeCompare(String(b.id))));
+            ...(showNews?.checked ? newsMarkers(data) : []),
+        ].sort((a, b) => Number(a.time) - Number(b.time)
+            || Number(String(a.id).startsWith('news-')) - Number(String(b.id).startsWith('news-'))
+            || String(a.id).localeCompare(String(b.id))));
     };
     const updateOutcomes = () => {
         if (!chart || !price) return;
@@ -345,6 +421,8 @@ export async function mountDashboardChart(root) {
                 data.signals = [];
                 data.human_labels = [];
                 data.client_events = [];
+                data.news_markers = [];
+                hideNewsTooltip();
                 price.setData([]);
                 volume.setData([]);
                 markers.setMarkers([]);
@@ -361,6 +439,7 @@ export async function mountDashboardChart(root) {
             data = result.chart;
             data.human_labels ??= [];
             data.client_events ??= [];
+            data.news_markers ??= [];
             data.has_older ??= false;
             data.has_newer ??= false;
             historyCeilingMs = Number(data.last_closed_at_ms) || null;
@@ -395,6 +474,7 @@ export async function mountDashboardChart(root) {
                 signals: page.signals,
                 human_labels: page.human_labels,
                 client_events: page.client_events,
+                news_markers: page.news_markers ?? [],
                 stale: data.stale,
                 last_closed_at_ms: historyCeilingMs,
             };
@@ -409,6 +489,7 @@ export async function mountDashboardChart(root) {
         data.signals = mergeSignals(data.signals, page.signals);
         data.human_labels = mergeHuman(data.human_labels, page.human_labels);
         data.client_events = mergeClient(data.client_events, page.client_events);
+        data.news_markers = mergeNewsMarkers(data.news_markers, page.news_markers);
         data.gaps = Math.max(Number(data.gaps ?? 0), Number(page.gaps ?? 0));
         data.invalid_candles = Number(data.invalid_candles ?? 0) + Number(page.invalid_candles ?? 0);
         if (direction === 'older') data.has_older = page.has_older === true && merged.added > 0;
@@ -484,6 +565,7 @@ export async function mountDashboardChart(root) {
 
     const retryHistory = () => loadHistory(retryDirection);
     const onVisibleRangeChange = range => {
+        hideNewsTooltip();
         clearTimeout(historyTimer);
         const previousRange = lastVisibleRange;
         lastVisibleRange = range;
@@ -511,6 +593,8 @@ export async function mountDashboardChart(root) {
         unsubscribeTime?.();
         observer?.disconnect();
         chart?.timeScale().unsubscribeVisibleLogicalRangeChange?.(onVisibleRangeChange);
+        chart?.unsubscribeClick?.(newsClick);
+        hideNewsTooltip();
         chart?.remove();
         refreshButton.removeEventListener('click', manualRefresh);
         fitButton.removeEventListener('click', fit);
@@ -521,6 +605,7 @@ export async function mountDashboardChart(root) {
         showOutcome?.removeEventListener('change', updateOutcomes);
         showHuman?.removeEventListener('change', updateMarkers);
         showClient?.removeEventListener('change', updateMarkers);
+        showNews?.removeEventListener('change', updateMarkers);
         automatic.removeEventListener('change', schedule);
         canvas.removeEventListener('wheel', onInteraction);
         canvas.removeEventListener('pointerdown', onInteraction);
@@ -546,10 +631,13 @@ export async function mountDashboardChart(root) {
             const candle = inspectedCandle;
             if (candle) legend.textContent = `${formatTimestamp(candle.time * 1000, { precision: 'minutes' })} · O ${formatPrice(candle.open, tickSize)} H ${formatPrice(candle.high, tickSize)} L ${formatPrice(candle.low, tickSize)} C ${formatPrice(candle.close, tickSize)}`;
         };
-        chart.subscribeCrosshairMove(({ time }) => {
+        chart.subscribeCrosshairMove(event => {
+            showNewsTooltip(event);
+            const { time } = event;
             inspectedCandle = data.series.find(row => row.time === time) ?? inspectedCandle;
             renderLegend();
         });
+        chart.subscribeClick?.(newsClick);
         const renderTime = () => {
             chart.applyOptions(chartTimeOptions());
             renderLegend();
@@ -573,13 +661,14 @@ export async function mountDashboardChart(root) {
         showOutcome?.addEventListener('change', updateOutcomes);
         showHuman?.addEventListener('change', updateMarkers);
         showClient?.addEventListener('change', updateMarkers);
+        showNews?.addEventListener('change', updateMarkers);
         automatic.addEventListener('change', schedule);
         document.addEventListener('visibilitychange', visibility);
         schedule();
     } catch {
         dispose();
         canvas.hidden = true;
-        status.textContent = 'The chart could not load. The candle table and recorded signal journal remain available.';
+        status.textContent = 'The chart could not load. The candle table remains available.';
     }
 
     return dispose;
