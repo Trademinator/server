@@ -1,2 +1,4 @@
 storage/logs/*.log
 .env
+storage/logs/*.gz
+storage/logs/*.log-*

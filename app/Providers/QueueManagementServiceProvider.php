@@ -120,7 +120,12 @@ class QueueManagementServiceProvider extends ServiceProvider
             }
         });
         Event::listen(JobTimedOut::class, fn (JobTimedOut $event) => app(EffortRouter::class)->finish($event));
-        Event::listen(Looping::class, fn () => app(WorkerRegistry::class)->guard(true));
+        Event::listen(Looping::class, function (): void {
+            app(WorkerRegistry::class)->guard(true);
+            // Pop exceptions are retried by Laravel. A stale process must exit
+            // outside that retry loop before it can reserve another job.
+            app(PlatformRelease::class)->guard();
+        });
         Event::listen(JobProcessing::class, function (JobProcessing $event): void {
             app(WorkerRegistry::class)->processing($event);
             app(QueuePayload::class)->processing($event);

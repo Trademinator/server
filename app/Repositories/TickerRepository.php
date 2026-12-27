@@ -58,7 +58,7 @@ class TickerRepository extends BaseRepository
             'duration_ms' => (int) ((hrtime(true) - $started) / 1_000_000)]);
 
         if (App::hasDebugModeEnabled()) {
-            Log::debug('myTickers: '.print_r($myTickers, true));
+            Log::debug('OHLCV fetched', [...$fields, 'rows' => count($myTickers)]);
         }
 
         return $myTickers;
