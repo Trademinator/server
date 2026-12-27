@@ -12,6 +12,8 @@ use Illuminate\Support\Str;
 require_once __DIR__.'/../Support/MarketHoursFixtures.php';
 
 it('profiles synthetic learners without enabling an unmeasured worker and freezes a complete baseline only', function () {
+    // Keep the baseline count independent of quarter-hour and hourly rollups.
+    $this->travelTo('2026-12-27 12:07:00 UTC');
     config(['news.mode' => 'off']);
     expect(NewsCapacity::available('naive_bayes', 100, 100))->toBeFalse();
     $this->artisan('trademinator:news-benchmark --status')->assertSuccessful();

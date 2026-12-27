@@ -5,7 +5,6 @@ namespace App\Domain\News;
 use App\Domain\MarketEvents\GdeltForkClassifier;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Throwable;
@@ -221,6 +220,9 @@ final class EventSources
         if (preg_match('/\bBitcoin\b/i', $title) && ! preg_match('/\bBitcoin Cash\b/i', $title)) {
             array_unshift($assets, 'BTC');
         }
+        $bitcoin = preg_match('/\b(Bitcoin|BTC)\b/i', $title) && ! preg_match('/\b(Bitcoin (Cash|Gold|SV)|BCH|BSV)\b/i', $title);
+        $ethereum = $host === 'blog.ethereum.org' || preg_match('/\b(Ethereum|ETH)\b/i', $title);
+        $chain = $bitcoin === (bool) $ethereum || preg_match('/\b(layer 2|L2|rollup|sidechain|arbitrum|optimism|polygon|base network|ethereum classic|ETC)\b/i', $title) ? null : ($bitcoin ? 'BTC' : 'ETH');
         $cancelled = (bool) preg_match('/\bcancell?ed\b/i', $title);
         $postponed = (bool) preg_match('/\b(postponed|delayed|rescheduled)\b/i', $title);
         if ($postponed && ! preg_match('/\b(?:until|to|rescheduled for)\b/i', $text)) {
@@ -235,52 +237,13 @@ final class EventSources
             $id = $group;
         }
 
-        return ['id' => $id, 'group' => $group ?? null, 'title' => $title, 'category' => $kind, 'date' => $date, 'height' => isset($height[1]) ? (int) str_replace(',', '', $height[1]) : null, 'assets' => array_values(array_unique($assets)), 'support' => preg_match('/\bwill support\b/i', $title) ? true : (preg_match('/\bwill not support\b/i', $title) ? false : null), 'exchange' => match ($host) {
+        return ['id' => $id, 'group' => $group ?? null, 'title' => $title, 'category' => $kind, 'date' => $date, 'chain' => isset($height[1]) ? $chain : null, 'height' => isset($height[1]) ? (int) str_replace(',', '', $height[1]) : null, 'assets' => array_values(array_unique($assets)), 'support' => preg_match('/\bwill support\b/i', $title) ? true : (preg_match('/\bwill not support\b/i', $title) ? false : null), 'exchange' => match ($host) {
             'blog.kraken.com' => 'kraken','www.binance.com' => 'binance','ndax.io' => 'ndax',default => null
         }, 'published' => intdiv($ms, 1000), 'cancelled' => $cancelled, 'postponed' => $postponed, 'url' => $row['url']];
     }
 
-    public function blocks(): void
+    public function blocks(): array
     {
-        foreach (config('scheduled.chains') as $asset => $endpoint) {
-            $rpc = static function (string $method, array $params = []) use ($endpoint): mixed {
-                $result = Http::withoutRedirecting()->timeout(6)->post($endpoint, ['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => $params])->throw()->json('result');
-                if ($result === null) {
-                    throw new RuntimeException('Chain height unavailable');
-                }
-
-                return $result;
-            };
-            $eth = $asset === 'ETH';
-            $tip = $eth ? hexdec($rpc('eth_blockNumber')) : $rpc('getblockcount');
-            if (! is_int($tip) || $tip <= 0) {
-                continue;
-            }
-            foreach (DB::table('scheduled_revisions')->where('current', true)->where('notice->height', '>', 0)->cursor() as $row) {
-                $n = json_decode($row->notice, true);
-                if (($n['assets'][0] ?? null) !== $asset || ($n['cancelled'] ?? false)) {
-                    continue;
-                }
-                if ($n['executed'] ?? false) {
-                    continue;
-                }
-                $height = $n['height'];
-                if ($tip >= $height) {
-                    $ts = $eth ? hexdec($rpc('eth_getBlockByNumber', ['0x'.dechex($height), false])['timestamp']) : $rpc('getblockheader', [$rpc('getblockhash', [$height])])['time'];
-                    $n['executed'] = true;
-                } else {
-                    $ts = now()->timestamp + ($height - $tip) * ($eth ? 12 : 600);
-                    if ($n['start'] && abs($ts - $n['start']) < max(60, ($ts - now()->timestamp) * 0.01)) {
-                        continue;
-                    }
-                }
-                if (! is_int($ts) || $ts <= 0) {
-                    throw new RuntimeException('Invalid block timestamp');
-                }
-                $n['estimate'] = true;
-                $n['date'] = gmdate('c', $ts);
-                $this->events->record($n);
-            }
-        }
+        return app(BlockTracker::class)->refresh();
     }
 }

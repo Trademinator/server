@@ -19,6 +19,16 @@ final class EventStudy
         $windows = DB::table('scheduled_windows as w')->join('scheduled_revisions as r', 'r.id', '=', 'w.revision_id')->where('due', '<=', $now)->orderBy('due')->orderBy('w.id')->limit(12)->get(['w.*', 'r.notice', 'r.category', 'r.event_id']);
         $deadline = microtime(true) + 18;
         foreach ($windows as $w) {
+            if (str_starts_with($w->phase, 'pre') && $w->finish <= $now && (json_decode($w->notice, true)['precision'] ?? null) === 'block') {
+                $current = DB::table('scheduled_revisions')->where('event_id', $w->event_id)->where('current', true)->value('notice');
+                $notice = json_decode($current ?? '{}', true);
+                if (! ($notice['executed'] ?? false)) {
+                    $retry = ($notice['cancelled'] ?? false) || ($notice['postponed'] ?? false) ? null : $now + 300;
+                    DB::table('scheduled_windows')->where('id', $w->id)->where('due', $w->due)->update(['due' => $retry]);
+
+                    continue;
+                }
+            }
             $rows = DB::table('market_subscriptions as s')->join('markets as m', 's.market_id', '=', 'm.market_id')->join('exchanges as e', 'm.exchange_id', '=', 'e.exchange_id')->join('market_feeds as f', 'f.market_id', '=', 'm.market_id')->where('s.active', true)->whereNotNull('f.selected_period')->when($w->cursor, fn ($q) => $q->where('m.market_id', '>', $w->cursor))->distinct()->orderBy('m.market_id')->limit(64)->get(['m.market_id', 'm.symbol', 'e.class as venue', 'f.selected_period as period']);
             $cursor = null;
             foreach ($rows as $m) {
@@ -36,7 +46,7 @@ final class EventStudy
             unset($this->training[$w->id]);
             $more = count($rows) === 64 || ($cursor && $cursor !== $rows->last()->market_id);
             $due = $more ? $now : ($now < $w->finish ? ($now < $w->anchor + 300 ? min($w->finish, $w->anchor + 300) : $w->finish) : ($now < $w->finish + 1800 ? $now + 300 : null));
-            DB::table('scheduled_windows')->where('id', $w->id)->whereNotNull('due')->update(['cursor' => $more ? $cursor : null, 'due' => $due]);
+            DB::table('scheduled_windows')->where('id', $w->id)->where('due', $w->due)->where('finish', $w->finish)->update(['cursor' => $more ? $cursor : null, 'due' => $due]);
             if (microtime(true) > $deadline) {
                 break;
             }

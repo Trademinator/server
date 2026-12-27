@@ -30,7 +30,7 @@ final class ScheduledIntelligence extends Command
                 'collect' => $sources->collect(),
                 'blocks' => $this->refreshBlocks($sources),
                 'study' => ['markets_scanned' => $study->run()],
-                default => ['mode' => 'shadow', 'events' => DB::table('scheduled_revisions')->where('current', true)->count(), 'windows' => DB::table('scheduled_windows')->whereNotNull('due')->count(), 'samples' => DB::table('scheduled_samples')->count(), 'sources' => Cache::get('scheduled:health'), 'chains' => array_keys(config('scheduled.chains'))]
+                default => ['mode' => 'shadow', 'events' => DB::table('scheduled_revisions')->where('current', true)->count(), 'windows' => DB::table('scheduled_windows')->whereNotNull('due')->count(), 'samples' => DB::table('scheduled_samples')->count(), 'sources' => Cache::get('scheduled:health'), 'chains' => array_keys(config('scheduled.chains')), 'block_health' => Cache::get('scheduled:block-health', [])]
             };
             $this->line(json_encode($result, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
             if ($task === 'collect') {
@@ -45,8 +45,6 @@ final class ScheduledIntelligence extends Command
 
     private function refreshBlocks(EventSources $sources): array
     {
-        $sources->blocks();
-
-        return ['chains' => array_keys(config('scheduled.chains'))];
+        return ['block_health' => $sources->blocks()];
     }
 }

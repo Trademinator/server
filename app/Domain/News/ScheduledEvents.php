@@ -73,7 +73,7 @@ final class ScheduledEvents
     {
         $n = Validator::make($input, [
             'id' => 'required|string|max:2000', 'category' => ['required', Rule::in(array_keys(self::TYPES))], 'title' => 'required|string|max:512', 'url' => 'required|string|max:2000',
-            'date' => 'nullable|string', 'assets' => 'array|max:40', 'assets.*' => 'alpha_dash:ascii|max:32', 'exchange' => 'nullable|alpha_dash:ascii|max:40', 'cancelled' => 'boolean', 'postponed' => 'boolean', 'executed' => 'boolean', 'height' => 'nullable|integer|min:1', 'published' => 'nullable|integer', 'calendar' => 'boolean', 'estimate' => 'boolean', 'support' => 'nullable|boolean', 'group' => 'nullable|string|max:200',
+            'date' => 'nullable|string', 'assets' => 'array|max:40', 'assets.*' => 'alpha_dash:ascii|max:32', 'exchange' => 'nullable|alpha_dash:ascii|max:40', 'cancelled' => 'boolean', 'postponed' => 'boolean', 'executed' => 'boolean', 'chain' => 'nullable|in:BTC,ETH', 'block_hash' => 'nullable|regex:/^(?:0x)?[a-f0-9]{64}$/D', 'height' => 'nullable|integer|min:1|max:999999999', 'published' => 'nullable|integer', 'announced_date' => 'nullable|string', 'calendar' => 'boolean', 'estimate' => 'boolean', 'support' => 'nullable|boolean', 'group' => 'nullable|string|max:200',
         ])->validate();
         $n['url'] = IntakeHttp::url($n['url']);
         $host = parse_url($n['url'], PHP_URL_HOST);
@@ -84,6 +84,9 @@ final class ScheduledEvents
         $now = now()->timestamp;
         if (($n['published'] ?? 0) > $now || (($n['executed'] ?? false) && ($n['start'] ?? 0) > $now)) {
             throw new InvalidArgumentException('Future confirmation');
+        }
+        if (isset($n['height']) && ! array_key_exists('chain', $n) && count($n['assets'] ?? []) === 1 && in_array($n['assets'][0], ['BTC', 'ETH'], true)) {
+            $n['chain'] = $n['assets'][0];
         }
         if (isset($n['height']) && ! ($n['executed'] ?? false)) {
             $n['precision'] = 'block';
@@ -102,7 +105,7 @@ final class ScheduledEvents
             $old = (clone $query)->lockForUpdate()->first();
             if ($old) {
                 $previous = json_decode($old->notice, true);
-                if (isset($n['height']) && ($previous['estimate'] ?? false) && ! ($n['estimate'] ?? false) && ($previous['published'] ?? null) === ($n['published'] ?? null) && $previous['height'] === $n['height'] && $previous['title'] === $n['title'] && ($n['cancelled'] ?? false) === ($previous['cancelled'] ?? false)) {
+                if (isset($n['height']) && ($previous['estimate'] ?? false) && ! ($n['estimate'] ?? false) && ($previous['published'] ?? null) === ($n['published'] ?? null) && $previous['height'] === $n['height'] && $previous['title'] === $n['title'] && ($previous['postponed'] ?? false) === ($n['postponed'] ?? false) && ($previous['chain'] ?? null) === ($n['chain'] ?? null) && ($previous['announced_date'] ?? null) === ($n['date'] ?? null) && ($n['cancelled'] ?? false) === ($previous['cancelled'] ?? false)) {
                     return $old->id;
                 }
                 if ($old->digest === $digest || ($n['published'] ?? $now) < ($previous['published'] ?? 0)) {
@@ -110,8 +113,14 @@ final class ScheduledEvents
                 }
                 $query->update(['current' => false]);
                 DB::table('scheduled_windows')->where('revision_id', $old->id)->where('phase', 'not like', 'notice%')->where('finish', '>', $now)->when($n['estimate'] ?? false, fn ($q) => $q->where('anchor', '>', $now))->update(['due' => null]);
+                $prior = DB::table('scheduled_revisions')->where('event_id', $id)->select('id');
+                if (isset($previous['height']) && ! ($n['estimate'] ?? false)) {
+                    DB::table('scheduled_windows')->whereIn('revision_id', $prior)->where('phase', 'like', 'pre%')->whereNotNull('due')->update(['due' => null]);
+                }
                 if ($n['estimate'] ?? false) {
-                    $prior = DB::table('scheduled_revisions')->where('event_id', $id)->select('id');
+                    if ($n['executed'] ?? false) {
+                        DB::table('scheduled_windows')->whereIn('revision_id', $prior)->where('phase', 'like', 'pre%')->where('anchor', '>=', $n['start'])->update(['due' => null]);
+                    }
                     DB::table('scheduled_windows')->whereIn('revision_id', $prior)->where('phase', 'like', 'pre%')
                         ->whereNotNull('due')->where('anchor', '<=', min($now, $n['start']))->update(['finish' => $n['start'], 'due' => max($n['start'], $now)]);
                 }
@@ -137,7 +146,7 @@ final class ScheduledEvents
                 if ($n['precision'] !== 'block') {
                     foreach (self::AFTER as $minutes) {
                         $delta = $minutes * 60;
-                        if ($delta >= $width && ($n['end'] >= $now - 300 || (($n['executed'] ?? false) && $n['end'] >= $now - 3600))) {
+                        if ($delta >= $width && ($n['end'] >= $now - 300 || (($n['executed'] ?? false) && $now < $n['end'] + $delta))) {
                             $add('post'.$minutes, $n['end'], $n['end'] + $delta);
                         }
                     }

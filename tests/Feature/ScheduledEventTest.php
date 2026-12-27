@@ -38,7 +38,9 @@ it('preserves the information available at each change and cancels future window
 it('does not treat estimated block dates as execution', function (): void {
     config(['scheduled.chains' => ['ETH' => 'https://rpc.example.com']]);
     $this->events->record(['height' => 100] + $this->notice);
-    Http::fakeSequence()->push(['result' => '0x5a'])->push(['result' => '0x64'])->push(['result' => ['timestamp' => '0x'.dechex(now()->timestamp + 120)]]);
+    $block = fn (int $height, int $seconds): array => ['id' => 1, 'result' => ['hash' => '0x'.str_repeat('a', 64), 'number' => '0x'.dechex($height), 'timestamp' => '0x'.dechex(now()->timestamp + $seconds)]];
+    $main = ['id' => 1, 'result' => '0x1'];
+    Http::fakeSequence()->push($main)->push($block(90, 0))->push($main)->push($block(105, 180))->push($block(100, 120))->push($block(100, 120));
     app(EventSources::class)->blocks();
     $this->travel(3)->minutes();
     expect($this->events->calendar('m')[0]['state'])->toBe('scheduled');
