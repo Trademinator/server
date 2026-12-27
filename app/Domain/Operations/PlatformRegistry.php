@@ -2,6 +2,7 @@
 
 namespace App\Domain\Operations;
 
+use Illuminate\Redis\Connections\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -25,6 +26,11 @@ final class PlatformRegistry
             return json_decode($cached, true, flags: JSON_THROW_ON_ERROR);
         }
 
+        return $this->readSnapshot($redis);
+    }
+
+    private function readSnapshot(?Connection $redis): array
+    {
         return DB::transaction(function () use ($redis) {
             $settings = DB::table('platform_settings')->useWritePdo()->sharedLock()->find(1);
             if (! $settings) {
@@ -57,6 +63,9 @@ final class PlatformRegistry
         }
         TrainingSettings::apply($state['training']);
         WorkerPolicy::apply($state['policy'], $host);
+        if (isset($state['policy']['news_baseline'])) {
+            $this->applyNewsBaseline($state['policy']['news_baseline']);
+        }
         $node = $state['nodes'][$host] ?? null;
         config([
             'platform.distributed' => $state['workers'] > 1,
@@ -160,6 +169,39 @@ final class PlatformRegistry
             DB::table('platform_settings')->where('id', 1)->update(['training_limits' => json_encode($values, JSON_THROW_ON_ERROR)]);
             $this->invalidate();
         }, 3);
+    }
+
+    private function applyNewsBaseline(array $setting): void
+    {
+        config(['news.baseline' => $setting['enabled'], 'news.baseline_since' => $setting['since'], 'news.baseline_managed' => true]);
+    }
+
+    public function setNewsBaseline(bool $enabled): void
+    {
+        if ($enabled && config('news.mode') !== 'off') {
+            throw ValidationException::withMessages(['baseline' => 'Start the baseline while News is off.']);
+        }
+
+        $setting = DB::transaction(function () use ($enabled): array {
+            $row = DB::table('platform_settings')->lockForUpdate()->find(1);
+            $policy = json_decode($row->worker_policy, true, flags: JSON_THROW_ON_ERROR);
+            $previous = $policy['news_baseline'] ?? null;
+            if (($previous['enabled'] ?? null) === $enabled) {
+                return $previous;
+            }
+            $setting = ['enabled' => $enabled, 'since' => $enabled ? now()->timestamp : null];
+            $policy['news_baseline'] = $setting;
+            DB::table('platform_settings')->where('id', 1)->update(['worker_policy' => json_encode($policy, JSON_THROW_ON_ERROR)]);
+            self::audit('news_baseline', null, $previous, $setting);
+
+            return $setting;
+        }, 3);
+
+        // Refresh under the registry's shared lock without invalidating active queue claims.
+        if ($redis = $this->redis()) {
+            $setting = $this->readSnapshot($redis)['policy']['news_baseline'];
+        }
+        $this->applyNewsBaseline($setting);
     }
 
     public static function audit(string $operation, ?string $host, mixed $before, mixed $after): void

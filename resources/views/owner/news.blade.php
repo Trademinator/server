@@ -17,10 +17,51 @@
             </details>
         @endif
         <details><summary>Start and monitor a pilot</summary>
-            <p>Set NEWS_BASELINE=true with NEWS_MODE=off. After a full day run <code>trademinator:news-baseline --freeze</code>. Run <code>trademinator:news-benchmark --algorithm=naive_bayes</code> and repeat for softmax, weighted_knn, decision_tree, random_forest and neural_network on tournament workers.</p>
+            <p>Start the worker baseline below while News is off. After a full day, review coverage with <code>trademinator:news-baseline --report</code> and save it with <code>trademinator:news-baseline --freeze</code>. Run <code>trademinator:news-benchmark --algorithm=naive_bayes</code> and repeat for softmax, weighted_knn, decision_tree, random_forest and neural_network on tournament workers.</p>
             <p>Start with NEWS_MODE=observe. Review feed health, add reviewed negative sources and use <code>trademinator:news-outcomes estimate</code> before enabling NEWS_DOWNLOADS. Set NEWS_PARTIAL_HISTORY=true only if incomplete coverage is acceptable for training. Rebuild eligibility after coverage changes.</p>
             <p>Review seven days in shadow, then 30 days in paper and an extended 90-day pilot. Only subscriptions listed in NEWS_PILOTS can receive requests. Live checks also require Client opt-in. Refresh cached configuration and restart workers after changes. Set NEWS_MODE=off to stop.</p>
         </details>
+    </section>
+    <section class="owner-panel">
+        <h2>Worker resources</h2>
+        @if($measurement['baseline'] || $measurement['mode'] === 'off')
+            <form method="POST" action="{{ route('owner.news.review') }}">
+                @csrf
+                <input type="hidden" name="operation" value="baseline">
+                <button type="submit" name="enabled" value="{{ $measurement['baseline'] ? 0 : 1 }}">
+                    {{ $measurement['baseline'] ? 'Stop baseline' : 'Start baseline' }} on all workers
+                </button>
+            </form>
+        @endif
+        @if($measurement['mode'] !== 'off')
+            <p>Resource monitoring runs automatically while News is active.</p>
+        @elseif($measurement['baseline'])
+            <p>Collecting a baseline across all workers. News remains off.</p>
+        @endif
+        @if($measurement['workers'])
+            <p>Last sample · {{ gmdate('Y-m-d H:i', $measurement['sampled_at']) }} UTC
+                @if($measurement['sampled_at'] < now()->timestamp - 180) · <strong>Stale</strong> @endif
+            </p>
+            <div class="owner-scroll"><table class="owner-table">
+                <thead><tr><th>Worker</th><th>CPU</th><th>Memory used / total (MiB)</th><th>Disk used / total (GiB)</th></tr></thead>
+                <tbody>
+                @foreach($measurement['workers'] as $host => $sample)
+                    <tr><td>{{ $host }}</td>
+                    @if($sample === null)
+                        <td colspan="3">No sample</td>
+                    @else
+                        <td>{{ isset($sample['cpu_pct']) ? $sample['cpu_pct'].'%' : '—' }}</td>
+                        <td>{{ isset($sample['memory_pct']) ? number_format($sample['memory_used_mib']).' / '.number_format($sample['memory_total_mib']).' ('.$sample['memory_pct'].'%)' : '—' }}</td>
+                        <td>{{ isset($sample['disk_pct']) ? number_format($sample['disk_used_mib'] / 1024, 1).' / '.number_format($sample['disk_total_mib'] / 1024, 1).' ('.$sample['disk_pct'].'%)' : '—' }}</td>
+                    @endif
+                    </tr>
+                @endforeach
+                </tbody>
+            </table></div>
+            <p>CPU needs two consecutive readings. Disk usage covers the filesystem holding each worker’s local framework storage.</p>
+        @else
+            <p>No worker samples yet.</p>
+        @endif
     </section>
     <section class="owner-panel">
         <h2>Latest tournaments</h2>

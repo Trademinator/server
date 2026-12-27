@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\News\WorkerMetrics;
 use App\Domain\Operations\MachineResources;
 use App\Domain\Operations\PlatformNode;
 use App\Domain\Operations\PlatformRegistry;
@@ -48,7 +49,7 @@ final class NodeRun extends Command
             if (! $node->has('worker') && ! $node->has('scheduler')) {
                 return self::SUCCESS;
             }
-            if (!$release->cycle()) {
+            if (! $release->cycle()) {
                 return self::FAILURE;
             }
         }
@@ -113,6 +114,9 @@ LUA, 2, PlatformRegistry::KEY, $tick, (string) $revision);
             return self::SUCCESS;
         }
         $health = MachineResources::sample();
+        if ($worker) {
+            WorkerMetrics::capture($host, $health);
+        }
         $probe = $worker && ! $drained && $health['available'] >= 512
             && app(WorkerCapacity::class)->pending($health);
         // Reserve up to four small probe children only on a due tick. If that

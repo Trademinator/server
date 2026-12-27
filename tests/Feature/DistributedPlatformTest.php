@@ -3,6 +3,7 @@
 use App\Domain\Intelligence\IntelligenceTrainer;
 use App\Domain\Intelligence\ModelStore;
 use App\Domain\Intelligence\ModelUnavailable;
+use App\Domain\News\WorkerMetrics;
 use App\Domain\Operations\EffortRouter;
 use App\Domain\Operations\MachineResources;
 use App\Domain\Operations\PlatformMetrics;
@@ -921,4 +922,47 @@ it('keeps the verify command read-only and records explicit checks for web nodes
     config(['app.url' => 'https://changed.test']);
     $this->artisan('trademinator:platform verify')->assertFailed();
     expect(DB::table('release_verifications')->value('reason'))->toBe('OK');
+});
+
+it('starts and stops news baseline across workers without changing their release or revision', function () {
+    m8Cluster();
+    $this->freezeTime();
+    $registry = app(PlatformRegistry::class);
+    $registry->register('primary');
+    $registry->register('andres');
+    $registry->load();
+    $version = app(PlatformRelease::class)->check(true);
+    $revision = config('platform.revision');
+    $minute = intdiv(now()->timestamp, 60);
+
+    $registry->setNewsBaseline(true);
+    config(['queue_management.workers.hostname' => 'andres', 'news.baseline' => false, 'news.baseline_since' => null]);
+    $registry->load();
+
+    expect(config('news.baseline'))->toBeTrue()
+        ->and(config('news.baseline_since'))->toBe(now()->timestamp)
+        ->and(config('platform.revision'))->toBe($revision)
+        ->and((new PlatformRelease(app(PlatformNode::class)))->check())->toBe($version);
+
+    $health = MachineResources::sample();
+    WorkerMetrics::capture('andres', $health);
+    config(['queue_management.workers.hostname' => 'primary']);
+    $registry->load();
+    $workers = WorkerMetrics::collect($minute);
+    expect($workers['primary'])->toBeNull()
+        ->and($workers['andres']['cpu_pct'])->toBeNull()
+        ->and($workers['andres']['memory_used_mib'])->toBe($health['memory'] - $health['available'])
+        ->and($workers['andres']['disk_used_mib'])->toBeGreaterThan(0);
+
+    $registry->setNewsBaseline(false);
+    config(['queue_management.workers.hostname' => 'andres', 'news.baseline' => true]);
+    $registry->load();
+    $this->travel(1)->minute();
+    WorkerMetrics::capture('andres', $health);
+
+    expect(config('news.baseline'))->toBeFalse()
+        ->and(config('news.baseline_since'))->toBeNull()
+        ->and(config('platform.revision'))->toBe($revision)
+        ->and((new PlatformRelease(app(PlatformNode::class)))->check())->toBe($version)
+        ->and(WorkerMetrics::collect($minute + 1)['andres'])->toBeNull();
 });

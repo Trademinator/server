@@ -80,6 +80,7 @@ final class NewsMetrics
             }
         }
         $data['disk_free_mb'] = (int) (disk_free_space(storage_path()) / 1048576);
+        $data['workers'] = WorkerMetrics::collect($minute);
         $data['dirty'] = DB::table('news_dirty')->count();
         $data['late'] = DB::table('news_windows')->where('due_ms', '<', now()->subMinutes(5)->getTimestampMs())->count();
         $data['mode'] = config('news.mode');
@@ -115,24 +116,67 @@ final class NewsMetrics
         DB::table('news_metrics')->upsert([compact('scope', 'bucket') + ['data' => json_encode($data, JSON_THROW_ON_ERROR)]], ['scope', 'bucket']);
     }
 
+    public static function firstMinute(): int
+    {
+        $since = config('news.baseline_since');
+
+        return $since !== null && config('news.mode') === 'off' ? intdiv($since, 60) + 1 : 0;
+    }
+
+    public static function status(): array
+    {
+        $latest = DB::table('news_metrics')->where('scope', 'minute')->where('bucket', '>=', self::firstMinute())->latest('bucket')->first();
+        $data = json_decode($latest->data ?? '{}', true, flags: JSON_THROW_ON_ERROR);
+
+        return [
+            'baseline' => config('news.baseline'), 'since' => config('news.baseline_since'), 'mode' => config('news.mode'),
+            'sampled_at' => $latest ? (int) $latest->bucket * 60 : null, 'workers' => $data['workers'] ?? [],
+        ];
+    }
+
+    private static function statistics(array $items): array
+    {
+        sort($items, SORT_NUMERIC);
+        $count = count($items);
+
+        return ['avg' => round(array_sum($items) / $count, 3), 'p95' => $items[(int) ceil(.95 * $count) - 1],
+            'max' => $items[$count - 1], 'min' => $items[0], 'samples' => $count];
+    }
+
     public static function summary(int $start, int $end): array
     {
         $values = [];
+        $workers = [];
+        $series = [];
         $n = 0;
         foreach (DB::table('news_metrics')->where('scope', 'minute')->whereBetween('bucket', [$start, $end])->cursor() as $row) {
             $n++;
-            foreach (json_decode($row->data, true) as $name => $value) {
+            $data = json_decode($row->data, true, flags: JSON_THROW_ON_ERROR);
+            foreach ($data as $name => $value) {
                 if (is_numeric($value)) {
                     $values[$name][] = $value;
                 }
             }
+            foreach ($data['workers'] ?? [] as $host => $sample) {
+                $workers[$host] ??= ['minutes' => 0, 'missing_minutes' => 0];
+                if (! isset($sample['cpu_pct']) && ! isset($sample['memory_pct']) && ! isset($sample['disk_pct'])) {
+                    $workers[$host]['missing_minutes']++;
+
+                    continue;
+                }
+                $workers[$host]['minutes']++;
+                foreach ($sample as $name => $value) {
+                    if (is_numeric($value)) {
+                        $series[$host][$name][] = $value;
+                    }
+                }
+            }
         }
-        $out = ['minutes' => $n];
-        foreach ($values as $name => $items) {
-            sort($items, SORT_NUMERIC);
-            $out[$name] = ['avg' => round(array_sum($items) / count($items), 3), 'p95' => $items[(int) ceil(.95 * count($items)) - 1], 'max' => max($items)];
+        foreach ($workers as $host => $counts) {
+            $workers[$host]['coverage_pct'] = round(100 * $counts['minutes'] / ($counts['minutes'] + $counts['missing_minutes']), 2);
+            $workers[$host] += array_map(self::statistics(...), $series[$host] ?? []);
         }
 
-        return $out;
+        return ['minutes' => $n, 'workers' => $workers] + array_map(self::statistics(...), $values);
     }
 }

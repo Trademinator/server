@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Owner;
 
 use App\Domain\News\Intake;
+use App\Domain\News\NewsMetrics;
+use App\Domain\Operations\PlatformRegistry;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,17 +23,23 @@ final class NewsController extends Controller
         $sources = DB::table('news_endpoints')->whereNotIn('kind', ['article', 'archive'])->orderByDesc('failures')->latest('id')
             ->simplePaginate(20, ['id', 'url', 'kind', 'family', 'trusted', 'enabled', 'status', 'failures'], 'sources')->withQueryString();
         $snapshot = json_decode(DB::table('news_metrics')->where('scope', 'readiness')->value('data') ?? '{}', true);
+        $measurement = NewsMetrics::status();
         $runs = DB::table('news_tournaments')->latest('id')->limit(12)->get(['id', 'period', 'target', 'status', 'leader', 'reason']);
 
-        return view('owner.news', compact('sources', 'articles', 'snapshot', 'runs'));
+        return view('owner.news', compact('sources', 'articles', 'snapshot', 'measurement', 'runs'));
     }
 
-    public function review(Request $request, Intake $intake): RedirectResponse
+    public function review(Request $request, Intake $intake, PlatformRegistry $registry): RedirectResponse
     {
-        $data = $request->validate(['operation' => 'required|in:article,source,add', 'id' => 'required_unless:operation,add|integer|min:1',
+        $data = $request->validate(['operation' => 'required|in:article,source,add,baseline', 'id' => 'required_unless:operation,add,baseline|integer|min:1',
             'label' => 'required_if:operation,article|in:relevant,irrelevant,unknown', 'event' => 'nullable|string|max:36',
-            'enabled' => 'required_if:operation,source|boolean', 'url' => 'required_if:operation,add|url:http,https|max:2000',
+            'enabled' => 'required_if:operation,source,baseline|boolean', 'url' => 'required_if:operation,add|url:http,https|max:2000',
             'family' => 'required_if:operation,add|in:exchange,project,publication,negative', 'trusted' => 'sometimes|boolean']);
+        if ($data['operation'] === 'baseline') {
+            $registry->setNewsBaseline($request->boolean('enabled'));
+
+            return back()->with('status', $request->boolean('enabled') ? 'Worker baseline started.' : 'Worker baseline stopped.');
+        }
         if ($data['operation'] === 'article') {
             $event = $data['event'] ?? null;
             if ($event && $event !== 'new' && (! Str::isUuid($event) || ! DB::table('news_events')->where('active', true)->where('id', $event)->exists())) {

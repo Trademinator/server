@@ -14,6 +14,18 @@ On a new installation, start the primary first. The first live node-run register
 
 Zero or one registered worker uses standalone mode. A second worker enables distributed coordination. Until rank 1 publishes, distributed work waits for a verified release.
 
+### News baseline on all workers
+
+Deploy the same Server release on all nodes. Publish once on rank 1 with `php8.5 artisan trademinator:platform publish` and check `php8.5 artisan trademinator:platform verify` before starting. The existing node cron verifies each worker. This change requires no migration, additional cron entry or environment edit.
+
+While News is off, choose **Start baseline on all workers** in Owner → News Intelligence or run `php8.5 artisan trademinator:news-baseline --start` once. The shared setting overrides any local NEWS_BASELINE value and survives restarts. A second start preserves the existing window. This switch leaves worker revisions, the release and News mode unchanged.
+
+Each verified worker samples once per minute, even when idle or drained. The scheduler records the previous completed minute. CPU is the busy percentage across the host's CPUs from consecutive Linux counters, excluding idle and I/O wait. Memory uses the worker's effective limit and available memory before the calibration reserve. Disk usage is total minus free space on the filesystem containing local `storage/framework`. Each host is reported separately. Shared volumes must not be summed.
+
+Use `php8.5 artisan trademinator:news-baseline --status` for the latest readings or `--report --minutes=60` for per-worker statistics. Allow two to three minutes for CPU. Missing minutes, unreadable values and gaps after reconnecting are excluded from averages. Coverage compares observed minutes with recorded minutes in which the worker was registered. Review sample counts before freezing, especially for intermittent hosts.
+
+After 1,440 complete minutes, run `php8.5 artisan trademinator:news-baseline --freeze` and then `php8.5 artisan trademinator:news-baseline --stop` once. Stopping preserves saved measurements. Active News modes continue their regular resource monitoring automatically.
+
 ### Upgrade to one cron entry
 
 1. Back up each /etc/cron.d/trademinator outside cron.d. Leave cron running. On rank 1, deploy WorkerPolicy.php and the worker policy migration first. Clear cached config and run the migration using the previous configuration. It imports shared defaults and active primary queue timings. Inspect custom aliases before upgrading.
