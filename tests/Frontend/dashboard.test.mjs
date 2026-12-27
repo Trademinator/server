@@ -85,19 +85,24 @@ test('news markers follow the current period signal, preserve source distinction
     assert.deepEqual(mergeNewsMarkers([entry], [{ ...entry, action: 'buy' }]).map(item => item.action), ['buy']);
 });
 
-async function harness(news = []) {
+async function harness(news = [], scheduled_events = []) {
     const { readFileSync } = await import('node:fs');
     const { runInNewContext } = await import('node:vm');
     const source = readFileSync(new URL('../../resources/js/components/dashboard.js', import.meta.url), 'utf8')
         .replace(/^import .*;\n/gm, '').replaceAll('export ', '').replace("await import('lightweight-charts')", 'await loadChartLibrary()');
     const elements = new Map();
-    const root = { dataset: { chart: JSON.stringify({ series, signals: [{ id: 'signal', source_time: 60, action: 'sell', reason: 'supported' }], news_markers: news, period: '1m', checked_at_ms: 300000, stale: false }),
+    const root = { dataset: { chart: JSON.stringify({ series, signals: [{ id: 'signal', source_time: 60, action: 'sell', reason: 'supported' }], news_markers: news, scheduled_events, period: '1m', checked_at_ms: 300000, stale: false }),
         subscription: 'own-subscription', url: '/chart', tickSize: '0.01' },
         querySelector(selector) {
             if (!elements.has(selector)) elements.set(selector, { checked: true, hidden: false, disabled: false, textContent: '', listeners: {}, style: {}, clientWidth: 600, clientHeight: 390, offsetWidth: 150, offsetHeight: 80,
                 addEventListener(name, callback) { this.listeners[name] = callback; }, removeEventListener(name) { delete this.listeners[name]; } });
             return elements.get(selector);
         } };
+    const heading = {};
+    const calendar = root.querySelector('[data-event-calendar]');
+    calendar.children = [];
+    calendar.replaceChildren = (...items) => { calendar.children = items; };
+    calendar.parentElement = { querySelector: () => heading };
     const states = [];
     let markerState = [], crosshair, click;
     const chart = { addSeries() { const state = { data: [] }; states.push(state); return { setData(data) { state.data = data; } }; },
@@ -107,7 +112,7 @@ async function harness(news = []) {
     let scheduled = 0;
     const context = { chartTimeOptions, formatTimestamp, subscribeTimeDisplay, chartData, formatPrice, historyPanDirection, mergeCandleHistory, Intl, Math, Number, JSON, Date, Array, Error, AbortController,
         loadChartLibrary: async () => ({ createChart: () => chart, createSeriesMarkers: () => ({ setMarkers(items) { markerState = items; } }) }),
-        document: { hidden: false, documentElement: { classList: { contains: () => false } }, addEventListener() {}, removeEventListener() {} },
+        document: { createElement: tag => ({tag, dataset:{}, children:[], append(...items) { this.children.push(...items); }}), hidden: false, documentElement: { classList: { contains: () => false } }, addEventListener() {}, removeEventListener() {} },
         window: { addEventListener() {}, removeEventListener() {} }, MutationObserver: class { observe() {} disconnect() {} },
         setTimeout() { return ++scheduled; }, clearTimeout() {}, fetch: async () => response };
     runInNewContext(source, context);
@@ -395,4 +400,18 @@ test('debounces typing and fetches the chosen results page without navigation', 
     await page;
     assert.equal(view.results.innerHTML, 'second page');
     view.dispose();
+});
+
+test('shows the official source and clears scheduled events on access loss', async () => {
+    const source = 'https://blog.ethereum.org/news';
+    const h = await harness([], [{id:'fork',icon:'🔱',title:'Upgrade',date:'2027-01-01',state:'scheduled',
+        seconds_remaining:900, category:'chain_split', assets:['ETH'], revisions:[{url:source,known:100,title:'Upgrade'}]}]);
+    const calendar = h.elements.get('[data-event-calendar]');
+    assert.match(calendar.children[0].children[0].textContent, /15 min/);
+    assert.equal(calendar.children[0].children[2].href, source);
+    h.setResponse({status:403});
+    await h.refresh();
+    assert.equal(calendar.children.length, 0);
+    assert.equal(calendar.parentElement.hidden, true);
+    h.dispose();
 });

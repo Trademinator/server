@@ -119,6 +119,12 @@ $scheduleArtisan('trademinator:evaluate-candle-period --outdated-only')
 $scheduleArtisan('trademinator:collect-market-context')
     ->hourly()->onOneServer()->withoutOverlapping(60);
 
+$scheduleArtisan('trademinator:scheduled-events collect')->hourlyAt(17)->onOneServer()->withoutOverlapping(10)->runInBackground();
+$scheduleArtisan('trademinator:scheduled-events study')->everyMinute()->onOneServer()->withoutOverlapping(5)->runInBackground();
+if (config('scheduled.chains')) {
+    $scheduleArtisan('trademinator:scheduled-events blocks')->everyFiveMinutes()->onOneServer()->withoutOverlapping(5)->runInBackground();
+}
+
 // GDELT publishes a new GKG batch roughly every 15 minutes. Poll every
 // fifteen minutes; the collector downloads a ZIP only when lastupdate.txt changes.
 if (config('news.mode') === 'off') {

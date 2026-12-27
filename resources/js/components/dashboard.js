@@ -335,7 +335,53 @@ export async function mountDashboardChart(root) {
         newsTooltip.style.top = y + 'px';
     };
     const newsClick = event => showNewsTooltip(event, true);
+    const calendar = root.querySelector('[data-event-calendar]');
+    const renderCalendar = () => {
+        if (!calendar?.parentElement) return;
+        const events = data.scheduled_events ?? [];
+        calendar.parentElement.hidden = !events.length;
+        calendar.parentElement.querySelector('summary').textContent = events.length ? '📅 ' + events.length + ' scheduled events · ' + events[0].title + ' · ' + (events[0].date || 'Date pending') : '';
+        const stamp = seconds => new Date(seconds * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+        const percent = n => (n * 100).toFixed(2) + '%';
+        const items = events.map(event => {
+            const row = document.createElement('details');
+            row.dataset.event = event.id;
+            row.open = [...calendar.children].some(item => item.open && item.dataset.event === event.id);
+            const summary = document.createElement('summary');
+            const left = event.seconds_remaining;
+            const delay = left > 86400 ? Math.floor(left / 86400) + 'd ' + Math.floor(left / 3600 % 24) + 'h'
+                : Math.ceil(left / 60) + ' min';
+            summary.textContent = [event.icon, event.title, event.date || 'Date pending', event.state,
+                left > 0 && event.state === 'scheduled' ? '≈ ' + delay : ''].filter(Boolean).join(' · ');
+            row.append(summary);
+            const detail = document.createElement('p');
+            const model = event.shadow?.winner;
+            const history = event.shadow?.history?.general;
+            detail.textContent = [event.category.replaceAll('_', ' '), event.assets?.join(', ') || 'Market-wide / unspecified',
+                event.exchange, event.support === true ? 'Support confirmed' : event.support === false ? 'Unsupported' : '',
+                event.height ? 'Block ' + event.height : '', event.precision, event.phase?.replace(/^(notice|pre|post)(\d+)$/, (_, kind, minutes) =>
+                    ({ notice: 'Since announcement', pre: 'Before event', post: 'After event' })[kind] + ' · ' +
+                    (minutes % 1440 === 0 ? minutes / 1440 + 'd' : minutes % 60 === 0 ? minutes / 60 + 'h' : minutes + 'm')),
+                history?.events ? history.events + ' prior events, mean ' + percent(history.mean_return) : 'Insufficient history',
+                model ? 'Shadow estimate ' + percent(model.expected_return) + ' · validation accuracy ' + percent(model.confidence) : 'No qualified forecast'
+            ].filter(Boolean).join(' · ');
+            row.append(detail);
+            for (const revision of event.revisions) {
+                const link = document.createElement('a');
+                link.href = revision.url;
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+                link.textContent = stamp(revision.known) + ' · ' + revision.title + ' · ' + (revision.date || 'Date pending') + ' ↗';
+                row.append(link, document.createElement('br'));
+            }
+            return row;
+        });
+        calendar.replaceChildren(...items);
+        calendar.style.maxHeight = '18rem';
+        calendar.style.overflowY = 'auto';
+    };
     const updateMarkers = () => {
+        renderCalendar();
         if (!markers) return;
         hideNewsTooltip();
         markers.setMarkers([
@@ -422,6 +468,8 @@ export async function mountDashboardChart(root) {
                 data.human_labels = [];
                 data.client_events = [];
                 data.news_markers = [];
+                data.scheduled_events = [];
+                renderCalendar();
                 hideNewsTooltip();
                 price.setData([]);
                 volume.setData([]);

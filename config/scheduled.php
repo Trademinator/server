@@ -1,0 +1,8 @@
+<?php
+
+return [
+    'authorities' => ['www.federalreserve.gov', 'www.bls.gov', 'www.bea.gov', 'blog.ethereum.org', 'blog.kraken.com', 'www.binance.com', 'www.coinbase.com', 'www.sec.gov', 'www.bankofcanada.ca', 'bitcoin.org', 'www.bitcoinabc.org', 'ndax.io', 'blog.bitso.com', 'crypto.com'],
+    'feeds' => ['https://www.bankofcanada.ca/content_type/upcoming-events/?feed=ical' => 'ics', 'https://www.bea.gov/news/schedule/ics/online-calendar-subscription.ics' => 'ics', 'https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm' => 'fed', 'https://blog.ethereum.org/en/feed.xml' => 'rss', 'https://blog.kraken.com/rss.xml' => 'rss', 'https://www.bls.gov/schedule/news_release/bls.ics' => 'ics'],
+    'discovery' => array_filter(explode(',', (string) env('SCHEDULED_DISCOVERY_FEEDS', ''))),
+    'chains' => array_filter(['ETH' => env('SCHEDULED_ETH_RPC'), 'BTC' => env('SCHEDULED_BTC_RPC')]),
+];

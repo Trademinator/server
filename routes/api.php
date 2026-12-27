@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\V1\EmergencyController;
 use App\Http\Controllers\Api\V1\NewsSignalController;
 use App\Http\Controllers\Api\V1\PaperTradingController;
 use App\Http\Controllers\Api\V1\ReplayController;
+use App\Http\Controllers\Api\V1\ScheduledEventController;
 use App\Http\Controllers\CommercialPaymentController;
 use Illuminate\Support\Facades\Route;
 
@@ -36,6 +37,7 @@ Route::prefix('v1/client')->middleware(['client-auth'])->group(function (): void
     Route::put('commercial/priority', [ClientCommercialController::class, 'priority']);
     Route::post('commercial/markets/{subscription}/claim', [ClientCommercialController::class, 'claim'])->whereUuid('subscription');
     Route::put('commercial/markets/{market}/state', [ClientCommercialController::class, 'stop'])->whereUuid('market');
+    Route::get('markets/{subscription}/scheduled-events', ScheduledEventController::class)->whereUuid('subscription');
     Route::post('markets/{subscription}/signal-check', NewsSignalController::class)->whereUuid('subscription');
     Route::get('markets/{subscription}/chart', [ClientMarketController::class, 'chart'])->whereUuid('subscription');
     Route::get('markets/{subscription}/replay/history', [ReplayController::class, 'history'])->whereUuid('subscription');

@@ -12,6 +12,7 @@ use App\Domain\MarketData\MarketCatalogException;
 use App\Domain\MarketData\MarketChart;
 use App\Domain\MarketSuggestions\MarketDiscovery;
 use App\Domain\News\NewsChart;
+use App\Domain\News\ScheduledEvents;
 use App\Models\HumanCandleLabel;
 use App\Models\Market;
 use App\Models\MarketSignal;
@@ -106,6 +107,8 @@ final class DashboardData
             ? [] : $this->humanLabels($user, $market, $first * 1000, $last * 1000);
 
         $chart['news_markers'] = $this->newsMarkers($market, $chart);
+
+        $chart['scheduled_events'] = app(ScheduledEvents::class)->calendar($market->getKey());
 
         return $chart;
     }

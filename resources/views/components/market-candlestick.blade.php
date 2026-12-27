@@ -37,6 +37,7 @@
     @if ($showLegend)<p class="guide-help" data-legend>{{ $legend }}</p>@endif
 
     @if ($newsIntelligence)
+        <details data-scheduled-panel hidden><summary>📅 Scheduled events · shadow forecasts</summary><section data-event-calendar aria-label="Scheduled events"></section></details>
         <div class="dashboard-chart-wrap">
             <div class="{{ $canvasClass }}" data-canvas role="img" aria-label="{{ $ariaLabel }}"></div>
             <div class="dashboard-news-tooltip" data-news-tooltip role="status" hidden></div>
