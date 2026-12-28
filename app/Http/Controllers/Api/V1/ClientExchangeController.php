@@ -15,6 +15,7 @@ final class ClientExchangeController extends Controller
     {
         $overrides = config('exchange_fees.taker_overrides', []);
         $conventions = config('exchange_fees.spot_fee_conventions', []);
+        $paperConventions = config('exchange_fees.paper_spot_fee_conventions', []);
         $exchanges = Exchange::query()->select(['class', 'name'])->orderBy('class')->orderBy('name')->get()
             ->filter(fn (Exchange $exchange): bool => preg_match('/^[a-z][a-z0-9]{1,40}$/D', $exchange->class) === 1)
             ->unique('class')->values()->map(fn (Exchange $exchange): array => [
@@ -22,6 +23,7 @@ final class ClientExchangeController extends Controller
                 'name' => $exchange->name,
                 'fees' => $this->fees($overrides[$exchange->class] ?? null),
                 'spot_fee_convention' => $this->convention($conventions[$exchange->class] ?? null),
+                'paper_spot_fee_convention' => $this->convention($paperConventions[$exchange->class] ?? null, true),
             ])->all();
 
         return response()->json(['api_version' => 1, 'exchanges' => $exchanges]);
@@ -65,7 +67,7 @@ final class ClientExchangeController extends Controller
         ];
     }
 
-    private function convention(mixed $entry): ?array
+    private function convention(mixed $entry, bool $paper = false): ?array
     {
         if (! is_array($entry)) {
             return null;
@@ -82,7 +84,7 @@ final class ClientExchangeController extends Controller
             || count(array_unique($symbols)) !== count($symbols)
             || ! in_array($side, ['base', 'quote', 'get', 'give'], true)
             || ($entry['percentage'] ?? null) !== true
-            || ($entry['evidence_status'] ?? null) !== 'documented_examples'
+            || ($entry['evidence_status'] ?? null) !== ($paper ? 'simulation_assumption' : 'documented_examples')
             || ! is_string($date) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date)
             || ! checkdate((int) substr($date, 5, 2), (int) substr($date, 8, 2), (int) substr($date, 0, 4))
             || $date > now('UTC')->format('Y-m-d')
@@ -96,7 +98,8 @@ final class ClientExchangeController extends Controller
             'symbols' => $symbols,
             'percentage' => true,
             'fee_side' => $side,
-            'evidence_status' => 'documented_examples',
+            'evidence_status' => $paper ? 'simulation_assumption' : 'documented_examples',
+            'usage' => $paper ? 'paper_only' : 'qualification',
             'reviewed_at' => $date,
             'source' => $source,
             'additional_source' => $additionalSource,

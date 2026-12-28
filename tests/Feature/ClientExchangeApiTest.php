@@ -112,3 +112,49 @@ it('publishes reviewed Crypto.com ETH/USD received fee convention separately fro
         ->assertJsonPath('exchanges.0.spot_fee_convention.fee_side', 'get')
         ->assertJsonPath('exchanges.0.spot_fee_convention.evidence_status', 'documented_examples');
 });
+
+it('publishes the Bitso paper convention without extending live qualification or supplying guessed rates', function () {
+    $this->travelTo(Carbon::parse('2026-12-28 12:00:00', 'UTC'));
+    Exchange::query()->create(['name' => 'Bitso', 'class' => 'bitso', 'config' => '{"secret":"private"}']);
+    $response = $this->withToken(exchangeInformationBearer())->getJson('/api/v1/client/exchanges')
+        ->assertOk()->assertJsonPath('exchanges.0.fees', null)
+        ->assertJsonPath('exchanges.0.spot_fee_convention.symbols', ['XRP/USD'])
+        ->assertJsonPath('exchanges.0.paper_spot_fee_convention.scope', 'spot')
+        ->assertJsonPath('exchanges.0.paper_spot_fee_convention.usage', 'paper_only')
+        ->assertJsonPath('exchanges.0.paper_spot_fee_convention.evidence_status', 'simulation_assumption')
+        ->assertJsonPath('exchanges.0.paper_spot_fee_convention.fee_side', 'get')
+        ->assertJsonPath('exchanges.0.paper_spot_fee_convention.percentage', true);
+    expect($response->json('exchanges.0.paper_spot_fee_convention.symbols'))
+        ->toContain('ATOM/USD', 'BTC/USD', 'BTC/MXN', 'ETH/USD', 'SOL/MXN', 'USDT/ARS', 'XRP/USD');
+    expect($response->json('exchanges.0.paper_spot_fee_convention'))->not->toHaveKey('published_taker_ceiling');
+    expect($response->getContent())->not->toContain('"secret"');
+    expect($response->headers->get('Cache-Control'))->toContain('private')->toContain('no-store');
+});
+
+it('fails closed on malformed or future paper fee evidence and reflects removal immediately', function () {
+    $this->travelTo(Carbon::parse('2026-12-28 12:00:00', 'UTC'));
+    Exchange::query()->create(['name' => 'Bitso', 'class' => 'bitso', 'config' => '{}']);
+    $token = exchangeInformationBearer();
+    $original = config('exchange_fees.paper_spot_fee_conventions.bitso');
+    foreach ([['symbols', ['*']], ['symbols', ['ATOM/USD', 'ATOM/USD']], ['fee_side', 'unknown'],
+        ['percentage', false], ['evidence_status', 'controlled_live'], ['reviewed_at', '2026-12-29'],
+        ['source', 'http://example.com'], ['additional_source', null]] as [$field, $value]) {
+        config(['exchange_fees.paper_spot_fee_conventions.bitso' => array_replace($original, [$field => $value])]);
+        $this->withToken($token)->getJson('/api/v1/client/exchanges')->assertOk()
+            ->assertJsonPath('exchanges.0.paper_spot_fee_convention', null)
+            ->assertJsonPath('exchanges.0.spot_fee_convention.symbols', ['XRP/USD']);
+    }
+    config(['exchange_fees.paper_spot_fee_conventions.bitso' => null]);
+    $this->withToken($token)->getJson('/api/v1/client/exchanges')->assertOk()
+        ->assertJsonPath('exchanges.0.paper_spot_fee_convention', null);
+});
+
+it('denies revoked credentials and suspended accounts access to paper fee evidence', function () {
+    $token = exchangeInformationBearer();
+    $key = ClientApiKey::query()->where('secret_hash', hash('sha256', $token))->firstOrFail();
+    $key->user->forceFill(['suspended_at' => now()])->save();
+    $this->withToken($token)->getJson('/api/v1/client/exchanges')->assertForbidden()
+        ->assertJsonPath('error.code', 'account_unavailable');
+    $key->forceFill(['revoked_at' => now()])->save();
+    $this->withToken($token)->getJson('/api/v1/client/exchanges')->assertUnauthorized();
+});

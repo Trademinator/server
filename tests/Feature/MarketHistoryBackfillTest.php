@@ -406,3 +406,71 @@ it('does not recover inaccessible or currently leased histories', function (stri
     'access failure' => ['access_or_support', false],
     'leased boundary' => ['exchange_history_boundary', true],
 ]);
+
+it('uses the available Bitso page capacity without changing other exchange windows', function (string $exchange, string $period, int $step, int $count) {
+    $this->travelTo('2026-12-28 00:00:00 UTC');
+    $end = strtotime('2026-05-30 00:00:00 UTC') * 1000;
+    $start = $end - $step * $count;
+    $feed = historyFeed($period);
+    $feed->market->exchange->update(['class' => $exchange]);
+    app(TickerRepository::class)->saveTickers($exchange, 'BTC/USD', $period, [historyCandle($end)]);
+    Bus::fake([BackfillMarketHistory::class, RebuildBackfilledIntelligence::class]);
+    $repository = Mockery::mock(ExchangeRepository::class);
+    $repository->shouldReceive('setExchange')->once();
+    $repository->shouldReceive('prepareCandleMarket')->once()->with('BTC/USD');
+    $repository->shouldReceive('periods')->once()->andReturn([$period => $period]);
+    $repository->shouldReceive('fetchHistoryPage')->once()->with('BTC/USD', $period, $start, $end, 90)
+        ->andReturn(array_map(historyCandle(...), range($start, $end - $step, $step)));
+
+    runHistory(claimHistory(), $repository);
+
+    $this->assertDatabaseHas('market_history_backfills', [
+        'before_ms' => $start, 'oldest_candle_ms' => $start, 'candles_received' => $count,
+        'window_start_ms' => null, 'lease_token' => null, 'status' => 'active',
+        'next_attempt_at' => now()->addHours(4)->toDateTimeString(),
+    ]);
+    $this->assertDatabaseCount('tickers', $count + 1);
+    Bus::assertDispatchedTimes(BackfillMarketHistory::class, 1);
+})->with([
+    'Bitso hourly' => ['bitso', '1h', 3600000, 90],
+    'Bitso four-hour' => ['bitso', '4h', 14400000, 90],
+    'Bitso twelve-hour capped at 30 days' => ['bitso', '12h', 43200000, 60],
+    'Kraken unchanged' => ['kraken', '4h', 14400000, 6],
+    'NDAX unchanged' => ['ndax', '4h', 14400000, 6],
+]);
+
+it('resumes a short Bitso batch after a timeout without skipping or duplicating candles', function () {
+    $this->travelTo('2026-12-28 00:00:00 UTC');
+    $end = strtotime('2026-05-30 00:00:00 UTC') * 1000;
+    $start = $end - 90 * 14400000;
+    $feed = historyFeed('4h');
+    $feed->market->exchange->update(['class' => 'bitso']);
+    app(TickerRepository::class)->saveTickers('bitso', 'BTC/USD', '4h', [historyCandle($end)]);
+    Bus::fake([BackfillMarketHistory::class, RebuildBackfilledIntelligence::class]);
+    $repository = Mockery::mock(ExchangeRepository::class);
+    $repository->shouldReceive('setExchange')->twice();
+    $repository->shouldReceive('prepareCandleMarket')->twice()->with('BTC/USD');
+    $repository->shouldReceive('periods')->twice()->andReturn(['4h' => '4h']);
+    $repository->shouldReceive('fetchHistoryPage')->once()->with('BTC/USD', '4h', $start, $end, 90)
+        ->andReturn([historyCandle($start)]);
+    $repository->shouldReceive('fetchHistoryPage')->once()->with('BTC/USD', '4h', $start + 14400000, $end, 90)
+        ->andThrow(new RequestTimeout('Temporary timeout'));
+
+    runHistory(claimHistory(), $repository);
+
+    $this->assertDatabaseHas('market_history_backfills', [
+        'status' => 'retrying', 'before_ms' => $end, 'next_since_ms' => $start + 14400000,
+        'candles_received' => 1, 'failures' => 1,
+    ]);
+    $this->travel(1)->minutes();
+    $repository->shouldReceive('fetchHistoryPage')->once()->with('BTC/USD', '4h', $start + 14400000, $end, 90)
+        ->andReturn(array_map(historyCandle(...), range($start + 14400000, $end - 14400000, 14400000)));
+
+    runHistory(claimHistory(), $repository);
+
+    $this->assertDatabaseCount('tickers', 91);
+    $this->assertDatabaseHas('market_history_backfills', [
+        'status' => 'active', 'before_ms' => $start, 'candles_received' => 90, 'failures' => 0,
+    ]);
+    Bus::assertDispatchedTimes(BackfillMarketHistory::class, 2);
+});

@@ -38,6 +38,21 @@ return [
             'additional_source' => 'https://docs.bitso.com/bitso-api/docs/list-user-trades',
         ],
     ],
+    // Paper simulations use the same received-asset assumption as Server
+    // tournaments. This is not controlled live-execution evidence.
+    'paper_spot_fee_conventions' => [
+        'bitso' => [
+            'symbols' => ['ADA/USD', 'ATOM/USD', 'AVAX/USD', 'BAR/USD', 'BCH/USD',
+                'BTC/USD', 'BTC/MXN', 'DOGE/USD', 'ETH/USD', 'SOL/USD', 'SOL/MXN',
+                'USDT/MXN', 'USDT/ARS', 'XRP/USD', 'XRP/MXN', 'USD/MXN'],
+            'fee_side' => 'get',
+            'percentage' => true,
+            'evidence_status' => 'simulation_assumption',
+            'reviewed_at' => '2026-12-28',
+            'source' => 'https://docs.bitso.com/bitso-api/docs/user-trades',
+            'additional_source' => 'https://docs.bitso.com/bitso-api/docs/list-user-trades',
+        ],
+    ],
     'taker_overrides' => [
         'ndax' => [
             'rate' => 0.002,

@@ -152,7 +152,7 @@ final class BackfillMarketHistory implements ShouldQueue
                 }
                 if ($state->window_start_ms === null) {
                     $end = (int) $state->before_ms;
-                    $start = $this->windowStart($timeframe, $state, $end, $size);
+                    $start = $this->windowStart($timeframe, $state, $end, $size, $exchange->class);
                     $history->owned($this->historyId, $this->leaseToken)->update([
                         'window_start_ms' => $start, 'window_end_ms' => $end, 'next_since_ms' => $start, 'window_rows' => 0,
                     ]);
@@ -266,17 +266,22 @@ final class BackfillMarketHistory implements ShouldQueue
             $exception ?? new \RuntimeException('History worker failed before completing its page.'));
     }
 
-    private function windowStart(CandleTimeframe $timeframe, stdClass $state, int $end, int $size): int
+    private function windowStart(CandleTimeframe $timeframe, stdClass $state, int $end, int $size, string $exchange): int
     {
         $previous = $timeframe->previous($end, $state->period);
         $start = max(0, min($end - 86_400_000, $previous));
         if ($previous > $end - 86_400_000) {
-            return $start;
+            if (! in_array($exchange, config('history_backfill.full_page_window_exchanges', []), true)
+                || ($end - $previous) * $size <= 86_400_000) {
+                return $start;
+            }
+            // An hourly/four-hour Bitso page can cover more than one day.
+            // Start with one aligned candle so the window never exceeds its page size.
+            $start = max(0, $previous);
         }
 
-        // Daily and coarser candles previously caused a separate job for every
-        // candle. Batch up to 30 calendar days, retaining candle alignment,
-        // the page limit and at least one candle even for longer periods.
+        // Batch up to one page or 30 calendar days, retaining candle alignment
+        // and at least one complete candle even for longer periods.
         $floor = max(0, $end - 30 * 86_400_000, (int) ($state->target_start_ms ?? 0));
         for ($i = 1; $i < $size && $start > $floor; $i++) {
             $previous = $timeframe->previous($start, $state->period);

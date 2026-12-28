@@ -5,6 +5,8 @@ return [
     'queue' => 'history',
     'page_size' => 90,
     'requests_per_job' => 5,
+    // Verified bounded start/end pagination; other exchanges retain their current windows.
+    'full_page_window_exchanges' => ['bitso'],
     'max_seconds' => 45,
     'empty_windows_before_pause' => 3,
     'errors_before_pause' => 5,
