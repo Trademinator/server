@@ -40,6 +40,7 @@ final class EventSources
             Cache::put('scheduled:article_cursor', $cursor, 604800);
         }
         foreach (config('scheduled.feeds') + array_fill_keys(config('scheduled.discovery'), 'discovery') as $url => $kind) {
+            $key = $kind === 'discovery' ? 'discovery:'.hash('sha256', $url) : $url;
             try {
                 if ($url === BlsCalendar::URL) {
                     $status[$url] = app(BlsCalendar::class)->collect($this->fetch(...), $this->calendar(...));
@@ -53,7 +54,7 @@ final class EventSources
                     'json' => json_decode($body, true, 32, JSON_THROW_ON_ERROR),
                     default => $this->parser->parse($body, $url, 'feed')[0]
                 };
-                $status[$url] = 0;
+                $status[$key] = 0;
                 $attempts = 0;
                 foreach (array_slice($rows, 0, 300) as $row) {
                     if (in_array($kind, ['rss', 'discovery'], true)) {
@@ -70,6 +71,19 @@ final class EventSources
                         } elseif (parse_url($link, PHP_URL_HOST) !== parse_url($url, PHP_URL_HOST)) {
                             continue;
                         }
+                        if ($kind === 'rss' && in_array(parse_url($link, PHP_URL_HOST), ['ndax.io', 'bitcoincore.org'], true)) {
+                            if (! preg_match('/\b(?:will (?:list|delist)|delisting|scheduled maintenance|hard fork|network upgrade|token migration|halving|airdrop snapshot)\b/i', $row['title']) || $attempts++ >= 3) {
+                                continue;
+                            }
+                            if (! $row['body']) {
+                                try {
+                                    $article = $this->parser->parse($this->fetch($link), $link, 'article')[0][0] ?? [];
+                                    $row['body'] = $article['body'] ?? '';
+                                } catch (Throwable) {
+                                    continue;
+                                }
+                            }
+                        }
                         $row = $this->article($row);
                         if (! $row) {
                             continue;
@@ -82,21 +96,26 @@ final class EventSources
                             $row['calendar'] = true;
                         }
                         $this->events->record($row);
-                        $status[$url]++;
+                        $status[$key]++;
                     } catch (\InvalidArgumentException|ValidationException $e) {
                         $status['rejected'] = ($status['rejected'] ?? 0) + 1;
                     }
                 }
             } catch (Throwable $e) {
-                $status[$url] = $e->getMessage();
+                $status[$key] = $kind === 'discovery' ? 'unavailable' : $e->getMessage();
             }
         }
 
-        return $status;
+        return $status + app(CryptoFeeds::class)->collect($this->fetch(...), $this->article(...));
     }
 
     private function official(string $url): bool
     {
+        $host = parse_url($url, PHP_URL_HOST);
+        if (isset(CryptoFeeds::STATUS[$host]) || in_array($host, ['announcements.bybit.com', 'www.icon.foundation'], true)) {
+            return false;
+        }
+
         return str_starts_with($url, 'https://') && in_array(parse_url($url, PHP_URL_HOST), config('scheduled.authorities'), true);
     }
 
@@ -195,6 +214,9 @@ final class EventSources
         if (! $kind || preg_match('/\b(testnet|rumou?r|might|could|unconfirmed|no hard fork)\b/i', $title)) {
             return null;
         }
+        if (preg_match('/mainnet.{0,60}(?:not yet|TBD|undecided)/i', $text)) {
+            return null;
+        }
         $date = null;
         if (preg_match('/\b(?:rescheduled for|postponed until|moved to|delayed until)\s+(\d{4}-\d\d-\d\d(?:T\d\d:\d\d(?::\d\d)?Z)?)/i', $text, $revision)) {
             $date = $revision[1];
@@ -217,12 +239,15 @@ final class EventSources
         if ($host === 'blog.ethereum.org') {
             array_unshift($assets, 'ETH');
         }
-        if (preg_match('/\bBitcoin\b/i', $title) && ! preg_match('/\bBitcoin Cash\b/i', $title)) {
+        if ($host === 'bitcoincore.org' || preg_match('/\bBitcoin\b/i', $title) && ! preg_match('/\bBitcoin Cash\b/i', $title)) {
             array_unshift($assets, 'BTC');
         }
-        $bitcoin = preg_match('/\b(Bitcoin|BTC)\b/i', $title) && ! preg_match('/\b(Bitcoin (Cash|Gold|SV)|BCH|BSV)\b/i', $title);
+        $bitcoin = $host === 'bitcoincore.org' || preg_match('/\b(Bitcoin|BTC)\b/i', $title) && ! preg_match('/\b(Bitcoin (Cash|Gold|SV)|BCH|BSV)\b/i', $title);
         $ethereum = $host === 'blog.ethereum.org' || preg_match('/\b(Ethereum|ETH)\b/i', $title);
         $chain = $bitcoin === (bool) $ethereum || preg_match('/\b(layer 2|L2|rollup|sidechain|arbitrum|optimism|polygon|base network|ethereum classic|ETC)\b/i', $title) ? null : ($bitcoin ? 'BTC' : 'ETH');
+        if ($host === 'ndax.io' && ! $date && empty($height[1]) && ! preg_match('/cancelled|postponed|delayed/i', $title)) {
+            return null;
+        }
         $cancelled = (bool) preg_match('/\bcancell?ed\b/i', $title);
         $postponed = (bool) preg_match('/\b(postponed|delayed|rescheduled)\b/i', $title);
         if ($postponed && ! preg_match('/\b(?:until|to|rescheduled for)\b/i', $text)) {

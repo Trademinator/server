@@ -11,7 +11,7 @@ use InvalidArgumentException;
 
 final class ScheduledEvents
 {
-    public const TYPES = ['chain_split' => '🔱', 'protocol_hard_fork' => '🔱', 'snapshot_airdrop' => '🎁', 'halving' => '📅', 'unlock' => '🔓', 'burn' => '🔥', 'migration' => '📅', 'staking' => '🎁', 'listing' => '📅', 'delisting' => '📅', 'regulation' => '⚖️', 'rates' => '🏦', 'economic' => '📅', 'maintenance' => '📅'];
+    public const TYPES = ['network_support_end' => '📅', 'chain_split' => '🔱', 'protocol_hard_fork' => '🔱', 'snapshot_airdrop' => '🎁', 'halving' => '📅', 'unlock' => '🔓', 'burn' => '🔥', 'migration' => '📅', 'staking' => '🎁', 'listing' => '📅', 'delisting' => '📅', 'regulation' => '⚖️', 'rates' => '🏦', 'economic' => '📅', 'maintenance' => '📅'];
 
     public const BEFORE = [129600, 86400, 64800, 43200, 30240, 20160, 10080, 4320, 2880, 1440, 720, 240, 60, 15, 5];
 

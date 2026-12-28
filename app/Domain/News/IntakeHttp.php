@@ -49,6 +49,14 @@ class IntakeHttp
 
             return $r['body'];
         });
+        if (! self::allowsPath($url, $text)) {
+            throw new RuntimeException('Robots restricted', 403);
+        }
+    }
+
+    public static function allowsPath(string $url, string $text): bool
+    {
+        $uri = new Uri($url);
         $applies = false;
         $rules = [];
         foreach (preg_split('/\R/', $text) as $line) {
@@ -59,14 +67,13 @@ class IntakeHttp
                 $applies = in_array(strtolower($m[2]), ['*', 'trademinator'], true);
             } elseif ($applies && str_starts_with($m[2], '/')) {
                 $pattern = str_replace(['\*', '\$'], ['.*', '$'], preg_quote($m[2], '~'));
-                if (preg_match('~^'.$pattern.'~', $uri->getPath().'?'.$uri->getQuery())) {
+                if (preg_match('~^'.$pattern.'~', ($uri->getPath() ?: '/').($uri->getQuery() === '' ? '' : '?'.$uri->getQuery()))) {
                     $rules[strlen($m[2])] = strtolower($m[1]);
                 }
             }
         }
-        if ($rules && $rules[max(array_keys($rules))] === 'disallow') {
-            throw new RuntimeException('Robots restricted', 403);
-        }
+
+        return ! $rules || $rules[max(array_keys($rules))] !== 'disallow';
     }
 
     public function get(string $url, array $state = [], bool $robots = false): array
