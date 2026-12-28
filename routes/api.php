@@ -45,6 +45,7 @@ Route::prefix('v1/client')->middleware(['client-auth'])->group(function (): void
     Route::post('markets/{subscription}/replay/infer', [ReplayController::class, 'infer'])->whereUuid('subscription');
     Route::post('markets/{subscription}/replay/hypothetical', [ReplayController::class, 'hypothetical'])->whereUuid('subscription');
     Route::get('entitlements', ClientEntitlementController::class);
+    Route::post('historical-prices', \App\Http\Controllers\Api\V1\HistoricalPriceController::class)->middleware('throttle:30,1,historical-prices');
     Route::get('coingecko-mappings', ClientCoinGeckoMappingController::class);
     Route::get('risk-factor', ClientRiskFactorController::class);
     Route::get('exchanges', ClientExchangeController::class);

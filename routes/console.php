@@ -121,6 +121,9 @@ $scheduleArtisan('trademinator:collect-market-context')
 
 $scheduleArtisan('trademinator:scheduled-events collect')->hourlyAt(17)->onOneServer()->withoutOverlapping(10)->runInBackground();
 $scheduleArtisan('trademinator:scheduled-events study')->everyMinute()->onOneServer()->withoutOverlapping(5)->runInBackground();
+$scheduleArtisan('trademinator:event-history dispatch')->everyMinute()->onOneServer()->withoutOverlapping(5)->runInBackground();
+$scheduleArtisan('trademinator:event-history plan')->hourlyAt(39)->onOneServer()->withoutOverlapping(45)->runInBackground();
+$scheduleArtisan('trademinator:event-history seed')->weeklyOn(1, '03:23')->onOneServer()->withoutOverlapping(45)->runInBackground();
 if (config('scheduled.chains')) {
     $scheduleArtisan('trademinator:scheduled-events blocks')->everyFiveMinutes()->onOneServer()->withoutOverlapping(5)->runInBackground();
 }

@@ -15,7 +15,7 @@ final class BlsCalendar
     public function __construct(private ScheduledEvents $events) {}
 
     /** A calendar UID can change when a release moves. The report and reference period identify the release. */
-    private function normalize(array $row): array
+    public function normalize(array $row): array
     {
         $title = trim(preg_replace('/\s+/u', ' ', $row['title']));
         $key = mb_strtolower(preg_replace('/[^\pL\pN]+/u', '', $title));

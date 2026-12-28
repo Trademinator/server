@@ -3,6 +3,7 @@
 it('keeps application OHLCV payload reads behind streamHistory', function () {
     $root = dirname(__DIR__, 2);
     $paths = [
+        $root.'/app/Http/Controllers/Api/V1/HistoricalPriceController.php',
         $root.'/app/Domain/MarketData/MarketChart.php',
         $root.'/app/Domain/MarketSuggestions/CandleEvidence.php',
         $root.'/app/Domain/Research/DatasetSnapshotBuilder.php',
@@ -29,6 +30,8 @@ it('requires review for every new direct ticker data source in application code 
         'app/Console/Commands/ImportKrakenHistory.php' => 1,
         'app/Domain/Client/HypotheticalInference.php' => 1,
         'app/Domain/Features/DerivedMarketHistory.php' => 1,
+        'app/Domain/News/HistoricalStudy.php' => 1,
+        'app/Domain/News/NewsWindows.php' => 1,
         'app/Http/Controllers/Owner/ReportController.php' => 1,
         'app/Jobs/BackfillMarketHistory.php' => 3,
     ];
@@ -49,6 +52,9 @@ REGEX;
             if (preg_match_all($pattern, $code, $hits)) {
                 $sources[$path] = count($hits[0]);
                 foreach ($hits[0] as $statement) {
+                    if (str_starts_with($path, 'app/Domain/News/')) {
+                        expect($statement)->toMatch("~^table\\('tickers'\\)->where\\(\\['exchange' => [^,]+, 'symbol' => [^,]+, 'period' => [^]]+\\]\\)->max\\('microtimestamp'\\)(?: \\?\\? -1 : -1)?$~D");
+                    }
                     expect($statement)->not->toMatch('/\bpayload\b|->(?:get|lazy|find|all)\s*\(/i');
                 }
             }

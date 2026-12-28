@@ -253,7 +253,7 @@ final class CryptoFeeds
         };
     }
 
-    private function binance(array $item): ?array
+    public function binance(array $item): ?array
     {
         $type = $this->category($item['title']);
         if (! $type || ! is_int($item['publishDate'] ?? null)) {
@@ -295,6 +295,6 @@ final class CryptoFeeds
             $assets = $this->symbols(current($matches));
         }
 
-        return ['id' => $url, 'url' => $url, 'title' => $item['title'], 'category' => $type, 'date' => array_key_first($matches), 'assets' => $assets, 'exchange' => 'binance', 'published' => intdiv($item['publishDate'],1000)];
+        return ['id' => $url, 'url' => $url, 'title' => $item['title'], 'category' => $type, 'date' => array_key_first($matches), 'assets' => $assets, 'exchange' => 'binance', 'published' => intdiv($item['publishDate'], 1000)];
     }
 }

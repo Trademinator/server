@@ -117,7 +117,7 @@ final class BlockTracker
         return $chains;
     }
 
-    private function ethereum(string $endpoint, string $tag): array
+    public function ethereum(string $endpoint, string $tag): array
     {
         $block = $this->rpc($endpoint, 'eth_getBlockByNumber', [$tag, false]);
         $hash = $block['hash'] ?? null;
@@ -137,7 +137,7 @@ final class BlockTracker
         return hexdec($value);
     }
 
-    private function rpc(string $endpoint, string $method, array $params = []): mixed
+    public function rpc(string $endpoint, string $method, array $params = []): mixed
     {
         $payload = Http::withoutRedirecting()->connectTimeout(3)->timeout(7)->post($endpoint, ['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => $params])->throw()->json();
         if (($payload['id'] ?? null) !== 1 || isset($payload['error']) || ! isset($payload['result'])) {

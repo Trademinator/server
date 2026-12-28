@@ -109,7 +109,7 @@ final class EventSources
         return $status + app(CryptoFeeds::class)->collect($this->fetch(...), $this->article(...));
     }
 
-    private function official(string $url): bool
+    public function official(string $url): bool
     {
         $host = parse_url($url, PHP_URL_HOST);
         if (isset(CryptoFeeds::STATUS[$host]) || in_array($host, ['announcements.bybit.com', 'www.icon.foundation'], true)) {
@@ -119,7 +119,7 @@ final class EventSources
         return str_starts_with($url, 'https://') && in_array(parse_url($url, PHP_URL_HOST), config('scheduled.authorities'), true);
     }
 
-    private function fetch(string $url): string
+    public function fetch(string $url): string
     {
         try {
             $response = $this->http->get($url);
@@ -137,7 +137,7 @@ final class EventSources
         return $response['body'];
     }
 
-    public function fed(string $html, string $url): array
+    public function fed(string $html, string $url, bool $past = false): array
     {
         $rows = [];
         preg_match_all('~(\d{4}) FOMC Meetings|fomc-meeting__month[^>]*>\s*<strong>([^<]+)</strong>.*?fomc-meeting__date[^>]*>([\d\-* ]+)<~s', $html, $matches, PREG_SET_ORDER);
@@ -155,7 +155,7 @@ final class EventSources
             $month = last(explode('/', trim($m[2])));
             $day = (int) last(explode('-', trim($m[3])));
             $at = strtotime("$day $month $year UTC");
-            if (! $at || $at < now()->timestamp) {
+            if (! $at || (($at < now()->timestamp) !== $past)) {
                 continue;
             }
             $rows[] = ['id' => "fomc-$year-$index", 'category' => 'rates', 'title' => 'Federal Reserve · FOMC meeting ends', 'url' => $url, 'date' => gmdate('Y-m-d', $at)];
@@ -164,7 +164,7 @@ final class EventSources
         return $rows;
     }
 
-    public function calendar(string $body, string $url): array
+    public function calendar(string $body, string $url, bool $past = false): array
     {
         $rows = [];
         foreach (array_slice(explode('BEGIN:VEVENT', preg_replace('/\r?\n[ \t]/', '', $body)), 1) as $text) {
@@ -175,7 +175,7 @@ final class EventSources
                 continue;
             }
             $at = new \DateTimeImmutable($date[2], new \DateTimeZone($date[3] ? 'UTC' : $date[1]));
-            if ($at->getTimestamp() < now()->timestamp) {
+            if (($at->getTimestamp() < now()->timestamp) !== $past) {
                 continue;
             }
             $name = str_replace('\,', ',', trim($title[1]));
@@ -190,7 +190,7 @@ final class EventSources
         return $rows;
     }
 
-    public function article(array $row): ?array
+    public function article(array $row, bool $historical = false): ?array
     {
         if (! $this->official($row['url'] ?? '')) {
             return null;
@@ -253,7 +253,7 @@ final class EventSources
         if ($postponed && ! preg_match('/\b(?:until|to|rescheduled for)\b/i', $text)) {
             $date = null;
         }
-        if ($ms < now()->subDays(30)->getTimestampMs() && (! $date || ScheduledEvents::range($date)[1] < now()->timestamp)) {
+        if (! $historical && $ms < now()->subDays(30)->getTimestampMs() && (! $date || ScheduledEvents::range($date)[1] < now()->timestamp)) {
             return null;
         }
         $id = $row['url'];
