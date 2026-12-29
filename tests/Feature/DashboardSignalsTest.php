@@ -1,6 +1,9 @@
 <?php
 
+use App\Domain\Client\ClientSignalPayload;
 use App\Domain\Intelligence\IntelligenceTrainer;
+use App\Domain\Intelligence\MarketIntelligence;
+use App\Domain\Intelligence\ModelStore;
 use App\Domain\Intelligence\SignalJournal;
 use App\Domain\Operations\ActionContext;
 use App\Domain\Operations\ActionLog;
@@ -228,3 +231,34 @@ it('releases the signal dispatch guard when a queue push fails', function () {
     expect($recovery->get())->toBeTrue();
     $recovery->release();
 });
+
+it('replaces no_model after failed Action validation without publishing a candidate or rewriting earlier decisions', function (string $reason) {
+    $this->freezeTime();
+    config(['dashboard.signals_enabled' => true, 'intelligence.enabled' => true]);
+    $fixture = MarketSignal::factory()->create();
+    $market = $fixture->market;
+    $fixture->delete();
+    MarketFeed::query()->create(['market_id' => $market->getKey(), 'selected_period' => '30m', 'status' => 'ready']);
+    $subscription = MarketSubscription::query()->create(['user_id' => User::factory()->create()->getKey(),
+        'market_id' => $market->getKey(), 'active' => true]);
+    $job = new RecordMarketSignal($market->getKey());
+    $journal = app(SignalJournal::class);
+    $job->handle($journal);
+    expect($market->latestSignal()->first()->reason)->toBe('no_model');
+    $before = now()->getTimestampMs();
+    $this->travel(1)->minutes();
+    $dataset = (string) Str::uuid();
+    $key = ModelStore::marketKey($market->exchange->class, $market->symbol, '30m');
+    DB::table('research_datasets')->insert(['dataset_id' => $dataset, 'manifest' => '{}', 'created_at' => now()]);
+    DB::table('intelligence_models')->insert(['model_id' => (string) Str::uuid(), 'dataset_id' => $dataset,
+        'market_key' => $key, 'status' => 'abstaining', 'sha256' => str_repeat('0', 64), 'created_at' => now(),
+        'report' => json_encode(['status' => 'abstaining', 'reason' => 'action_knn_unavailable',
+            'action' => ['status' => 'abstaining', 'reason' => $reason]])]);
+    $job->handle($journal);
+    $payload = app(ClientSignalPayload::class)->for($subscription->fresh());
+    expect($payload)->toMatchArray(['reason' => $reason, 'action' => 'hold', 'model_id' => null,
+        'is_current_model' => false, 'is_fresh' => false, 'evidence_status' => 'abstaining']);
+    expect(app(MarketIntelligence::class)->predict($market->exchange->class,
+        $market->symbol, '30m', $before)['reason'])->toBe('no_model');
+    $this->assertDatabaseCount('intelligence_heads', 0);
+})->with(ModelStore::ACTION_REJECTIONS);

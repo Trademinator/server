@@ -73,6 +73,10 @@ final class TrainMarketIntelligence implements ShouldBeUnique, ShouldQueue
             if (Cache::has($key)) {
                 return;
             }
+            if (str_starts_with($this->week, 'daily-history:')
+                && ($this->period !== '1d' || app(ModelStore::class)->dailyHistoryGeneration($this->exchange, $this->symbol) !== $this->week)) {
+                return;
+            }
             if (str_starts_with($this->week, 'expired:')) {
                 $report = app(ModelStore::class)->currentReport($this->exchange, $this->symbol, $this->period);
                 if ($report !== null

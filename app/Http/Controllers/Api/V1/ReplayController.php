@@ -121,7 +121,12 @@ final class ReplayController extends Controller
                 'published_at_ms' => (int) $m->published_at_ms, 'trained_until_ms' => (int) $m->trained_until_ms, 'sha256' => $m->sha256];
         }
 
-        return response()->json(['api_version' => 1, 'symbol' => $item->market->symbol, 'models' => $models]);
+        $response = ['api_version' => 1, 'symbol' => $item->market->symbol, 'models' => $models];
+        if ($head === null && $records->isNotEmpty() && ($reason = $modelStore->rejectionReason($key)) !== null) {
+            $response['production_wait_reason'] = $reason;
+        }
+
+        return response()->json($response);
     }
 
     public function hypothetical(Request $request, string $subscription, ClientMarketAccess $access, HypotheticalInference $inference): JsonResponse

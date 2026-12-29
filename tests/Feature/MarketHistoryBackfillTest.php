@@ -407,7 +407,7 @@ it('does not recover inaccessible or currently leased histories', function (stri
     'leased boundary' => ['exchange_history_boundary', true],
 ]);
 
-it('uses the available Bitso page capacity without changing other exchange windows', function (string $exchange, string $period, int $step, int $count) {
+it('uses the verified exchange page capacity without changing other exchange windows', function (string $exchange, string $period, int $step, int $count) {
     $this->travelTo('2026-12-28 00:00:00 UTC');
     $end = strtotime('2026-05-30 00:00:00 UTC') * 1000;
     $start = $end - $step * $count;
@@ -432,6 +432,8 @@ it('uses the available Bitso page capacity without changing other exchange windo
     $this->assertDatabaseCount('tickers', $count + 1);
     Bus::assertDispatchedTimes(BackfillMarketHistory::class, 1);
 })->with([
+    'Crypto.com half-hour' => ['cryptocom', '30m', 1800000, 90],
+    'Crypto.com daily' => ['cryptocom', '1d', 86400000, 90],
     'Bitso hourly' => ['bitso', '1h', 3600000, 90],
     'Bitso four-hour' => ['bitso', '4h', 14400000, 90],
     'Bitso twelve-hour capped at 30 days' => ['bitso', '12h', 43200000, 60],

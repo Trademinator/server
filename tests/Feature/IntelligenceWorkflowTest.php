@@ -641,3 +641,42 @@ it('keeps Action KNN training data when the Outcome horizon has fewer than the r
         ->and($report['action']['algorithmic']['samples'])->toBeGreaterThan(0)
         ->and($report['action_label_analysis']['minimum_distance_observations'])->toBe(999);
 });
+
+it('rechecks exhausted daily history only for a new closed candle and active demand', function () {
+    $this->travelTo('2026-12-28 12:00:00 UTC');
+    config(['queue.default' => 'database', 'intelligence.enabled' => true]);
+    $exchange = Exchange::query()->create(['name' => 'Kraken', 'class' => 'kraken', 'config' => '{}']);
+    $market = Market::query()->create(['exchange_id' => $exchange->exchange_id, 'symbol' => 'XRP/USDC', 'tick_size' => '0.01']);
+    MarketFeed::query()->create(['market_id' => $market->market_id, 'selected_period' => '1d', 'status' => 'active']);
+    $sub = MarketSubscription::query()->create(['user_id' => User::factory()->create()->user_id,
+        'market_id' => $market->market_id, 'active' => true]);
+    $closed = now()->startOfDay()->subDay()->getTimestampMs();
+    $key = ModelStore::marketKey('kraken', 'XRP/USDC', '1d');
+    $dataset = (string) Str::uuid7();
+    DB::table('research_datasets')->insert(['dataset_id' => $dataset, 'manifest' => '{}', 'created_at' => now()]);
+    $report = fn ($at, $reason) => json_encode(['trained_as_of_ms' => $at, 'status' => 'abstaining',
+        'action' => ['status' => 'abstaining', 'reason' => $reason]]);
+    DB::table('intelligence_models')->insert(['model_id' => (string) Str::uuid7(), 'dataset_id' => $dataset,
+        'market_key' => $key, 'status' => 'abstaining', 'sha256' => str_repeat('0', 64), 'created_at' => now(),
+        'report' => $report($closed - 86400000, 'insufficient_action_history')]);
+    DB::table('market_history_backfills')->insert(['history_id' => (string) Str::uuid7(), 'market_id' => $market->market_id,
+        'period' => '1d', 'status' => 'paused', 'reason' => 'no_older_data', 'created_at' => now(), 'updated_at' => now()]);
+    $retry = fn () => app(ModelStore::class)->dailyHistoryGeneration('kraken', 'XRP/USDC');
+    expect($retry())->toBeNull();
+    DB::table('market_features')->insert(['feature_id' => (string) Str::uuid7(), 'exchange' => 'kraken',
+        'symbol' => 'XRP/USDC', 'period' => '1d', 'version' => App\Domain\Features\FeatureEngine::VERSION,
+        'microtimestamp' => $closed, 'available_at_ms' => $closed + 86400000, 'payload' => '{}',
+        'created_at' => now(), 'updated_at' => now()]);
+    expect($retry())->toBe('daily-history:'.$closed);
+    Queue::fake([TrainMarketIntelligence::class]);
+    $this->artisan('trademinator:dispatch-market-intelligence', ['--expired' => true])->assertSuccessful();
+    Queue::assertPushed(TrainMarketIntelligence::class, fn ($job) => $job->week === 'daily-history:'.$closed);
+    $model = DB::table('intelligence_models')->where('market_key', $key);
+    $model->update(['report' => $report($closed, 'insufficient_action_history')]);
+    expect($retry())->toBeNull();
+    $model->update(['report' => $report($closed - 86400000, 'holdout_failed')]);
+    expect($retry())->toBeNull();
+    $model->update(['report' => $report($closed - 86400000, 'insufficient_action_history')]);
+    $sub->update(['active' => false]);
+    expect($retry())->toBeNull();
+});

@@ -268,6 +268,18 @@ final class BackfillMarketHistory implements ShouldQueue
 
     private function windowStart(CandleTimeframe $timeframe, stdClass $state, int $end, int $size, string $exchange): int
     {
+        // Verified native Crypto.com pages. Keep candidate ranges, retry
+        // windows and every other timeframe on their existing policies.
+        if ($exchange === 'cryptocom' && $state->target_start_ms === null
+            && in_array($state->period, ['30m', '1d'], true)) {
+            $start = $end;
+            for ($i = 0; $i < min(90, $size) && $start > 0; $i++) {
+                $start = max(0, $timeframe->previous($start, $state->period));
+            }
+
+            return $start;
+        }
+
         $previous = $timeframe->previous($end, $state->period);
         $start = max(0, min($end - 86_400_000, $previous));
         if ($previous > $end - 86_400_000) {

@@ -161,6 +161,8 @@ final class SignalJournal
             'period_pending' => 'The collector is still selecting a reliable candle period.',
             'awaiting_recording' => 'A trained model is available, but no current recorded signal exists. Check the scheduled signal recorder and signal queue.',
             'no_eligible_k' => 'Historical evidence has not passed the semantic validation requirements.',
+            'insufficient_action_history' => 'Training needs more finalized historical Action labels.',
+            'insufficient_directional_evidence' => 'Validation has too few directional observations to establish reliability.',
             'holdout_failed' => 'The selected model did not pass the separate later evaluation period.',
             'stale_model' => 'The trained model is too old. A fresh training run is needed.',
             'stale_features' => 'Recent closed-candle features are not available.',

@@ -163,6 +163,7 @@ final class MarketIntelligence
 
     private function evaluate(string $exchange, string $symbol, string $period, ?int $asOfMs): array
     {
+        $currentObservation = $asOfMs === null;
         $asOfMs = min($asOfMs ?? now()->getTimestampMs(), now()->getTimestampMs());
         $context = ['exchange' => $exchange, 'symbol' => $symbol, 'period' => $period,
             'horizon_candles' => null,
@@ -182,6 +183,15 @@ final class MarketIntelligence
         $context['horizon_candles'] = $model['label_definition']['horizon'] ?? null;
         $context['model_id'] = $model['model_id'] ?? null;
         if ($model === null) {
+            // A rejected candidate explains a current abstention, never a historical decision.
+            if ($currentObservation) {
+                $key = ModelStore::marketKey($exchange, $symbol, $period);
+                $reason = $this->models->rejectionReason($key);
+                if ($reason !== null) {
+                    return [...SignalAbstention::action($reason), ...$context];
+                }
+            }
+
             return [...SignalAbstention::action('no_model'), ...$context];
         }
         if ($asOfMs !== null && isset($model['created_at'])

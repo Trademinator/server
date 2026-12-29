@@ -16,7 +16,7 @@ final class DispatchMarketIntelligence extends Command
 {
     protected $signature = 'trademinator:dispatch-market-intelligence
         {--force : Create a fresh build generation, even if this week was already built or scheduling is disabled}
-        {--expired : Queue subscribed selected-period models that have reached their maximum age}
+        {--expired : Refresh expired models or exhausted daily history with new evidence}
         {--all : With --force, also rebuild every previously published market and period}';
 
     protected $description = 'Queue weekly or expired-model training for subscribed markets and selected periods';
@@ -63,6 +63,14 @@ final class DispatchMarketIntelligence extends Command
             if ($expired) {
                 $report = app(ModelStore::class)->currentReport(
                     $feed->market->exchange->class, $feed->market->symbol, $feed->selected_period);
+                if ($report === null && $feed->selected_period === '1d') {
+                    $retry = app(ModelStore::class)->dailyHistoryGeneration($feed->market->exchange->class, $feed->market->symbol);
+                    if ($retry !== null) {
+                        $enqueue($feed->market->exchange->class, $feed->market->symbol, '1d', null, $retry);
+                    }
+
+                    continue;
+                }
                 if ($report === null
                     || (int) ($report['trained_as_of_ms'] ?? 0) > KnowledgeWindow::fromMs(now()->getTimestampMs())) {
                     continue;

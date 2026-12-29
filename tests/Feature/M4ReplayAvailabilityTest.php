@@ -260,3 +260,17 @@ it('isolates live hypothetical inference and rejects a superseded head', functio
     DB::table('intelligence_heads')->where('model_id', $id)->delete();
     $this->postJson($path.'/hypothetical', $body)->assertConflict();
 });
+
+it('explains a rejected build without offering it as current', function (string $reason) {
+    [$token, $path] = m4AvailabilityAccount();
+    $dataset = (string) Str::uuid7();
+    DB::table('research_datasets')->insert(['dataset_id' => $dataset, 'manifest' => '{}', 'created_at' => now()]);
+    DB::table('intelligence_models')->insert(['model_id' => (string) Str::uuid7(), 'dataset_id' => $dataset,
+        'market_key' => ModelStore::marketKey('kraken', 'BTC/USD', '1m'), 'status' => 'abstaining',
+        'sha256' => str_repeat('0', 64), 'created_at' => now(),
+        'report' => json_encode(['status' => 'abstaining', 'action' => ['status' => 'abstaining', 'reason' => $reason]])]);
+    $this->withToken($token)->getJson($path.'/models?model_exchange=kraken&period=1m')
+        ->assertOk()->assertJsonPath('production_wait_reason', $reason)
+        ->assertJsonPath('models.0.current', false)->assertJsonPath('models.0.status', 'abstaining');
+    $this->assertDatabaseCount('intelligence_heads', 0);
+})->with(ModelStore::ACTION_REJECTIONS);

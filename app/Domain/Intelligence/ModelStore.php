@@ -2,10 +2,12 @@
 
 namespace App\Domain\Intelligence;
 
+use App\Domain\Commercial\MarketDemand;
 use App\Domain\Features\FeatureEngine;
 use App\Domain\Operations\ActionLog;
 use App\Domain\Research\FeatureSchema;
 use App\Jobs\RecordMarketSignal;
+use App\Models\MarketFeed;
 use Closure;
 use Composer\InstalledVersions;
 use Illuminate\Support\Collection;
@@ -18,6 +20,53 @@ use Throwable;
 
 final class ModelStore
 {
+    public const ACTION_REJECTIONS = ['holdout_failed', 'no_eligible_k', 'insufficient_action_history', 'insufficient_directional_evidence'];
+
+    /** Only a diagnostic. Never resolve a model ID from a rejected build. */
+    public function rejectionReason(string $key): ?string
+    {
+        $attempt = $this->latestReports([$key], true)->get($key);
+        $reason = $attempt['action']['reason'] ?? null;
+
+        return ($attempt['status'] ?? null) === 'abstaining'
+            && ($attempt['action']['status'] ?? null) === 'abstaining'
+            && in_array($reason, self::ACTION_REJECTIONS, true) ? $reason : null;
+    }
+
+    /** When a daily feed has exhausted older history, retry once per new closed candle.
+     * Never retry a quality rejection or compete with a pending history rebuild.
+     */
+    public function dailyHistoryGeneration(string $exchange, string $symbol): ?string
+    {
+        $key = self::marketKey($exchange, $symbol, '1d');
+        if (DB::table('intelligence_heads')->where('market_key', $key)->exists()) {
+            return null;
+        }
+        $feed = MarketFeed::query()->where('selected_period', '1d')
+            ->whereHas('market', fn ($q) => $q->where('symbol', $symbol)
+                ->whereHas('exchange', fn ($q) => $q->where('class', $exchange)))
+            ->whereHas('market.subscriptions', fn ($q) => $q->where(MarketDemand::forPreparation(...)))
+            ->first();
+        if (! $feed || ! DB::table('market_history_backfills')->where('market_id', $feed->market_id)
+            ->where('period', '1d')->where('status', 'paused')->whereIn('reason', ['no_older_data', 'exchange_history_boundary'])
+            ->whereColumn('history_revision', 'trained_revision')->whereNull('build_stage')->whereNull('build_lease_token')->exists()) {
+            return null;
+        }
+        $attempt = $this->latestReports([$key], true)->get($key);
+        if (($attempt['status'] ?? null) !== 'abstaining' || ($attempt['action']['status'] ?? null) !== 'abstaining'
+            || ($attempt['action']['reason'] ?? null) !== 'insufficient_action_history'
+            || ! is_int($attempt['trained_as_of_ms'] ?? null)) {
+            return null;
+        }
+        $now = now()->getTimestampMs();
+        $latest = DB::table('market_features')->where('exchange', $exchange)->where('symbol', $symbol)
+            ->where('period', '1d')->where('version', FeatureEngine::VERSION)
+            ->where('available_at_ms', '<=', $now)->where('available_at_ms', '>', $now - 86_400_000)
+            ->where('microtimestamp', '<=', $now - 86_400_000)->max('microtimestamp');
+
+        return $latest !== null && (int) $latest > $attempt['trained_as_of_ms'] ? 'daily-history:'.$latest : null;
+    }
+
     public function __construct(private ProductionModelStorage $payloads) {}
 
     /** A common envelope holds both targets. Weekly Action embeds its own verified fit. */

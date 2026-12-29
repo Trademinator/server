@@ -65,7 +65,15 @@ final class RecordMarketSignal implements ShouldBeUnique, ShouldQueue
         $model = DB::table('intelligence_heads')->where('market_key', $key)->value('model_id');
         $ready = $model && app(MarketReadiness::class)->ready($market->market_id);
 
-        return [hash('sha256', json_encode([$period, $latest, (int) $revision, $model, $ready,
+        // A failed training run can change the waiting reason without advancing the head.
+        $modelInput = $model;
+        if (! $model) {
+            $attempt = DB::table('intelligence_models')->where('market_key', $key)
+                ->orderByDesc('created_at')->orderByDesc('model_id')->value('model_id');
+            $modelInput = $attempt ? 'candidate:'.$attempt : null;
+        }
+
+        return [hash('sha256', json_encode([$period, $latest, (int) $revision, $modelInput, $ready,
             FeatureEngine::VERSION], JSON_THROW_ON_ERROR)), $latest];
     }
 
@@ -84,7 +92,7 @@ final class RecordMarketSignal implements ShouldBeUnique, ShouldQueue
             $journal->recordPending($market);
             $signal = $market->latestSignal()->first();
             if ($signal && $signal->period === $period && $signal->reason !== 'model_unavailable'
-                && ($latest === null || $signal->reason === 'no_model' || (int) $signal->decision_at_ms >= (int) $latest)) {
+                && ($latest === null || in_array($signal->reason, ['no_model', ...ModelStore::ACTION_REJECTIONS], true) || (int) $signal->decision_at_ms >= (int) $latest)) {
                 $market->feed()->where('selected_period', $period)->update(['signal_input_hash' => $hash]);
             }
         }
