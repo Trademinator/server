@@ -241,3 +241,10 @@
     .credit-page .owner-table { min-width: 34rem; }
     .credit-page .credit-actions button { padding-inline: 8px; }
 }
+
+/* Tournament overview links are navigable cards, not actionable trading controls. */
+.tournament-categories .tournament-category { display: block; text-decoration: none !important; color: inherit !important; transition: border-color .15s, box-shadow .15s; }
+.tournament-categories .tournament-category:hover, .tournament-categories .tournament-category:focus-visible { border-color: #377fc1; box-shadow: 0 0 0 2px #377fc144; }
+.tournament-category p { margin: 10px 0; font-size: .9rem; }
+.tournament-category strong { font-variant-numeric: tabular-nums; }
+.dark .tournament-categories .tournament-category { color: #edf3fb !important; }

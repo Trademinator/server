@@ -36,6 +36,7 @@ use App\Http\Controllers\Owner\QueueJobController;
 use App\Http\Controllers\Owner\ReportController;
 use App\Http\Controllers\Owner\StatusController;
 use App\Http\Controllers\Owner\TournamentController;
+use App\Http\Controllers\Owner\TournamentDashboardController;
 use App\Http\Controllers\Owner\UserController;
 use App\Http\Controllers\Owner\WorkerPolicyController;
 use App\Http\Controllers\Settings;
@@ -217,6 +218,12 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'verified', 'server-
         ->middleware(['throttle:6,1,history-recovery', ConfirmHistoryRecoveryPassword::class])->name('history-recovery.store');
     Route::get('intelligence', [ReportController::class, 'intelligence'])->name('intelligence');
     Route::get('tournaments', [TournamentController::class, 'index'])->name('tournaments.index');
+    Route::get('tournaments/categories/{category}', [TournamentDashboardController::class, 'category'])
+        ->where('category', 'market-action|market-outcome|news-relevance|news-outcome')->name('tournaments.category');
+    Route::get('tournaments/news-outcome/{run}', [TournamentDashboardController::class, 'newsOutcome'])
+        ->whereNumber('run')->name('tournaments.news-outcome');
+    Route::get('tournaments/news-relevance/{language}/{scope}', [TournamentDashboardController::class, 'newsRelevance'])
+        ->where(['language' => '[a-z]{2,12}', 'scope' => 'headline|full'])->name('tournaments.news-relevance');
     Route::get('tournaments/compare', [TournamentController::class, 'compare'])->name('tournaments.compare');
     Route::get('tournaments/legacy/{dataset}', [TournamentController::class, 'legacy'])->whereUuid('dataset')->name('tournaments.legacy');
     Route::get('tournaments/shadow/{session}', [TournamentController::class, 'shadow'])->whereUuid('session')->name('tournaments.shadow');

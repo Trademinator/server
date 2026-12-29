@@ -1,5 +1,6 @@
 <x-owner.layout title="Intelligence tournaments">
     @include('owner.tournaments.nav', ['active' => $filters['scope']])
+    @include('owner.tournaments.dashboard')
     <section class="owner-panel">
         @if ($filters['scope'] === 'weekly')
             <p class="owner-notice">On Saturdays in Toronto, automatic Action switches begin at 06:00, rebuilds start at 06:30 and new tournaments start from 08:00. Both models start with 1,000 quote units and face the same candles, fees and order rules. The challenger must match or beat the incumbent’s directional precision. Realized profit decides first, then remaining base units. There is no minimum sale count. An exact tie or incomplete comparison keeps the incumbent.</p>

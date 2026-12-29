@@ -43,7 +43,14 @@ final class TournamentController extends Controller
         };
         $page->appends(array_diff_key($filters, array_flip(['page', 'shadow_page'])));
 
-        return view('owner.tournaments.index', compact('filters', 'page'));
+        $dashboard = [
+            'market-action' => DB::table('intelligence_tournament_runs')->count(),
+            'market-outcome' => DB::table('intelligence_tournament_runs')->count(),
+            'news-relevance' => DB::table('news_intake_state')->where('key', 'like', 'fit:%')->count(),
+            'news-outcome' => DB::table('news_tournaments')->count(),
+        ];
+
+        return view('owner.tournaments.index', compact('filters', 'page', 'dashboard'));
     }
 
     public function show(Request $request, string $run, OwnerTournamentReport $reports): View
