@@ -13,7 +13,7 @@
             @endphp
             <tr><td><strong>{{ $m['exchange'] ?? 'Unknown' }} · {{ $m['symbol'] ?? 'Unknown' }} · {{ $m['period'] ?? 'Unknown' }}</strong>
                 <small><a href="{{ route('owner.tournaments.shadow', $s->session_id) }}"><code>{{ $s->session_id }}</code></a></small>
-                <small><a href="{{ route('owner.tournaments.show', $s->run_id) }}">Source tournament</a></small></td>
+                <small><a href="{{ route('owner.tournaments.show', ['run' => $s->run_id, 'target' => $s->target]) }}">Source tournament</a></small></td>
                 <td>{{ ucfirst($s->target) }} · {{ isset($m['algorithm']) ? \App\Domain\Intelligence\OwnerTournamentReport::label($m['algorithm']) : 'Unavailable' }}</td>
                 <td><span class="owner-badge">{{ $incomplete ? 'Closed · incomplete' : $s->status }}</span><small>{{ $m === null ? 'Manifest unavailable' : (isset($m['weekly_cycle']) ? 'Saturday review' : 'Research only') }}</small><small><x-display-time :value="$s->updated_at" /></small></td>
                 <td>{{ $c['fair_shadow_observations']['paired'] ?? 0 }}/{{ $expected ?? '—' }}

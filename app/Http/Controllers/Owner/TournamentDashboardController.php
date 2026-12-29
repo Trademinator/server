@@ -2,15 +2,79 @@
 
 namespace App\Http\Controllers\Owner;
 
+use App\Domain\Intelligence\OwnerTournamentReport;
 use App\Http\Controllers\Controller;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 final class TournamentDashboardController extends Controller
 {
     private const CATEGORIES = ['market-action', 'market-outcome', 'news-relevance', 'news-outcome'];
 
-    public function category(string $category): View
+    public function index(Request $request): View|RedirectResponse
+    {
+        $filters = $this->marketFilters($request);
+        if (array_filter($filters, fn ($value) => $value !== null && $value !== '') !== []) {
+            $target = ($filters['scope'] ?? null) === 'weekly' ? 'action' : ($filters['target'] ?? 'action');
+            unset($filters['target']);
+
+            return redirect()->route('owner.tournaments.category', ['category' => 'market-'.$target, ...$filters]);
+        }
+
+        $marketRuns = DB::table('intelligence_tournament_runs')->count();
+        $dashboard = [
+            'market-action' => $marketRuns,
+            'market-outcome' => $marketRuns,
+            'news-relevance' => DB::table('news_intake_state')->where('key', 'like', 'fit:%')->count(),
+            'news-outcome' => DB::table('news_tournaments')->count(),
+        ];
+
+        return view('owner.tournaments.index', compact('dashboard'));
+    }
+
+    private function marketFilters(Request $request): array
+    {
+        return $request->validate([
+            'scope' => ['nullable', Rule::in(['latest', 'history', 'legacy', 'shadow', 'weekly'])],
+            'kind' => ['nullable', Rule::in(['fair', 'legacy'])],
+            'status' => ['nullable', Rule::in(['running', 'completed', 'failed', 'cancelled', 'legacy'])],
+            'shadow_status' => ['nullable', Rule::in(['collecting', 'draining', 'closed', 'cancelled'])],
+            'target' => ['nullable', Rule::in(['action', 'outcome'])],
+            'market_key' => ['nullable', 'regex:/^[a-f0-9]{64}$/D'],
+            'cohort_sha256' => ['nullable', 'regex:/^[a-f0-9]{64}$/D'],
+            'direction' => ['nullable', Rule::in(['asc', 'desc'])],
+            'q' => ['nullable', 'string', 'max:120'],
+            'page' => ['nullable', 'integer', 'min:1', 'max:10000'],
+            'shadow_page' => ['nullable', 'integer', 'min:1', 'max:10000'],
+        ]);
+    }
+
+    private function marketCategory(Request $request, OwnerTournamentReport $reports, string $category, string $title): View
+    {
+        $selectedTarget = $category === 'market-action' ? 'action' : 'outcome';
+        $filters = $this->marketFilters($request);
+        $filters = array_replace(['scope' => 'latest', 'kind' => '', 'status' => '', 'market_key' => '', 'cohort_sha256' => '',
+            'shadow_status' => '', 'target' => '', 'q' => '', 'direction' => 'desc'], array_filter($filters, fn ($v) => $v !== null));
+        $filters['target'] = $selectedTarget;
+        abort_if($selectedTarget === 'outcome' && $filters['scope'] === 'weekly', 404);
+        if ($filters['scope'] === 'latest') {
+            $filters['kind'] = 'fair';
+        }
+        $page = match ($filters['scope']) {
+            'weekly' => $reports->weekly($filters),
+            'legacy' => $reports->legacy($filters),
+            'shadow' => $reports->sessions($filters),
+            default => $reports->history($filters),
+        };
+        $page->appends(array_diff_key($filters, array_flip(['page', 'shadow_page', 'target'])));
+
+        return view('owner.tournaments.market', compact('filters', 'page', 'category', 'title', 'selectedTarget'));
+    }
+
+    public function category(Request $request, OwnerTournamentReport $reports, string $category): View
     {
         abort_unless(in_array($category, self::CATEGORIES, true), 404);
 
@@ -22,10 +86,10 @@ final class TournamentDashboardController extends Controller
         };
 
         if (str_starts_with($category, 'market-')) {
-            $runs = DB::table('intelligence_tournament_runs')
-                ->select('run_id', 'status', 'manifest', 'created_at', 'finished_at')
-                ->orderByDesc('created_at')->orderByDesc('run_id')->paginate(20);
-        } elseif ($category === 'news-outcome') {
+            return $this->marketCategory($request, $reports, $category, $title);
+        }
+
+        if ($category === 'news-outcome') {
             $runs = DB::table('news_tournaments as t')
                 ->leftJoin('markets as m', 'm.market_id', '=', 't.market_id')
                 ->leftJoin('exchanges as e', 'e.exchange_id', '=', 'm.exchange_id')
@@ -43,6 +107,7 @@ final class TournamentDashboardController extends Controller
                 $row->scope = $parts[2] ?? 'headline';
                 $row->metrics = json_decode($row->value, true) ?: [];
                 $row->trained = $trained->get($row->language.':'.$row->scope);
+
                 return $row;
             });
         }
@@ -61,6 +126,7 @@ final class TournamentDashboardController extends Controller
             ->orderBy('name')->get(['name', 'step', 'evidence'])->map(function ($row) {
                 $row->metrics = json_decode($row->evidence ?? '{}', true) ?: [];
                 unset($row->evidence);
+
                 return $row;
             });
         $report = json_decode($tournament->report ?? '{}', true) ?: [];
@@ -82,6 +148,7 @@ final class TournamentDashboardController extends Controller
         abort_if($state === null && $trained === null, 404);
         $evaluation = json_decode($state ?? '{}', true) ?: [];
         $model = $trained ? (json_decode($trained->metrics, true) ?: []) : [];
+
         return view('owner.tournaments.news-relevance', compact('language', 'scope', 'evaluation', 'model', 'trained'));
     }
 }

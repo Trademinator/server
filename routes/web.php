@@ -217,7 +217,7 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'verified', 'server-
     Route::post('history-recovery/{market}', [HistoryRecoveryController::class, 'store'])->whereUuid('market')
         ->middleware(['throttle:6,1,history-recovery', ConfirmHistoryRecoveryPassword::class])->name('history-recovery.store');
     Route::get('intelligence', [ReportController::class, 'intelligence'])->name('intelligence');
-    Route::get('tournaments', [TournamentController::class, 'index'])->name('tournaments.index');
+    Route::get('tournaments', [TournamentDashboardController::class, 'index'])->name('tournaments.index');
     Route::get('tournaments/categories/{category}', [TournamentDashboardController::class, 'category'])
         ->where('category', 'market-action|market-outcome|news-relevance|news-outcome')->name('tournaments.category');
     Route::get('tournaments/news-outcome/{run}', [TournamentDashboardController::class, 'newsOutcome'])

@@ -7,7 +7,7 @@
             @foreach($detail['runs'] as $i=>$run)
                 <div class="owner-stat"><span>{{ $i===0?'First':'Second' }} attempt</span>
                     <p><strong>{{ $run['market']['exchange'] ?? 'Unknown' }} · {{ $run['market']['symbol'] ?? 'Unknown' }} · {{ $run['market']['period'] ?? 'Unknown' }}</strong></p>
-                    <a href="{{ route('owner.tournaments.show',$run['row']->run_id) }}"><code>{{ $run['row']->run_id }}</code></a>
+                    <a href="{{ route('owner.tournaments.show', array_filter(['run' => $run['row']->run_id, 'target' => $selectedTarget])) }}"><code>{{ $run['row']->run_id }}</code></a>
                     <p>{{ $run['row']->status }} · {{ $run['manifest']['evaluator_version'] ?? 'Legacy' }}</p>
                     <p><x-display-time :value="$run['row']->created_at" /></p>
                     <small>Cohort <code>{{ $run['row']->cohort_sha256 ?? 'Unavailable' }}</code></small>
@@ -19,6 +19,7 @@
         @else
             <p class="owner-muted">Both recorded candidate evaluation contracts match. The original validation ranking in each report is preserved; no new champion is selected. Incumbents may differ between attempts, so these are candidate-to-candidate comparisons only.</p>
             @foreach($detail['targets'] as $target=>$pair)
+                @continue($selectedTarget && $target !== $selectedTarget)
                 <h3>{{ ucfirst($target) }} · {{ $target==='action'?'Directional precision':'Macro F1' }}</h3>
                 <p>Confirmed leader: {{ $fmt::label($pair['left']['research_leader']) }} → {{ $fmt::label($pair['right']['research_leader']) }}</p>
                 <div class="owner-scroll"><table class="owner-table"><thead><tr><th>Algorithm</th><th>First validation rank / score</th><th>Second validation rank / score</th><th>First holdout / coverage</th><th>Second holdout / coverage</th><th>Holdout score difference</th></tr></thead><tbody>

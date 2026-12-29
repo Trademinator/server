@@ -17,5 +17,5 @@
             </a>
         @endforeach
     </div>
-    <p class="owner-muted">Market Action and Market Outcome share the same recorded research runs, with independent leaderboards within each run. The counts therefore overlap by design.</p>
+    <p class="owner-muted">Market Action and Market Outcome have independent leaderboards and models. Their recorded research run counts can overlap because both targets are evaluated within the same run.</p>
 </section>

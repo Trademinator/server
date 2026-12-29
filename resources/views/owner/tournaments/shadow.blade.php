@@ -1,5 +1,4 @@
 <x-owner.layout title="Paired shadow evidence">
-    @include('owner.tournaments.nav',['active'=>'shadow'])
     @php
         $fmt=\App\Domain\Intelligence\OwnerTournamentReport::class;
         $m=$detail['manifest']; $counts=$detail['counts']; $paper=$detail['paper']; $expected=$m['expected_candles'];
@@ -8,10 +7,11 @@
         $comparison = $paper['comparison'] ?? null;
         $actionOnlyPaper=$balanced || ($paper['basis'] ?? null)==='automatic_action_only_next_future_open_close_mark';
     @endphp
+    @include('owner.tournaments.nav',['active'=>'shadow', 'selectedTarget' => $m['target']])
     <section class="owner-panel">
         <h2>{{ $m['exchange'] }} · {{ $m['symbol'] }} · {{ $m['period'] }} · {{ ucfirst($m['target']) }}</h2>
-        <p><span class="owner-badge">{{ $detail['status'] }}</span> · @isset($m['weekly_cycle'])<a href="{{ route('owner.tournaments.index', ['scope' => 'weekly', 'q' => $m['weekly_cycle']]) }}">Saturday decision</a>@else Research only, no production approval @endisset</p>
-        <p class="owner-actions"><a href="{{ route('owner.tournaments.show',$m['run_id']) }}">Source tournament</a><a href="{{ request()->fullUrl() }}">Refresh evidence</a></p>
+        <p><span class="owner-badge">{{ $detail['status'] }}</span> · @isset($m['weekly_cycle'])<a href="{{ route('owner.tournaments.category', ['category' => 'market-action', 'scope' => 'weekly', 'q' => $m['weekly_cycle']]) }}">Saturday decision</a>@else Research only, no production approval @endisset</p>
+        <p class="owner-actions"><a href="{{ route('owner.tournaments.show',['run'=>$m['run_id'], 'target'=>$m['target']]) }}">Source tournament</a><a href="{{ request()->fullUrl() }}">Refresh evidence</a></p>
         @if($detail['closed_incomplete'])
             <p class="owner-notice owner-warning">Closed with incomplete evidence. The incumbent stays in place. This session has released its slot and the recorded evidence is preserved.</p>
         @endif

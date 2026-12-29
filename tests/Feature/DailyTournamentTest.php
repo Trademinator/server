@@ -143,7 +143,7 @@ it('runs a frozen daily comparison through the distributed queue and displays it
     config(['operations.owner_uuid' => $owner->user_id]);
     $this->actingAs($owner)->get('/owner/tournaments/'.$run)->assertOk()->assertSee('30-day profit ranking')
         ->assertSee('BTC at each limit price')->assertDontSee('Each learner carries one balance through the validation periods');
-    $this->get('/owner/tournaments')->assertOk()->assertSee('30-day profit');
+    $this->get('/owner/tournaments/categories/market-action')->assertOk()->assertSee('30-day profit');
 })->skip(fn () => extension_loaded('tensor'), 'Native tensor deterministic fitting is not qualified.');
 
 it('locks daily settings before comparing profit and never substitutes a runner-up on failed confirmation', function () {
@@ -186,5 +186,5 @@ it('locks daily settings before comparing profit and never substitutes a runner-
         ->and($run('BSH')['research_leader'])->toBeNull()
         ->and($run('BSH')['balance_tie'])->toHaveCount(2);
     $winner['profit_leader'] = 'precise';
-    expect(fn () => FairTournamentRanking::selectedLeader($winner,'action',$policy))->toThrow(RuntimeException::class);
+    expect(fn () => FairTournamentRanking::selectedLeader($winner, 'action', $policy))->toThrow(RuntimeException::class);
 });

@@ -1,6 +1,6 @@
 <?php $fmt = \App\Domain\Intelligence\OwnerTournamentReport::class; ?>
 <p>Recorded evaluator: {{ $report['version'] ?? 'Unrecorded' }}</p>
-@foreach (['outcome','action'] as $target)
+@foreach (!empty($selectedTarget) ? [$selectedTarget] : ['outcome','action'] as $target)
     <?php $task = $report['tasks'][$target] ?? []; ?>
     <h3>{{ ucfirst($target) }} · historical metrics only</h3>
     <div class="owner-scroll"><table class="owner-table"><thead><tr><th>Algorithm</th><th>Recorded validation</th><th>Recorded holdout</th><th>Coverage</th><th>Recorded reasons</th></tr></thead><tbody>

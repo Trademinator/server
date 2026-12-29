@@ -98,14 +98,15 @@ it('enforces verified owner access for every report and progress route', functio
     $owner->forceFill(['email_verified_at' => null])->save();
     $this->actingAs($owner)->get('/owner/tournaments')->assertRedirect('/verify-email');
     $owner->forceFill(['email_verified_at' => now()])->save();
-    $this->actingAs($owner)->get('/owner/tournaments')->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertSee('No tournament attempts match.');
+    $this->actingAs($owner)->get('/owner/tournaments')->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertSee('Tournament dashboard')->assertDontSee('Latest fair leaderboard');
+    $this->get('/owner/tournaments/categories/market-action')->assertOk()->assertSee('No tournament attempts match.');
     foreach (array_slice($paths, 1) as $path) {
         $this->get($path)->assertNotFound();
     }
     $this->get('/owner/tournaments/not-a-uuid')->assertNotFound();
     $this->getJson('/owner/tournaments?direction=bad')->assertUnprocessable();
-    $this->get('/owner/tournaments?scope=legacy')->assertOk()->assertSee('No legacy reports match.');
-    $this->get('/owner/tournaments?scope=shadow')->assertOk()->assertSee('No fair shadow sessions match.');
+    $this->get('/owner/tournaments/categories/market-action?scope=legacy')->assertOk()->assertSee('No legacy reports match.');
+    $this->get('/owner/tournaments/categories/market-action?scope=shadow')->assertOk()->assertSee('No fair shadow sessions match.');
 });
 
 it('renders live durable progress, then exact stored rankings, worker history, and paired forward evidence without writes', function () {
@@ -115,7 +116,7 @@ it('renders live durable progress, then exact stored rankings, worker history, a
     expect($model['status'])->toBe('ready');
     $hash = app(TournamentComparison::class)->freeze($source['dataset_id'], 240);
     $run = app(DistributedTournament::class)->start($hash);
-    $this->actingAs($owner)->get('/owner/tournaments')->assertOk()->assertSee($run)->assertSee('BTC/USD')->assertSee('73 scheduled steps terminal')->assertSee('Shadow decision pending');
+    $this->actingAs($owner)->get('/owner/tournaments/categories/market-action')->assertOk()->assertSee($run)->assertSee('BTC/USD')->assertSee('73 scheduled steps terminal')->assertSee('Shadow decision pending');
     $this->get('/owner/tournaments/'.$run)->assertOk()->assertSee('Rankings pending')->assertSee('data-tournament-progress', false)
         ->assertSee('Frozen comparison cohort')->assertSee('Scoring window')->assertSee('All eligible history before each test')
         ->assertSee('Earliest training decision')->assertDontSee('lease_token');
@@ -127,23 +128,25 @@ it('renders live durable progress, then exact stored rankings, worker history, a
     $report = json_decode($stored->report, true);
     $expected = $report['tasks']['action']['research_leader'] === 'weighted_knn'
         ? 'Shadow not required — retain incumbent' : 'Shadow required for replacement';
-    $this->get('/owner/tournaments?scope=history&q='.$run)->assertOk()->assertSee($expected);
+    $this->get('/owner/tournaments/categories/market-action?scope=history&q='.$run)->assertOk()->assertSee($expected);
     $this->get('/owner/tournaments/'.$run)->assertOk()->assertSee($expected)->assertSee('Relative holdout confirmation')
         ->assertSee('No minimum primary score or mandatory improvement margin')->assertSee('Outcome leaderboard')->assertSee('Action leaderboard')
         ->assertSee('Realized profit from completed sales')->assertSee('BTC held')->assertSee('Independent holdout')
         ->assertSee('Fit pointer matches stored digest')->assertSee('Worker participation')->assertSee('Frozen research thresholds')
         ->assertSee('Candidate parameters and fold evidence')->assertSee('Production promotion: not authorized')->assertSee($stored->report_sha256)
         ->assertDontSee('data-tournament-progress=', false)->assertDontSee('artifact_base64')->assertDontSee('lease_token');
+    $this->get('/owner/tournaments/'.$run.'?target=action')->assertOk()->assertSee('Action leaderboard')->assertDontSee('Outcome leaderboard');
+    $this->get('/owner/tournaments/'.$run.'?target=outcome')->assertOk()->assertSee('Outcome leaderboard')->assertDontSee('Action leaderboard');
     $this->get('/owner/tournaments/'.$run.'?step_kind=holdout')->assertOk()->assertSee('Step provenance &amp; attempts', false);
     $progress = $this->getJson('/owner/tournaments/'.$run.'/progress')->assertOk()->assertJsonPath('status', 'completed')->assertJsonPath('progress.completed', 84);
     expect(array_sum(array_column(app(OwnerTournamentReport::class)->workers($run), 'completed')))->toBe(84);
-    $this->get('/owner/tournaments?scope=history&cohort_sha256='.$hash)->assertOk()->assertSee($run);
-    $this->get('/owner/tournaments?scope=history&q=BTC%2FUSD&kind=fair&status=completed')->assertOk()->assertSee($run);
-    $this->get('/owner/tournaments?scope=history&q=NOT_A_MARKET')->assertOk()->assertDontSee($run);
-    $this->get('/owner/tournaments?scope=history&q=%25')->assertOk()->assertDontSee($run);
+    $this->get('/owner/tournaments/categories/market-action?scope=history&cohort_sha256='.$hash)->assertOk()->assertSee($run);
+    $this->get('/owner/tournaments/categories/market-action?scope=history&q=BTC%2FUSD&kind=fair&status=completed')->assertOk()->assertSee($run);
+    $this->get('/owner/tournaments/categories/market-action?scope=history&q=NOT_A_MARKET')->assertOk()->assertDontSee($run);
+    $this->get('/owner/tournaments/categories/market-action?scope=history&q=%25')->assertOk()->assertDontSee($run);
     $other = app(FairResearchTournament::class)->run($hash, 90, isolate: false);
     $otherId = $other['run_id'];
-    $this->get('/owner/tournaments?scope=history&cohort_sha256='.$hash)->assertOk()->assertSee('Compare attempts');
+    $this->get('/owner/tournaments/categories/market-action?scope=history&cohort_sha256='.$hash)->assertOk()->assertSee('Compare attempts');
     $this->get('/owner/tournaments/compare?left='.$run.'&right='.$otherId)->assertOk()->assertSee('Both recorded candidate evaluation contracts match.')
         ->assertSee('Holdout score difference')->assertSee($otherId)->assertSee('0.00 pp');
     $this->getJson('/owner/tournaments/compare?left='.$run.'&right='.$run)->assertUnprocessable();
@@ -161,7 +164,7 @@ it('renders live durable progress, then exact stored rankings, worker history, a
     $service = app(FairShadowSession::class);
     $id = $service->publish($run, 'outcome', 3, '5');
     $this->get('/owner/tournaments/'.$run)->assertOk()->assertSee('Shadow already active')->assertSee('Open active shadow session')->assertSee($id);
-    $this->get('/owner/tournaments?scope=history&q='.$run)->assertOk()->assertSee('Shadow already active');
+    $this->get('/owner/tournaments/categories/market-outcome?scope=history&q='.$run)->assertOk()->assertSee('Shadow already active');
     $this->travelTo('2024-01-01 04:06:10 UTC');
     expect($service->capture($id))->toBe(1);
     $this->travelTo('2024-01-01 04:08:10 UTC');
@@ -169,7 +172,7 @@ it('renders live durable progress, then exact stored rankings, worker history, a
     $this->travelTo('2024-01-01 04:12:00 UTC');
     expect($service->score($id))->toBe(5);
     $head = DB::table('intelligence_heads')->first();
-    $this->get('/owner/tournaments?scope=shadow&target=outcome')->assertOk()->assertSee($id)->assertSee('2/3')->assertSee('1 missed');
+    $this->get('/owner/tournaments/categories/market-outcome?scope=shadow')->assertOk()->assertSee($id)->assertSee('2/3')->assertSee('1 missed');
     $this->get('/owner/tournaments/'.$run)->assertOk()->assertSee($id);
     $this->get('/owner/tournaments/shadow/'.$id)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
         ->assertSee('Paired paper-trading results')->assertSee('Maximum close-mark drawdown')->assertSee('Incomplete paired evidence')
@@ -193,7 +196,7 @@ it('renders live durable progress, then exact stored rankings, worker history, a
 
     DB::table('intelligence_tournament_runs')->where('run_id', $run)->update(['report_sha256' => str_repeat('0', 64)]);
     $this->get('/owner/tournaments/'.$run)->assertOk()->assertSee('Tournament evidence unavailable')->assertDontSee('Outcome leaderboard');
-    $this->get('/owner/tournaments?scope=history&q='.$run)->assertOk()->assertSee('No verified terminal ranking');
+    $this->get('/owner/tournaments/categories/market-action?scope=history&q='.$run)->assertOk()->assertSee('No verified terminal ranking');
 })->skip(fn () => extension_loaded('tensor'), 'Native tensor deterministic fitting is not qualified.');
 
 it('displays full training counts without decoding the training vectors and detects changes to them', function () {
@@ -234,14 +237,14 @@ it('paginates immutable attempts, isolates latest per market, and shows legacy p
     }
     $legacy = ['version' => 'old-fixed', 'exchange' => 'kraken', 'symbol' => 'BTC/USD', 'period' => '1m', 'tasks' => ['action' => ['candidates' => ['weighted_knn' => ['score' => 0.9, 'walk_forward_mean' => 0.6, 'coverage' => 0.5, 'failed_gates' => []]]]]];
     DB::table('intelligence_tournaments')->insert(['dataset_id' => $source['dataset_id'], 'market_key' => $market, 'report' => json_encode($legacy), 'created_at' => now(), 'updated_at' => now()]);
-    $this->actingAs($owner)->get('/owner/tournaments')->assertOk()->assertSee($ids[13])->assertDontSee($ids[0])->assertSee('1 matching records');
-    $this->get('/owner/tournaments?scope=history')->assertOk()->assertSee('14 matching records')->assertSee($ids[13])->assertDontSee($ids[0]);
-    $this->get('/owner/tournaments?scope=history&page=2')->assertOk()->assertSee($ids[0])->assertDontSee($ids[13]);
+    $this->actingAs($owner)->get('/owner/tournaments/categories/market-action')->assertOk()->assertSee($ids[13])->assertDontSee($ids[0])->assertSee('1 matching records');
+    $this->get('/owner/tournaments/categories/market-action?scope=history')->assertOk()->assertSee('14 matching records')->assertSee($ids[13])->assertDontSee($ids[0]);
+    $this->get('/owner/tournaments/categories/market-action?scope=history&page=2')->assertOk()->assertSee($ids[0])->assertDontSee($ids[13]);
     $this->get('/owner/tournaments/'.$ids[0])->assertOk()->assertDontSee('PRIVATE_SECRET');
-    $this->get('/owner/tournaments?scope=legacy')->assertOk()->assertSee('old-fixed')->assertDontSee($ids[13]);
+    $this->get('/owner/tournaments/categories/market-action?scope=legacy')->assertOk()->assertSee('old-fixed')->assertDontSee($ids[13]);
     $this->get('/owner/tournaments/legacy/'.$source['dataset_id'])->assertOk()->assertSee('historical metrics only')->assertSee('90.00%')->assertSee('not an immutable fair comparison');
     DB::table('intelligence_tournament_runs')->where('run_id', $ids[0])->update(['manifest' => 'bad json']);
-    $this->get('/owner/tournaments?scope=history&q='.$ids[0])->assertOk()->assertSee('unavailable');
+    $this->get('/owner/tournaments/categories/market-action?scope=history&q='.$ids[0])->assertOk()->assertSee('unavailable');
     $this->get('/owner/tournaments/'.$ids[0])->assertOk()->assertSee('Tournament evidence unavailable');
     $this->assertDatabaseCount('intelligence_tournament_runs', 14);
     $this->assertDatabaseEmpty('fair_shadow_sessions');

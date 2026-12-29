@@ -1,4 +1,4 @@
-<x-owner.layout title="Tournament run details">
+<x-owner.layout :title="$selectedTarget ? 'Market '.ucfirst($selectedTarget).' tournament run details' : 'Tournament run details'">
     @include('owner.tournaments.nav', ['active' => 'history'])
     @php
         $fmt = \App\Domain\Intelligence\OwnerTournamentReport::class;
@@ -8,8 +8,8 @@
     <section class="owner-panel">
         <h2>{{ $market['exchange'] ?? 'Unknown' }} · {{ $market['symbol'] ?? 'Unknown' }} · {{ $market['period'] ?? 'Unknown' }}</h2>
         <p><span class="owner-badge">{{ $row->status }}</span> {{ $detail['integrity'] }} · historical evaluation</p>
-        <p class="owner-actions"><a href="{{ route('owner.tournaments.index',['scope'=>'history','market_key'=>$row->market_key]) }}">Market history</a>
-            @if($row->cohort_sha256)<a href="{{ route('owner.tournaments.index',['scope'=>'history','cohort_sha256'=>$row->cohort_sha256]) }}">Compare same-cohort history</a>@endif
+        <p class="owner-actions"><a href="{{ route('owner.tournaments.category',['category'=>'market-'.($selectedTarget ?? 'action'),'scope'=>'history','market_key'=>$row->market_key]) }}">Market history</a>
+            @if($row->cohort_sha256)<a href="{{ route('owner.tournaments.category',['category'=>'market-'.($selectedTarget ?? 'action'),'scope'=>'history','cohort_sha256'=>$row->cohort_sha256]) }}">Compare same-cohort history</a>@endif
             <a href="{{ request()->fullUrl() }}">Refresh full report</a></p>
         <dl class="owner-details">
             <dt>Run UUID</dt><dd><code>{{ $row->run_id }}</code></dd>
@@ -22,13 +22,14 @@
             <dt>Report SHA-256</dt><dd><code>{{ $row->report_sha256 ?? 'Not finalized' }}</code></dd>
             <dt>Source rows / sample SHA-256</dt><dd><code>{{ $m['source_rows_sha256'] ?? 'Unavailable' }}</code><br><code>{{ $m['sample_sha256'] ?? 'Unavailable' }}</code></dd>
             <dt>Selection policy</dt><dd>{{ $m['selection_policy'] ?? 'Legacy policy' }}</dd>
-            <dt>Qualification</dt><dd>The tournament identifies a challenger. <a href="{{ route('owner.tournaments.index', ['scope' => 'weekly', 'q' => $row->run_id]) }}">View weekly decisions</a></dd>
+            <dt>Qualification</dt><dd>The tournament identifies a challenger. @if($selectedTarget !== 'outcome')<a href="{{ route('owner.tournaments.category', ['category' => 'market-action', 'scope' => 'weekly', 'q' => $row->run_id]) }}">View weekly decisions</a>@endif</dd>
             @if($row->failure)<dt>Run failure</dt><dd>{{ $fmt::reason($row->failure) }}</dd>@endif
         </dl>
     </section>
     @if ($progress !== null)
         <section class="owner-panel" id="progress" @if($row->status === 'running') data-tournament-progress="{{ route('owner.tournaments.progress',$row->run_id) }}" @endif>
             <h2>Distributed progress</h2>
+            @if($selectedTarget)<p class="owner-muted">Execution progress and worker participation refer to the shared research run; evaluation steps below are limited to {{ ucfirst($selectedTarget) }}.</p>@endif
             <p><strong data-progress-phase>{{ $progress['phase'] }}</strong> · <span data-progress-count>{{ $progress['terminal'] }}/{{ $progress['total'] }} scheduled steps terminal</span></p>
             <progress data-progress-bar value="{{ $progress['terminal'] }}" max="{{ max(1,$progress['total']) }}" aria-label="Terminal scheduled steps"></progress>
             <p data-progress-summary>{{ $progress['completed'] }} completed · {{ $progress['failed'] }} failed · {{ $progress['cancelled'] }} cancelled · {{ $progress['retries'] }} retries · {{ $progress['redispatches'] }} redispatches</p>
@@ -46,7 +47,7 @@
             <h3>Evaluation step history</h3>
             <form class="owner-filters" action="{{ route('owner.tournaments.show',$row->run_id) }}" method="GET">
                 <label>Step type<select name="step_kind"><option value="">All types</option>@foreach(['fold','select','holdout','incumbent','finalize'] as $kind)<option value="{{ $kind }}" @selected($filters['step_kind']===$kind)>{{ $kind }}</option>@endforeach</select></label>
-                <label>Target<select name="step_target"><option value="">All targets</option>@foreach(['outcome','action'] as $target)<option value="{{ $target }}" @selected($filters['step_target']===$target)>{{ $target }}</option>@endforeach</select></label>
+                @if($selectedTarget)<input type="hidden" name="target" value="{{ $selectedTarget }}">@else<label>Target<select name="step_target"><option value="">All targets</option>@foreach(['outcome','action'] as $target)<option value="{{ $target }}" @selected($filters['step_target']===$target)>{{ $target }}</option>@endforeach</select></label>@endif
                 <label>Status<select name="step_status"><option value="">All statuses</option>@foreach(['pending','blocked','queued','running','completed','failed','cancelled'] as $state)<option value="{{ $state }}" @selected($filters['step_status']===$state)>{{ $state }}</option>@endforeach</select></label>
                 <button type="submit">Filter steps</button>
             </form>
@@ -86,6 +87,7 @@
                 <dt>Sampling</dt><dd>{{ $cohort['sample_policy'] }}</dd>
             </dl>
             @foreach($cohort['targets'] as $target => $t)
+                @continue($selectedTarget && $target !== $selectedTarget)
                 <h3>{{ ucfirst($target) }} · {{ $t['eligible_rows'] }} eligible rows in the scoring sample</h3>
                 @if(isset($t['training_from_ms']))
                     <p class="owner-muted">Earliest training decision <x-display-time :value="$t['training_from_ms']" unit="milliseconds" /></p>
@@ -104,12 +106,12 @@
             @if($report)@include('owner.tournaments.legacy-metrics',['report'=>$report])@else<p>No terminal report.</p>@endif
         </section>
     @elseif($report)
-        @foreach(['outcome','action'] as $target)
+        @foreach($selectedTarget ? [$selectedTarget] : ['outcome','action'] as $target)
             @include('owner.tournaments.target', ['task'=>$report['tasks'][$target], 'target'=>$target, 'manifest'=>$m, 'fits'=>$fits, 'cohortError'=>$cohortError])
         @endforeach
     @else
         <section class="owner-panel"><h2>Rankings pending</h2><p>No verified terminal report. A running or failed attempt cannot supply a confirmed research leader.</p>
-            @foreach(['outcome','action'] as $target)
+            @foreach($selectedTarget ? [$selectedTarget] : ['outcome','action'] as $target)
                 <h3>{{ ucfirst($target) }} frozen search plan</h3>
                 @include('owner.tournaments.shadow-requirement',['requirement'=>$requirements[$target] ?? null])
                 @foreach($m['candidates'][$target] ?? [] as $algorithm => $variants)

@@ -404,7 +404,7 @@ it('releases incomplete sessions at seven days without discarding evidence or ch
     $this->actingAs($owner)->get('/owner/tournaments/shadow/'.$draining)
         ->assertOk()->assertSee('Closed with incomplete evidence')->assertSee('The incumbent stays in place')
         ->assertDontSee('leads on realized profit');
-    $this->get('/owner/tournaments?scope=shadow')->assertOk()->assertSee('Closed · incomplete');
+    $this->get('/owner/tournaments/categories/market-action?scope=shadow')->assertOk()->assertSee('Closed · incomplete');
 })->skip(fn () => extension_loaded('tensor'), 'Native tensor deterministic fitting is not qualified.');
 
 it('compares independent shadow wallets by realized sales using the tournament order and fee rules', function () {

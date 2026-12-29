@@ -210,7 +210,7 @@ it('qualifies an exact fit without a sale, switches only on Saturday and keeps i
     $signal = app(MarketIntelligence::class)->inferPayload($live,
         ['features' => ['candle.body' => 0.0]], [], now()->getTimestampMs() + 60000, []);
     expect($signal['algorithm_diagnostics']['action']['algorithm'])->toBe($report['tasks']['action']['research_leader']);
-    $this->actingAs($owner)->get('/owner/tournaments?scope=weekly&q='.$cycle->session_id)->assertOk()
+    $this->actingAs($owner)->get('/owner/tournaments/categories/market-action?scope=weekly&q='.$cycle->session_id)->assertOk()
         ->assertSee($live['model_id'])->assertSee('0 sales')->assertSee('Saturday decisions')->assertDontSee('artifact_base64');
     $next = weeklySource(true, 243);
     $refresh = app(IntelligenceTrainer::class)->train($next['dataset_id']);
