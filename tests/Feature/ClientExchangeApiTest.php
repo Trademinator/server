@@ -158,3 +158,45 @@ it('denies revoked credentials and suspended accounts access to paper fee eviden
     $key->forceFill(['revoked_at' => now()])->save();
     $this->withToken($token)->getJson('/api/v1/client/exchanges')->assertUnauthorized();
 });
+
+it('keeps Crypto.com and Kraken fee assumptions scoped to paper trading', function () {
+    $this->travelTo(Carbon::parse('2026-12-28 12:00:00', 'UTC'));
+    foreach (['cryptocom', 'kraken'] as $class) {
+        Exchange::query()->create(['name' => $class, 'class' => $class, 'config' => '{}']);
+    }
+    $result = $this->withToken(exchangeInformationBearer())->getJson('/api/v1/client/exchanges')->assertOk();
+    $rows = collect($result->json('exchanges'))->keyBy('class');
+    foreach (['cryptocom' => 'get', 'kraken' => 'give'] as $id => $side) {
+        $policy = $rows[$id]['paper_spot_fee_convention'];
+        expect($policy['fee_side'])->toBe($side)
+            ->and($policy['usage'])->toBe('paper_only')
+            ->and($policy['symbols'])->toContain('BTC/USD')->not->toContain('*');
+    }
+    expect($rows['kraken']['spot_fee_convention'])->toBeNull()
+        ->and($rows['cryptocom']['spot_fee_convention']['symbols'])->toBe(['ETH/USD']);
+});
+
+it('publishes the Crypto.com USD floor and leaves unverified CAD notionals unknown', function () {
+    foreach (['cryptocom', 'kraken', 'ndax'] as $class) {
+        Exchange::query()->create(['name' => $class, 'class' => $class, 'config' => '{}']);
+    }
+    $this->withToken(exchangeInformationBearer())->getJson('/api/v1/client/exchanges')->assertOk()
+        ->assertJsonPath('exchanges.0.paper_spot_minimum.minimum_usd', '1')
+        ->assertJsonPath('exchanges.0.paper_spot_minimum.usage', 'paper_only')
+        ->assertJsonPath('exchanges.1.paper_spot_minimum', null)
+        ->assertJsonPath('exchanges.2.paper_spot_minimum.model', 'unverified_notional')
+        ->assertJsonPath('exchanges.2.paper_spot_minimum.minimum_cost', null);
+});
+
+it('filters invalid and unscoped NDAX minimums', function () {
+    Exchange::query()->create(['name' => 'NDAX', 'class' => 'ndax', 'config' => '{}']);
+    $fixture = ['source' => 'https://ndax.io/fixture', 'reviewed_at' => '2025-01-01', 'minimum_cost' => '2.3'];
+    config(['exchange_fees.ndax_paper_minimums' => [
+        'TEST/CAD' => $fixture, '*/CAD' => $fixture, 'TEST/USD' => $fixture,
+        'ZERO/CAD' => ['minimum_cost' => '0'] + $fixture,
+        'FAKE/CAD' => ['source' => 'https://example.org'] + $fixture,
+        'FUTURE/CAD' => ['reviewed_at' => '2099-01-01'] + $fixture,
+    ]]);
+    $response = $this->withToken(exchangeInformationBearer())->getJson('/api/v1/client/exchanges')->assertOk();
+    expect($response->json('exchanges.0.paper_spot_minimum.verified_pairs'))->toEqual(['TEST/CAD' => $fixture]);
+});

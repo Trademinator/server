@@ -21,12 +21,62 @@ final class ClientExchangeController extends Controller
             ->unique('class')->values()->map(fn (Exchange $exchange): array => [
                 'class' => $exchange->class,
                 'name' => $exchange->name,
+                'paper_spot_minimum' => $this->minimum($exchange->class),
                 'fees' => $this->fees($overrides[$exchange->class] ?? null),
                 'spot_fee_convention' => $this->convention($conventions[$exchange->class] ?? null),
                 'paper_spot_fee_convention' => $this->convention($paperConventions[$exchange->class] ?? null, true),
             ])->all();
 
         return response()->json(['api_version' => 1, 'exchanges' => $exchanges]);
+    }
+
+    /** Public limits only. An approximate CAD range is not an order minimum. */
+    private function minimum(string $exchange): ?array
+    {
+        $policy = match ($exchange) {
+            'cryptocom' => [
+                'model' => 'usd_notional_and_quantity_tick',
+                'minimum_usd' => '1',
+                'source' => 'https://help.crypto.com/en/articles/10511090-crypto-com-exchange-minimum-order-size-faq',
+            ],
+            'ndax' => [
+                'model' => 'unverified_notional',
+                'minimum_cost' => null,
+                'verified_pairs' => $this->ndaxMinimums(),
+                'source' => 'https://ndax.io/en/support/trading_and_investing/minimum-trade-sizes-for-crypto-assets',
+            ],
+            default => null,
+        };
+
+        return $policy === null ? null : $policy + [
+            'scope' => 'spot_limit',
+            'usage' => 'paper_only',
+            'reviewed_at' => '2026-12-28',
+        ];
+    }
+
+    private function ndaxMinimums(): array
+    {
+        $pairs = [];
+        foreach ((array) config('exchange_fees.ndax_paper_minimums', []) as $symbol => $rule) {
+            $cost = $rule['minimum_cost'] ?? null;
+            $date = $rule['reviewed_at'] ?? null;
+            $url = $rule['source'] ?? null;
+            if (! is_string($symbol) || ! preg_match('~^[A-Z0-9]{1,16}/CAD$~D', $symbol)
+                || ! is_string($cost) || ! preg_match('/^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,24})?$/D', $cost)
+                || ! preg_match('/[1-9]/', $cost)
+                || ! is_string($date) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date)
+                || ! checkdate((int) substr($date, 5, 2), (int) substr($date, 8, 2), (int) substr($date, 0, 4))
+                || $date > now('UTC')->format('Y-m-d')
+                || ! is_string($url) || ! filter_var($url, FILTER_VALIDATE_URL)
+                || parse_url($url, PHP_URL_SCHEME) !== 'https'
+                || ! in_array(parse_url($url, PHP_URL_HOST), ['ndax.io', 'apidoc.ndax.io'], true)) {
+                continue;
+            }
+            $pairs[$symbol] = ['minimum_cost' => $cost, 'source' => $url, 'reviewed_at' => $date];
+        }
+
+        return $pairs;
     }
 
     private function fees(mixed $entry): ?array

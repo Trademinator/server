@@ -38,9 +38,28 @@ return [
             'additional_source' => 'https://docs.bitso.com/bitso-api/docs/list-user-trades',
         ],
     ],
-    // Paper simulations use the same received-asset assumption as Server
-    // tournaments. This is not controlled live-execution evidence.
+    // Paper simulations use reviewed, venue-specific assumptions outside live
+    // qualification. These do not change training fee ceilings.
     'paper_spot_fee_conventions' => [
+        'cryptocom' => [
+            'symbols' => ['BTC/USD', 'XRP/USD', 'ETH/USD', 'XRP/BTC', 'CRO/BTC', 'CRO/USD', 'CRO/USDT'],
+            'fee_side' => 'get',
+            'percentage' => true,
+            'evidence_status' => 'simulation_assumption',
+            'reviewed_at' => '2026-12-28',
+            'source' => 'https://help.crypto.com/en/articles/9755982-arbitrage-trading-bot',
+            'additional_source' => 'https://exchange-docs.crypto.com/exchange/v1/rest-ws/index-insto-8556ea5c-4dbb-44d4-beb0-20a4d31f63a7.html',
+        ],
+        // API defaults are preferences only. Never use these to qualify live orders.
+        'kraken' => [
+            'symbols' => ['BTC/CAD', 'BTC/USD', 'BTC/USDC', 'ETH/CAD', 'ETH/USD', 'ETH/USDC', 'XRP/USD', 'XRP/USDC'],
+            'fee_side' => 'give',
+            'percentage' => true,
+            'evidence_status' => 'simulation_assumption',
+            'reviewed_at' => '2026-12-28',
+            'source' => 'https://docs.kraken.com/exchange/api-reference/spot-websocket-v1/addorder',
+            'additional_source' => 'https://support.kraken.com/articles/201893638-how-trading-fees-work-on-kraken',
+        ],
         'bitso' => [
             'symbols' => ['ADA/USD', 'ATOM/USD', 'AVAX/USD', 'BAR/USD', 'BCH/USD',
                 'BTC/USD', 'BTC/MXN', 'DOGE/USD', 'ETH/USD', 'SOL/USD', 'SOL/MXN',
@@ -53,6 +72,10 @@ return [
             'additional_source' => 'https://docs.bitso.com/bitso-api/docs/list-user-trades',
         ],
     ],
+    // Exact CAD spot-limit notionals only, keyed by BASE/CAD. Each entry
+    // requires a decimal minimum_cost, official source URL and reviewed_at.
+    // NDAX currently provides only an approximate range, so leave this empty.
+    'ndax_paper_minimums' => [],
     'taker_overrides' => [
         'ndax' => [
             'rate' => 0.002,
