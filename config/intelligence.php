@@ -38,7 +38,7 @@ $settings = [
     'min_horizon_distance_observations' => 30,
     // Fresh allowance for one algorithm/parameter run, not the whole pipeline.
     'max_seconds' => $algorithmSeconds,
-    // Model expiration only. Production training retains all available eligible history.
+    // Refresh interval and candidate deadline. Active models remain available. Production training retains all available eligible history.
     'max_model_age_days' => (int) env('INTELLIGENCE_MAX_MODEL_AGE_DAYS', 14),
     'knowledge_warning_minutes' => max(1, (int) env('INTELLIGENCE_KNOWLEDGE_WARNING_MINUTES', 30)),
     'max_signal_age_periods' => (int) env('INTELLIGENCE_MAX_SIGNAL_AGE_PERIODS', 2),

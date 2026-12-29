@@ -28,6 +28,10 @@ function ownerOverviewModelFixture(string $symbol, array $changes = [], bool $pu
         'sha256' => str_repeat('0', 64), 'report' => json_encode($report, JSON_THROW_ON_ERROR), 'created_at' => now(),
     ]);
     if ($published) {
+        if ($report['outcome']['status'] === 'ready') {
+            DB::table('intelligence_outcome_heads')->insert(['market_key' => $key, 'model_id' => $model,
+                'outcome_id' => ModelStore::outcomeId($model), 'updated_at' => now()]);
+        }
         DB::table('intelligence_heads')->insert(['market_key' => $key, 'model_id' => $model, 'updated_at' => now()]);
     }
 }
@@ -70,7 +74,7 @@ it('preserves legacy and current readiness totals across batches while excluding
     ownerOverviewModelFixture('COIN1/USD', published: false);
 
     $this->actingAs($owner)->get(route('owner.overview'))->assertOk()
-        ->assertViewHas('modelTotals', ['total' => 105, 'outcome' => 42, 'action' => 63, 'coingecko' => 0]);
+        ->assertViewHas('modelTotals', ['total' => 105, 'outcome' => 63, 'action' => 84, 'coingecko' => 0]);
 });
 
 it('renders the owner overview within a bounded memory budget for large reports across batches', function () {

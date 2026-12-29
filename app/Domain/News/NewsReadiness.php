@@ -34,7 +34,7 @@ final class NewsReadiness
         if (! $profiles) {
             $warnings[] = 'No recent worker profile';
         }
-        $models = DB::table('news_tournaments')->where('status', 'active')->where('expires_ms', '>', $now)->count();
+        $models = DB::table('news_tournaments')->where('status', 'active')->count();
         if (! $models) {
             $warnings[] = 'No promoted model';
         }

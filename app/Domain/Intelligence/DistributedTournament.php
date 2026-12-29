@@ -324,7 +324,8 @@ final class DistributedTournament
                 if (ComparisonDigest::hash(FairCandidateEvaluator::runtime()) !== ComparisonDigest::hash($manifest['runtime'])) {
                     throw new RuntimeException('worker_runtime_mismatch');
                 }
-                $result = $this->incumbent->evaluate($manifest['incumbent'], $cohort, $target,
+                $pin = $target === 'outcome' ? ($manifest['outcome_incumbent'] ?? $manifest['incumbent']) : $manifest['incumbent'];
+                $result = $this->incumbent->evaluate($pin, $cohort, $target,
                     $manifest['thresholds'][$target]['minimum_prediction_probability'], $deadline);
             } elseif ($step->kind === 'select') {
                 $result = [];

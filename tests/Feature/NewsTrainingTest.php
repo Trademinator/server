@@ -70,7 +70,7 @@ it('captures at most once before close, respects rollout mode and revokes affect
         'features' => '{"exposure":0.9}', 'mask' => 15, 'updated_at' => now()]);
     $name = 'weighted_knn.NEWS_F1';
     $run = DB::table('news_tournaments')->insertGetId(['market_id' => $market, 'period' => '1h', 'target' => 'T1', 'leader' => $name,
-        'cutoff_ms' => $now - 3000, 'shadow_ms' => $now - 2000, 'expires_ms' => $now + 50000, 'status' => 'active', 'sample' => str_repeat('b', 64),
+        'cutoff_ms' => $now - 3000, 'shadow_ms' => $now - 2000, 'expires_ms' => $now - 1, 'status' => 'active', 'sample' => str_repeat('b', 64),
         'manifest' => ComparisonDigest::encode(['ids' => [], 'policy' => NewsEvaluation::policy()])]);
     $terms = NewsFeatures::sparse(['title' => 'protocol upgrade'], ['exposure' => .9], [], $now);
     $transform = NewsFeatures::fit([$terms], 1, 64);
@@ -81,6 +81,8 @@ it('captures at most once before close, respects rollout mode and revokes affect
     $this->artisan('trademinator:news-training capture')->assertSuccessful();
     expect(DB::table('news_predictions')->count())->toBe(0);
     config(['news.mode' => 'paper']);
+    app(NewsTournament::class)->dispatch();
+    expect(DB::table('news_tournaments')->find($run)->status)->toBe('active');
     $this->artisan('trademinator:news-training capture')->assertSuccessful();
     $this->artisan('trademinator:news-training capture')->assertSuccessful();
     // No historical article exists, so a text model abstains without an extra request.

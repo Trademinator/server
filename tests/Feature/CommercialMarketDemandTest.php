@@ -114,7 +114,7 @@ it('requires an exact unsuspended reservation owner for feed demand and read-onl
     expect(app(MarketFeedDispatcher::class)->dispatchOne($market->getKey(), true))->toBeFalse();
 });
 
-it('requires a fresh published Action model for the selected period and verifies the artifact', function (): void {
+it('retains a working published Action model for the selected period and verifies the artifact', function (): void {
     $this->freezeTime();
     $market = reservedCommercialMarket(User::factory()->create());
     $path = sys_get_temp_dir().'/commercial-readiness-'.Str::uuid7();
@@ -151,7 +151,7 @@ it('requires a fresh published Action model for the selected period and verifies
         expect($readiness->ready($market->getKey()))->toBeFalse();
         $market->feed()->update(['selected_period' => '15m']);
         $this->travel(14)->days();
-        expect($readiness->ready($market->getKey()))->toBeFalse();
+        expect($readiness->ready($market->getKey()))->toBeTrue();
     } finally {
         File::deleteDirectory($path);
     }

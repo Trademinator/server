@@ -11,9 +11,9 @@ final class FairIncumbentComparison
 {
     public function __construct(private ModelStore $models, private ProductionTargetSelector $targets) {}
 
-    public function pin(array $cohort): array
+    public function pin(array $cohort, string $target = 'action'): array
     {
-        $row = DB::table('intelligence_heads as h')
+        $row = DB::table(ModelStore::headTable($target).' as h')
             ->join('intelligence_models as m', 'm.model_id', '=', 'h.model_id')
             ->where('h.market_key', TournamentComparison::marketKey($cohort))
             ->first(['m.model_id', 'm.sha256', 'm.created_at', 'h.updated_at', 'm.report']);
@@ -61,9 +61,6 @@ final class FairIncumbentComparison
                 return $unavailable('incumbent_not_available_before_holdout');
             }
         }
-        if ($pin['trained_as_of_ms'] <= $split['test_until_ms'] - $pin['model_age_days'] * 86400000) {
-            return $unavailable('incumbent_expired_within_holdout');
-        }
         if ($target === 'action' && ($cohort['targets']['action']['legacy_action_times'] ?? 0) > 0) {
             return $unavailable('legacy_action_label_maturity_unverified');
         }
@@ -77,7 +74,7 @@ final class FairIncumbentComparison
                 || $record->market_key !== TournamentComparison::marketKey($cohort)) {
                 return $unavailable('incumbent_identity_changed');
             }
-            $model = $this->models->forPrediction($pin['model_id']);
+            $model = $this->models->forPrediction($pin['model_id'], $target);
             if (($model['feature_version'] ?? null) !== FeatureEngine::VERSION
                 || ($model['normalization'] ?? null) !== NormalizedVector::VERSION
                 || ($model['validation_version'] ?? null) !== IntelligenceTrainer::VERSION

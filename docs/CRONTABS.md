@@ -140,7 +140,7 @@ These entries cover the scheduler, collection and M2 features. M4 training also 
 | `trademinator:dispatch-market-features` | Events + 15-minute recovery | Reconcile feature work for subscribed markets with new completed candles or source-history corrections; successful live ingestion also requests the necessary feature update. |
 | `trademinator:collect-market-context` | Hourly | Resolve pending subscription-driven CoinGecko mappings and collect timestamped market context. |
 | `trademinator:dispatch-market-intelligence` | Saturday at 06:30 Toronto | Queue one intelligence build per subscribed market and selected period; each build auto-labels all available history once, feeds Action KNN, derives d/H, then trains Outcome KNN when at least 30 valid d observations exist. |
-| `trademinator:dispatch-market-intelligence --expired` | Every six hours | Queue relearning for subscribed selected-period models at their maximum age (14 days by default), with unique jobs and one retry generation per model per day. |
+| `trademinator:dispatch-market-intelligence --expired` | Every six hours | Queue relearning for subscribed selected-period models at the refresh threshold (14 days by default), keeping active models available, with unique jobs and one retry generation per model per day. |
 | `trademinator:dispatch-lead-lag` | Wednesday at 03:45, application timezone | Reevaluate lead/lag and downstream KNN/pattern intelligence for overlapping shared markets. |
 | `trademinator:refresh-exchanges` | Tuesday at 03:20 and after dependency changes, application timezone | Inspect installed CCXT source, refresh access classifications and add missing exchange rows while preserving existing data. |
 

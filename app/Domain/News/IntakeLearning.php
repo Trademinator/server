@@ -99,6 +99,27 @@ final class IntakeLearning
         return $items;
     }
 
+    private function evaluate(\Rubix\ML\Probabilistic $model, array $validation): array
+    {
+        $tp = $fp = $fn = $tn = 0;
+        foreach ($validation as $r) {
+            $p = NewsLearner::scores($model, $r['vector'])['relevant'] ?? null;
+            if ($p === null || ! is_finite($p)) {
+                throw new \UnexpectedValueException('Missing probability');
+            }
+            if ($r['label'] === 'relevant') {
+                $p >= .90 ? $tp++ : $fn++;
+            } else {
+                $p >= .90 ? $fp++ : $tn++;
+            }
+        }
+        $precision = $tp / max(1, $tp + $fp);
+        $recall = $tp / max(1, $tp + $fn);
+        $f1 = 2 * $tp / max(1, 2 * $tp + $fp + $fn);
+
+        return compact('precision', 'recall', 'f1', 'tp', 'fp', 'fn', 'tn');
+    }
+
     public function train(string $language, string $scope): bool
     {
         $rows = $this->samples($language, $scope);
@@ -151,6 +172,7 @@ final class IntakeLearning
         }
         $vectorize = fn ($r) => ['vector' => NewsFeatures::vector($map, $terms($r)), 'label' => $r['label']];
         $training = array_map($vectorize, $training);
+        $heldRows = $validation;
         $validation = array_map($vectorize, $validation);
         $best = null;
         $metrics = ['rows' => count($training), 'held' => count($validation), 'cut' => $cut, 'publishers' => array_keys($held), 'version' => NewsFeatures::VERSION];
@@ -162,23 +184,10 @@ final class IntakeLearning
                 } else {
                     $model = NewsLearner::fit($name, $training);
                 }
-                $tp = $fp = $fn = $tn = 0;
-                foreach ($validation as $r) {
-                    $p = NewsLearner::scores($model, $r['vector'])['relevant'] ?? null;
-                    if ($p === null || ! is_finite($p)) {
-                        throw new \UnexpectedValueException('Missing probability');
-                    }
-                    if ($r['label'] === 'relevant') {
-                        $p >= .90 ? $tp++ : $fn++;
-                    } else {
-                        $p >= .90 ? $fp++ : $tn++;
-                    }
-                }
-                $precision = $tp / max(1, $tp + $fp);
-                $recall = $tp / max(1, $tp + $fn);
-                $f1 = 2 * $tp / max(1, 2 * $tp + $fp + $fn);
-                $metrics['candidates'][$name] = compact('precision', 'recall', 'f1', 'tp', 'fp', 'fn', 'tn');
-                if ($precision >= .9 && $recall >= .65 && $f1 > ($metrics['f1'] ?? 0)) {
+                $result = $this->evaluate($model, $validation);
+                $f1 = $result['f1'];
+                $metrics['candidates'][$name] = $result;
+                if ($result['precision'] >= .9 && $result['recall'] >= .65 && $f1 > ($metrics['f1'] ?? 0)) {
                     $best = $model;
                     $metrics['winner'] = $name;
                     $metrics['f1'] = $f1;
@@ -191,9 +200,35 @@ final class IntakeLearning
         if (! $best) {
             return false;
         }
+        // Score both classifiers on the same articles, each with its own vocabulary.
+        $key = compact('language', 'scope');
+        $previous = DB::table('news_pertinence')->where($key)->value('model');
+        if ($previous !== null) {
+            [$priorMap, $prior] = unserialize(gzdecode(base64_decode(Crypt::decryptString($previous), true)));
+            $baseline = $this->evaluate($prior, array_map(fn ($r) => [
+                'vector' => NewsFeatures::vector($priorMap, $terms($r)), 'label' => $r['label'],
+            ], $heldRows));
+            if ($metrics['f1'] <= $baseline['f1']) {
+                return false;
+            }
+        }
         $model = Crypt::encryptString(base64_encode(gzencode(serialize([$map, $best]))));
-        DB::table('news_pertinence')->upsert([compact('language', 'scope', 'model') + ['metrics' => json_encode($metrics, JSON_THROW_ON_ERROR),
-            'created_at' => now(), 'updated_at' => now()]], ['language', 'scope'], ['metrics', 'model', 'updated_at']);
+        // A concurrent winner must be evaluated before it can be replaced.
+        $values = ['model' => $model, 'metrics' => json_encode($metrics, JSON_THROW_ON_ERROR), 'updated_at' => now()];
+        $published = DB::transaction(function () use ($key, $previous, $values) {
+            $table = DB::table('news_pertinence')->where($key);
+            if ($previous === null) {
+                return DB::table('news_pertinence')->insertOrIgnore($key + $values + ['created_at' => now()]);
+            }
+            if ((clone $table)->lockForUpdate()->value('model') !== $previous) {
+                return 0;
+            }
+
+            return $table->update($values);
+        });
+        if (! $published) {
+            return false;
+        }
         unset($this->models[$language.'.'.$scope]);
         $idf = [];
         foreach ($map['idf'] as $key => $weight) {

@@ -28,7 +28,7 @@ final class AuditOutcomeIntelligence extends Command
             $period = $this->argument('period');
             $timeout = ResearchInput::integer($this->option('timeout'), 'Timeout', 1, 14400);
 
-            $modelId = DB::table('intelligence_heads')
+            $modelId = DB::table('intelligence_outcome_heads')
                 ->where('market_key', ModelStore::marketKey($exchange, $symbol, $period))
                 ->value('model_id');
             $report = $modelId === null ? null : $models->report($modelId);

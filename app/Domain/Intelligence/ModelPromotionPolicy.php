@@ -11,12 +11,8 @@ use App\Domain\Research\DatasetStore;
  */
 final class ModelPromotionPolicy
 {
-    public static function mayPromote(array $candidate, ?array $incumbent): bool
+    private static function validSource(array $candidate): bool
     {
-        if (! ModelStore::isReadyReport($candidate)) {
-            return false;
-        }
-
         try {
             $manifest = app(DatasetStore::class)->manifest((string) $candidate['dataset_id']);
         } catch (\Throwable) {
@@ -27,6 +23,41 @@ final class ModelPromotionPolicy
             || $manifest['keys'] !== ($candidate['keys'] ?? null)
             || [$manifest['exchange'], $manifest['symbol'], $manifest['period']]
                 !== [$candidate['exchange'], $candidate['symbol'], $candidate['period']]) {
+            return false;
+        }
+
+        return true;
+    }
+
+    public static function mayPromoteOutcome(array $candidate, ?array $incumbent): bool
+    {
+        if (! ModelStore::intelligenceReadiness($candidate)['outcome']['ready'] || ! self::validSource($candidate)) {
+            return false;
+        }
+        if (! ModelStore::intelligenceReadiness($incumbent)['outcome']['ready']) {
+            return true;
+        }
+        if ($candidate['trained_as_of_ms'] <= $incumbent['trained_as_of_ms']
+            || ProductionTargetSelector::storedIdentity($candidate, 'outcome') !== ProductionTargetSelector::storedIdentity($incumbent, 'outcome')) {
+            return false;
+        }
+        $new = $candidate['outcome']['algorithmic']['holdout'] ?? [];
+        $old = $incumbent['outcome']['algorithmic']['holdout'] ?? [];
+
+        // Compare only like-for-like evaluations. A new clock alone never wins.
+        if (! is_int($candidate['outcome']['holdout_from_ms'] ?? null)
+            || $candidate['outcome']['holdout_from_ms'] !== ($incumbent['outcome']['holdout_from_ms'] ?? null)
+            || ($new['evaluated'] ?? null) !== ($old['evaluated'] ?? null)) {
+            return false;
+        }
+
+        return is_numeric($new['macro_f1'] ?? null)
+            && (! is_numeric($old['macro_f1'] ?? null) || $new['macro_f1'] > $old['macro_f1']);
+    }
+
+    public static function mayPromote(array $candidate, ?array $incumbent): bool
+    {
+        if (! ModelStore::isReadyReport($candidate) || ! self::validSource($candidate)) {
             return false;
         }
 

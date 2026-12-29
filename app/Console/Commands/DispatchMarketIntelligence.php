@@ -16,10 +16,10 @@ final class DispatchMarketIntelligence extends Command
 {
     protected $signature = 'trademinator:dispatch-market-intelligence
         {--force : Create a fresh build generation, even if this week was already built or scheduling is disabled}
-        {--expired : Refresh expired models or exhausted daily history with new evidence}
+        {--expired : Refresh aging models or exhausted daily history with new evidence}
         {--all : With --force, also rebuild every previously published market and period}';
 
-    protected $description = 'Queue weekly or expired-model training for subscribed markets and selected periods';
+    protected $description = 'Queue weekly or age-based training for subscribed markets and selected periods';
 
     public function handle(): int
     {
@@ -61,7 +61,7 @@ final class DispatchMarketIntelligence extends Command
         foreach (MarketFeed::query()->with('market.exchange')->whereNotNull('selected_period')
             ->whereHas('market.subscriptions', fn ($query) => $query->where(MarketDemand::forPreparation(...)))->lazy(100) as $feed) {
             if ($expired) {
-                $report = app(ModelStore::class)->currentReport(
+                $report = app(ModelStore::class)->refreshReport(
                     $feed->market->exchange->class, $feed->market->symbol, $feed->selected_period);
                 if ($report === null && $feed->selected_period === '1d') {
                     $retry = app(ModelStore::class)->dailyHistoryGeneration($feed->market->exchange->class, $feed->market->symbol);

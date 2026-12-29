@@ -35,7 +35,7 @@ function newsFixturePrediction(string $market, int $c0, string $target = 'T1', s
             'version' => str_repeat('e', 64), 'mask' => 15, 'features' => '{}', 'updated_at' => now()]);
     }
     $id = DB::table('news_tournaments')->insertGetId(['market_id' => $market, 'target' => $target, 'period' => '1h', 'cutoff_ms' => $c0 - 10000,
-        'expires_ms' => $now + 86400000, 'status' => 'active', 'sample' => str_repeat('a', 64), 'manifest' => '{}', 'created_at' => now(), 'updated_at' => now()]);
+        'expires_ms' => $now - 1, 'status' => 'active', 'sample' => str_repeat('a', 64), 'manifest' => '{}', 'created_at' => now(), 'updated_at' => now()]);
     DB::table('news_predictions')->insert(['run_id' => $id, 'observation_id' => $obs, 'target' => $target, 'predicted_ms' => $now,
         'mode' => 'paper', 'version' => str_repeat('e', 64), 'qualified' => true, 'outcome' => $outcome, 'evidence' => '{}']);
 

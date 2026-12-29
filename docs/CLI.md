@@ -807,16 +807,16 @@ This command is diagnostic/manual auto-label execution only. Use `trademinator:k
 
 ## trademinator:dispatch-market-intelligence
 
-Signature: `trademinator:dispatch-market-intelligence {--force : Create a fresh build generation, even if this week was already built or scheduling is disabled} {--expired : Queue subscribed selected-period models that have reached their maximum age} {--all : With --force, also rebuild every previously published market and period}`
+Signature: `trademinator:dispatch-market-intelligence {--force : Create a fresh build generation, even if this week was already built or scheduling is disabled} {--expired : Refresh aging models or exhausted daily history with new evidence} {--all : With --force, also rebuild every previously published market and period}`
 
-Description: Queue weekly or expired-model training for subscribed markets and selected periods
+Description: Queue weekly or age-based training for subscribed markets and selected periods
 
 Queue training for all active subscribed feeds with selected periods on `INTELLIGENCE_QUEUE` (default `intelligence`). Requires enabled intelligence and a persistent queue. Uses the current weekly generation key; already completed generations are not a force-rebuild target. This command only dispatches; set the fallback `--timeout` on the worker command. Training jobs carry a timeout calculated from all enabled algorithm and parameter runs; it takes precedence over the worker's timeout fallback. See [training and queue budgets](CRONTABS.md#m4-intelligence-workers).
 
 | Option | Default | Effect |
 | --- | --- | --- |
 | `--force` | Off | Request a fresh generation even if the weekly build is complete or scheduling is disabled. |
-| `--expired` | Off | Queue subscribed selected-period heads whose training cutoff has reached the model age limit. Cannot be combined with `--force` or `--all`. Training uses all available eligible history. |
+| `--expired` | Off | Queue subscribed selected-period heads whose training cutoff has reached the refresh threshold. Cannot be combined with `--force` or `--all`. Training uses all available eligible history. |
 | `--all` | Off | With `--force`, include every previously published market and period. |
 
 ```bash
@@ -991,7 +991,7 @@ Publish only a confirmed validation-selected target from a newly completed distr
     php -d memory_limit=128M artisan trademinator:fair-shadow inspect SESSION_UUID
     php artisan trademinator:fair-shadow stop SESSION_UUID --force
 
-Use outcome or action independently. The session pins the actual current published automatic incumbent and identical feature/label contract. Publication refuses old runs without retained fit bytes, nonconfirmed leaders, incompatible models, stale candle anchors or grids beyond the incumbent lifetime or seven-day session limit. The default grid covers five days of decisions, capped at 2400 candles; the final fill must close before day seven. Slippage must match the tournament limit of five basis points. A short candle count can be used for a technical acceptance test, not a production qualification claim. No automatic session publication, challenger promotion or Client order is enabled.
+Use outcome or action independently. The session pins the actual current published automatic incumbent and identical feature/label contract. Publication refuses old runs without retained fit bytes, nonconfirmed leaders, incompatible models, stale candle anchors or grids beyond the seven-day session limit. The default grid covers five days of decisions, capped at 2400 candles; the final fill must close before day seven. Slippage must match the tournament limit of five basis points. A short candle count can be used for a technical acceptance test, not a production qualification claim. No automatic session publication, challenger promotion or Client order is enabled.
 
 The scheduler queues fair-shadow capture every minute, score and labels every 15 minutes. These commands enqueue deduplicated work; they do not fit or predict inline. An optional session UUID scopes a dispatch:
 
@@ -1744,7 +1744,7 @@ Fetching today's CoinGecko data cannot reconstruct yesterday's context. Do not a
 
 ### Reading intelligence readiness
 
-A finished build is not the same as a validated model. Read the reported status, validation evidence, freshness and abstention reasons. `INTELLIGENCE_MAX_MODEL_AGE_DAYS` controls model expiration only, **not a training-history limit or mandatory waiting period**. The hourly `trademinator:dispatch-market-intelligence --expired` check queues relearning at expiration. Historical backfill can supply months of 4h candles immediately; source availability, completed labels and validation determine readiness. An insufficient-human-label reason requires eligible submitted candle labels; collecting more automatic candles alone does not create them. Unsubmitted browser labels are not training rows.
+A finished build is not the same as a validated model. Read the reported status, validation evidence, freshness and abstention reasons. `INTELLIGENCE_MAX_MODEL_AGE_DAYS` sets the refresh threshold. Scheduled `trademinator:dispatch-market-intelligence --expired` runs queue relearning while the active model keeps serving. Historical backfill can supply months of 4h candles immediately; source availability, completed labels and validation determine readiness. An insufficient-human-label reason requires eligible submitted candle labels; collecting more automatic candles alone does not create them. Unsubmitted browser labels are not training rows.
 
 `optional budget exhausted` identifies an optional training-stage budget limit, not a missing-candle count. Gap repair, more labels and more execution time address different causes. Each optional learner or Human Training policy receives a fresh **Per algorithm run** allowance. Intelligence jobs derive their hard timeout from all enabled algorithm and parameter runs, dataset construction, and cleanup time. See [worker budgets and logging](CRONTABS.md#m4-intelligence-workers). Explicit command success does not override any validation gate.
 

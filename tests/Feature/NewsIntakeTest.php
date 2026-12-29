@@ -151,6 +151,10 @@ it('validates a Rubix pertinence model on later independent publishers and reloa
     expect(app(IntakeLearning::class)->train('en', 'headline'))->toBeTrue();
     $metrics = json_decode(DB::table('news_pertinence')->firstOrFail()->metrics, true);
     expect($metrics['held'])->toBe(24)->and($metrics['rows'])->toBe(96);
+    $incumbent = DB::table('news_pertinence')->value('model');
+    $this->travel(30)->days();
+    expect(app(IntakeLearning::class)->train('en', 'headline'))->toBeFalse()
+        ->and(DB::table('news_pertinence')->value('model'))->toBe($incumbent);
     expect(app(IntakeLearning::class)->score($intake->extract('Bitcoin staking blockchain Ethereum coins', '', [])))->toBeGreaterThan(.89);
 });
 

@@ -24,30 +24,30 @@ final class ShadowComparisonRequirement
         // Use the existing compact production readiness projection. Do not
         // hydrate artifacts, fit learners or query their knowledge sidecars.
         $projection = ModelStore::readinessReportSql('m.report');
-        foreach (DB::table('intelligence_heads as h')->join('intelligence_models as m', 'm.model_id', '=', 'h.model_id')
-            ->whereIn('h.market_key', array_unique($marketKeys))->get([
-                'h.market_key', 'h.model_id', DB::raw("CASE WHEN JSON_VALID(m.report) THEN $projection ELSE NULL END AS summary"),
-            ]) as $row) {
-            try {
-                $report = json_decode($row->summary ?? 'null', true, flags: JSON_THROW_ON_ERROR);
-                if (! is_array($report) || ! isset($report['exchange'], $report['symbol'], $report['period'])
-                    || ModelStore::marketKey($report['exchange'], $report['symbol'], $report['period']) !== $row->market_key) {
-                    continue;
-                }
-                foreach (TournamentComparison::TARGETS as $target => $_) {
+        foreach (TournamentComparison::TARGETS as $target => $_) {
+            foreach (DB::table(ModelStore::headTable($target).' as h')->join('intelligence_models as m', 'm.model_id', '=', 'h.model_id')
+                ->whereIn('h.market_key', array_unique($marketKeys))->get([
+                    'h.market_key', 'h.model_id', DB::raw("CASE WHEN JSON_VALID(m.report) THEN $projection ELSE NULL END AS summary"),
+                ]) as $row) {
+                try {
+                    $report = json_decode($row->summary ?? 'null', true, flags: JSON_THROW_ON_ERROR);
+                    if (! is_array($report) || ! isset($report['exchange'], $report['symbol'], $report['period'])
+                        || ModelStore::marketKey($report['exchange'], $report['symbol'], $report['period']) !== $row->market_key) {
+                        continue;
+                    }
                     $algorithm = ProductionTargetSelector::storedIdentity($report, $target);
                     $context[$row->market_key]['incumbents'][$target] = [
                         'model_id' => $row->model_id,
                         'algorithm' => is_string($algorithm) ? $algorithm : null,
-                        'ready' => ModelStore::isReadyReport($report)
+                        'ready' => ModelStore::intelligenceReadiness($report)[$target]['ready']
                             && ($report['feature_version'] ?? null) === FeatureEngine::VERSION
                             && ($report[$target]['algorithmic']['status'] ?? null) === 'ready'
                             && ModelStore::supportsProductionTarget($report, $target),
                         'policy' => $report[$target]['algorithmic']['provenance']['policy'] ?? null,
                     ];
+                } catch (Throwable) {
+                    // Unknown readiness is not a reason to skip qualification.
                 }
-            } catch (Throwable) {
-                // Unknown readiness is not a reason to skip qualification.
             }
         }
         foreach (DB::table('fair_shadow_sessions')->whereIn('market_key', array_unique($marketKeys))

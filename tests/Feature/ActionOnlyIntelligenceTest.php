@@ -119,3 +119,74 @@ it('keeps Action abstention even when the optional Outcome is strongly bullish',
     expect($signal['scoring']['outcome'])->toMatchArray(['outcome' => 'bull', 'reason' => 'supported']);
     expect($signal['scoring']['decision_mode'])->toBe('abstaining');
 });
+
+it('retains independent Action and Outcome winners across rejected replacements', function () {
+    $this->travelTo('2024-01-01 04:10:00 UTC');
+    $manifest = IntelligenceFixtures::snapshot();
+    $store = app(ModelStore::class);
+    $first = app(IntelligenceTrainer::class)->train($manifest['dataset_id']);
+    $firstId = $first['model_id'];
+    $candidate = $store->load($firstId);
+    unset($candidate['generation_key']);
+    $candidate['trained_as_of_ms'] += 1;
+    foreach (['action', 'outcome'] as $target) {
+        $candidate[$target]['algorithmic']['provenance']['trained_as_of_ms'] = $candidate['trained_as_of_ms'];
+    }
+    $candidate['outcome']['status'] = 'abstaining';
+    $candidate['outcome']['algorithmic']['status'] = 'abstaining';
+    $second = $store->save($candidate);
+    expect(DB::table('intelligence_heads')->value('model_id'))->toBe($second['model_id'])
+        ->and(DB::table('intelligence_outcome_heads')->value('model_id'))->toBe($firstId);
+
+    $this->travelTo('2024-01-01 04:11:00 UTC');
+    IntelligenceFixtures::feature(250, 0.0);
+    $signal = app(MarketIntelligence::class)->predict('kraken', 'BTC/USD', '1m');
+    expect($signal['model_id'])->toBe($second['model_id'])
+        ->and($signal['outcome_model_id'])->toBe(ModelStore::outcomeId($firstId))
+        ->and($signal['algorithm_diagnostics']['outcome']['package_id'])->toBe($firstId)
+        ->and($signal['action'])->toBe('buy')
+        ->and($signal['scoring']['outcome']['outcome'])->toBe('bull');
+});
+
+it('publishes a qualified forecast without promoting an unqualified Action', function () {
+    $this->travelTo('2024-01-01 04:10:00 UTC');
+    $manifest = IntelligenceFixtures::snapshot();
+    config(['intelligence.knn.min_directional_predictions' => 99999]);
+    app(IntelligenceTrainer::class)->train($manifest['dataset_id']);
+    $this->assertDatabaseEmpty('intelligence_heads');
+    $this->assertDatabaseCount('intelligence_outcome_heads', 1);
+    $this->travelTo('2024-01-01 04:11:00 UTC');
+    IntelligenceFixtures::feature(250, 0.0);
+    $signal = app(MarketIntelligence::class)->predict('kraken', 'BTC/USD', '1m');
+    expect($signal['model_id'])->toBeNull()
+        ->and($signal['action'])->toBe('hodl')
+        ->and($signal['scoring']['outcome']['outcome'])->toBe('bull');
+});
+
+it('advances only Outcome when a better comparable forecast has failed Action validation', function () {
+    $this->travelTo('2024-01-01 04:10:00 UTC');
+    $manifest = IntelligenceFixtures::snapshot();
+    $store = app(ModelStore::class);
+    $initial = app(IntelligenceTrainer::class)->train($manifest['dataset_id']);
+    $id = $initial['model_id'];
+    $candidate = $store->load($id);
+    $initial['outcome']['algorithmic']['holdout']['macro_f1'] = 0.3;
+    DB::table('intelligence_models')->where('model_id', $id)->update(['report' => json_encode($initial)]);
+    unset($candidate['generation_key']);
+    $candidate['trained_as_of_ms']++;
+    foreach (['action', 'outcome'] as $target) {
+        $candidate[$target]['algorithmic']['provenance']['trained_as_of_ms'] = $candidate['trained_as_of_ms'];
+    }
+    $candidate['action']['status'] = 'abstaining';
+    $candidate['action']['algorithmic']['status'] = 'abstaining';
+    $forecast = $store->save($candidate);
+    expect(DB::table('intelligence_heads')->value('model_id'))->toBe($id)
+        ->and(DB::table('intelligence_outcome_heads')->value('model_id'))->toBe($forecast['model_id']);
+    $this->travelTo('2024-01-01 04:11:00 UTC');
+    IntelligenceFixtures::feature(250, 0.0);
+    $signal = app(MarketIntelligence::class)->predict('kraken', 'BTC/USD', '1m');
+    expect($signal['model_id'])->toBe($id)
+        ->and($signal['outcome_model_id'])->toBe(ModelStore::outcomeId($forecast['model_id']))
+        ->and($signal['action'])->toBe('buy')
+        ->and($signal['scoring']['outcome']['outcome'])->toBe('bull');
+});

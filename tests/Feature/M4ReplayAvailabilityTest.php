@@ -74,19 +74,17 @@ it('advertises and infers a usable current production head', function () {
     $this->assertDatabaseCount('market_signals', 0);
 });
 
-it('returns 409 for an expired current head and preserves its publication metadata', function (int $days, string $expires) {
+it('serves a refresh-due current head and preserves its publication metadata', function (int $days, string $expires) {
     [$token, $path] = m4AvailabilityAccount();
     $report = m4AvailabilityModel();
     config(['intelligence.max_model_age_days' => $days]);
     $this->travelTo($expires);
 
     $this->withToken($token)->getJson($path.'/models?model_exchange=kraken&period=1m')
-        ->assertOk()->assertJsonPath('models.0.current', false)
-        ->assertJsonPath('models.0.status', 'ready')->assertJsonPath('models.0.unavailable_reason', 'stale_model');
-    $this->postJson($path.'/infer', m4AvailabilityInput($report['model_id']))
-        ->assertConflict()->assertJsonPath('code', 'model_unavailable')
-        ->assertJsonPath('reason', 'stale_model')->assertJsonPath('model_id', $report['model_id'])
-        ->assertJsonMissingPath('signal');
+        ->assertOk()->assertJsonPath('models.0.current', true)
+        ->assertJsonPath('models.0.status', 'ready')->assertJsonPath('models.0.unavailable_reason', null);
+    $this->postJson($path.'/infer', m4AvailabilityInput($report['model_id'], $expires))
+        ->assertOk()->assertJsonPath('signal.model_id', $report['model_id']);
     $this->assertDatabaseHas('intelligence_models', ['model_id' => $report['model_id'], 'status' => 'ready']);
     $this->assertDatabaseHas('intelligence_heads', ['model_id' => $report['model_id']]);
     $this->assertDatabaseCount('market_signals', 0);
@@ -145,7 +143,7 @@ it('keeps a usable retained head current when a newer completed build abstains',
     $this->assertDatabaseHas('intelligence_heads', ['model_id' => $report['model_id']]);
 });
 
-it('permits a historical replay that was eligible at its decision even after the model expires today', function () {
+it('permits a historical replay that was eligible at its decision even after the refresh deadline', function () {
     [$token, $path] = m4AvailabilityAccount();
     $report = m4AvailabilityModel();
     $this->travelTo('2024-01-20 00:00:00 UTC');
@@ -156,14 +154,13 @@ it('permits a historical replay that was eligible at its decision even after the
     $this->assertDatabaseCount('market_signals', 0);
 });
 
-it('returns 409 when the production model was already expired at the historical decision', function () {
+it('permits historical inference beyond the refresh interval', function () {
     [$token, $path] = m4AvailabilityAccount();
     $report = m4AvailabilityModel();
     $this->travelTo('2024-01-20 00:00:00 UTC');
 
     $this->withToken($token)->postJson($path.'/infer', m4AvailabilityInput($report['model_id'], '2024-01-15 04:03:00 UTC', 'historical'))
-        ->assertConflict()->assertJsonPath('code', 'model_unavailable')
-        ->assertJsonPath('reason', 'stale_model')->assertJsonMissingPath('signal');
+        ->assertOk()->assertJsonPath('signal.model_id', $report['model_id']);
     $this->assertDatabaseCount('market_signals', 0);
 });
 
@@ -207,7 +204,7 @@ it('includes the retained head beyond the recent catalog page with its current e
     $this->assertDatabaseCount('intelligence_models', 102);
 })->with([
     'usable retained head' => ['2024-01-01 06:00:00 UTC', true, null],
-    'expired retained head' => ['2024-01-16 06:00:00 UTC', false, 'stale_model'],
+    'refresh-due retained head' => ['2024-01-16 06:00:00 UTC', true, null],
 ]);
 
 it('keeps large historical diagnostics out of the replay model catalogue while retaining the current head', function () {

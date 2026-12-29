@@ -190,7 +190,8 @@ final class KnowledgeWaterfall
         } else {
             $readiness = ModelStore::intelligenceReadiness($report);
             $actionReady = $readiness['action']['ready'] ?? false;
-            $outcomeReady = $readiness['outcome']['ready'] ?? false;
+            $outcomeReady = DB::table('intelligence_outcome_heads')
+                ->where('market_key', ModelStore::marketKey($exchange, $symbol, $period))->exists();
             $trainedAt = is_int($report['trained_as_of_ms'] ?? null) ? $report['trained_as_of_ms'] : null;
             if (! $actionReady) {
                 $ai = $this->stage('red', 'Action model is unavailable: '
@@ -204,7 +205,7 @@ final class KnowledgeWaterfall
                     'Action Intelligence is ready. '.($outcomeReady
                         ? 'The informational Outcome forecast is available.'
                         : 'The informational Outcome forecast is unavailable; it does not block Action.'),
-                    'Published model is becoming old but remains usable.', 'Published model is beyond the knowledge age limit.');
+                    'Published model is becoming old but remains usable.', 'Refresh due. The published model remains available.');
             }
             if ($historyDirty && $ai['state'] === 'green') {
                 $ai = $this->stage('yellow', 'Live model remains published, but historical changes require retraining.', $trainedAt);
@@ -280,13 +281,13 @@ final class KnowledgeWaterfall
         return $steps;
     }
 
-    private function byAge(int $asOfMs, int $nowMs, string $healthy, string $warning, string $expired): array
+    private function byAge(int $asOfMs, int $nowMs, string $healthy, string $warning, string $refresh): array
     {
         $days = ($nowMs - $asOfMs) / 86_400_000;
 
         return match (true) {
             $days < 0 => $this->stage('red', 'Knowledge cutoff lies in the future.', $asOfMs),
-            $days > KnowledgeWindow::days() => $this->stage('red', $expired, $asOfMs),
+            $days >= KnowledgeWindow::days() => $this->stage('yellow', $refresh, $asOfMs),
             $days > self::WARNING_AFTER_DAYS => $this->stage('yellow', $warning, $asOfMs),
             default => $this->stage('green', $healthy, $asOfMs),
         };

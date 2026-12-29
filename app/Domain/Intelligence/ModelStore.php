@@ -138,7 +138,7 @@ final class ModelStore
             && self::supportsProductionTarget($report, 'action')
             && ($report['action']['status'] ?? null) === 'ready'
             && ($report['validation_version'] ?? null) === IntelligenceTrainer::VERSION
-            && ($report['trained_as_of_ms'] ?? 0) > KnowledgeWindow::fromMs(now()->getTimestampMs());
+            && ($report['trained_as_of_ms'] ?? 0) > 0;
     }
 
     /** Check current eligibility and the model header without hydrating knowledge sidecars. */
@@ -148,9 +148,7 @@ final class ModelStore
             return 'unsupported_model_algorithm';
         }
         if (! self::isReadyReport($report)) {
-            return $report !== null
-                && ($report['trained_as_of_ms'] ?? 0) <= KnowledgeWindow::fromMs(now()->getTimestampMs())
-                ? 'stale_model' : 'model_not_ready';
+            return 'model_not_ready';
         }
 
         $path = $this->path($id);
@@ -182,7 +180,7 @@ final class ModelStore
             ($report['feature_version'] ?? null) !== FeatureEngine::VERSION => 'model_version_mismatch',
             ($report['validation_version'] ?? null) !== IntelligenceTrainer::VERSION => 'model_version_mismatch',
             ! FeatureSchema::modelCompatible($report) => 'model_schema_outdated',
-            ($report['trained_as_of_ms'] ?? 0) <= KnowledgeWindow::fromMs(now()->getTimestampMs()) => 'stale_model',
+            ($report['trained_as_of_ms'] ?? 0) <= 0 => 'model_not_ready',
             default => null,
         };
 
@@ -347,13 +345,20 @@ final class ModelStore
                 $head = DB::table('intelligence_heads')->where('market_key', $key)->lockForUpdate()->first();
                 $previous = $head === null ? null : $this->report($head->model_id);
                 $promote = $qualified !== null || ModelPromotionPolicy::mayPromote($artifact, $previous);
+                // A weekly Action switch never moves the independently elected forecast.
+                $promoteOutcome = false;
+                if ($qualified === null && self::intelligenceReadiness($report)['outcome']['ready']) {
+                    $forecast = DB::table('intelligence_outcome_heads')->where('market_key', $key)->lockForUpdate()->first();
+                    $prior = $forecast ? $this->report($forecast->model_id) : null;
+                    $promoteOutcome = ModelPromotionPolicy::mayPromoteOutcome($report, $prior);
+                }
                 if ($qualified === null && $promote && self::isReadyReport($previous)
                     && DB::table('weekly_tournament_cycles')->where('market_key', $key)
                         ->where('incumbent_id', $head->model_id)->whereIn('state', WeeklyTournament::OPEN)->exists()) {
                     // A concurrent refresh can finish, but may not silently change a healthy paired baseline.
                     $promote = false;
                 }
-                if ($promote) {
+                if ($promote || $promoteOutcome) {
                     // Validate all persisted sidecars and checksums before atomically
                     // moving the active head, never just the in-memory artifact.
                     $this->verify($id);
@@ -364,6 +369,13 @@ final class ModelStore
                     DB::table('intelligence_heads')->upsert([
                         'market_key' => $key, 'model_id' => $id, 'updated_at' => now(),
                     ], ['market_key'], ['model_id', 'updated_at']);
+                }
+                if ($promoteOutcome) {
+                    DB::table('intelligence_outcome_heads')->upsert([
+                        'market_key' => $key, 'model_id' => $id, 'outcome_id' => self::outcomeId($id), 'updated_at' => now(),
+                    ], ['market_key'], ['model_id', 'outcome_id', 'updated_at']);
+                }
+                if ($promote || $promoteOutcome) {
                     DB::afterCommit(function () use ($artifact): void {
                         try {
                             RecordMarketSignal::wake($artifact['exchange'], $artifact['symbol'], $artifact['period']);
@@ -447,9 +459,22 @@ final class ModelStore
     }
 
     /** Load a pinned model while keeping KNN knowledge in streamed sidecars. */
-    public function forPrediction(string $id): array
+    public function forPrediction(string $id, string $target = 'action'): array
     {
-        return $this->loadArtifact($id);
+        return $this->loadArtifact($id, $target);
+    }
+
+    public static function outcomeId(string $package): string
+    {
+        return \Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL, 'trademinator:outcome:'.$package)->toString();
+    }
+
+    public static function headTable(string $target): string
+    {
+        return match ($target) {
+            'action' => 'intelligence_heads',
+            'outcome' => 'intelligence_outcome_heads',
+        };
     }
 
     public function currentForPrediction(string $exchange, string $symbol, string $period): ?array
@@ -471,6 +496,20 @@ final class ModelStore
             ->value('models.report');
 
         return $json === null ? null : json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    /** The scheduler refreshes either target without changing live eligibility. */
+    public function refreshReport(string $exchange, string $symbol, string $period): ?array
+    {
+        $action = $this->currentReport($exchange, $symbol, $period);
+        $forecast = DB::table('intelligence_outcome_heads')
+            ->where('market_key', self::marketKey($exchange, $symbol, $period))->value('model_id');
+        if ($forecast === null || $forecast === ($action['model_id'] ?? null)) {
+            return $action;
+        }
+        $outcome = $this->report($forecast);
+
+        return ! $action || $outcome['trained_as_of_ms'] < ($action['trained_as_of_ms'] ?? 0) ? $outcome : $action;
     }
 
     /** Read the latest completed training attempt for diagnostics without changing the production head. */
@@ -653,7 +692,7 @@ SQL;
         $this->coinGeckoEstimator($artifact);
     }
 
-    private function loadArtifact(string $id): array
+    private function loadArtifact(string $id, string $target = 'action'): array
     {
         $path = $this->path($id);
         $record = DB::table('intelligence_models')->where('model_id', $id)->first();
@@ -672,22 +711,22 @@ SQL;
         }
         // Check independently stored JSON before any old Rubix __unserialize() can run.
         $report = json_decode($record->report, true, flags: JSON_THROW_ON_ERROR);
-        if (! self::supportsProductionTarget($report, 'action')) {
+        if (! self::supportsProductionTarget($report, $target)) {
             throw new ModelUnavailable($id, 'unsupported_model_algorithm');
         }
         $this->requireCompatibleRubix($report, $id);
         // Only our private artifacts, authenticated by the independently stored DB digest, are decoded.
         // Never accept arbitrary uploaded or user-supplied serialized models.
         $artifact = unserialize($bytes);
-        if (! is_array($artifact) || ! $this->storageFor($report)->supportsFormat(is_string($artifact['format_version'] ?? null) ? $artifact['format_version'] : null)
+        if (! is_array($artifact) || ! ($target === 'outcome' ? $this->payloads : $this->storageFor($report))->supportsFormat(is_string($artifact['format_version'] ?? null) ? $artifact['format_version'] : null)
             || ($artifact['model_id'] ?? null) !== $id) {
             throw new RuntimeException('Unsupported intelligence artifact.');
         }
-        if (! self::supportsProductionTarget($artifact, 'action')) {
+        if (! self::supportsProductionTarget($artifact, $target)) {
             throw new ModelUnavailable($id, 'unsupported_model_algorithm');
         }
         $this->requireCompatibleRubix($artifact, $id);
-        if (($artifact['action']['algorithmic']['provenance']['policy'] ?? null) === WeeklyAction::POLICY) {
+        if ($target === 'action' && ($artifact['action']['algorithmic']['provenance']['policy'] ?? null) === WeeklyAction::POLICY) {
             try {
                 WeeklyAction::restore($artifact)->verify($artifact);
             } catch (Throwable) {

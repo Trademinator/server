@@ -8,7 +8,7 @@ final class KnowledgeWindow
 {
     public const TRAINING_POLICY = 'all_available_eligible_history';
 
-    /** Model lifetime only; never a limit on the age of training examples. */
+    /** Refresh interval and candidate deadline only; never a limit on the age of training examples. */
     public static function days(): int
     {
         $days = (int) config('intelligence.max_model_age_days');

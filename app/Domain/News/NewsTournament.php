@@ -62,8 +62,14 @@ final class NewsTournament
         }
         $now = now()->getTimestampMs();
         $open = ['validation', 'holdout', 'shadow'];
-        foreach (DB::table('news_tournaments')->whereIn('status', [...$open, 'active', 'retired'])->where('expires_ms', '<=', $now)->pluck('id') as $id) {
-            self::close($id, 'expired');
+        foreach (DB::table('news_tournaments')->whereIn('status', [...$open, 'retired'])->where('expires_ms', '<=', $now)->pluck('id') as $id) {
+            // A promotion or rollback can race the initial scan.
+            DB::transaction(function () use ($id, $open, $now) {
+                $run = DB::table('news_tournaments')->lockForUpdate()->find($id);
+                if ($run && in_array($run->status, [...$open, 'retired'], true) && $run->expires_ms <= $now) {
+                    self::close($id, 'expired');
+                }
+            });
         }
         foreach (DB::table('news_tournaments')->where('status', 'shadow')->get() as $run) {
             app(NewsShadow::class)->review($run);

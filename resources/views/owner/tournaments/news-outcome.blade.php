@@ -7,7 +7,7 @@
             <dt>Winning learner</dt><dd>{{ $tournament->leader ?? 'Not selected' }}</dd>
             <dt>Market-only benchmark</dt><dd>{{ $tournament->benchmark ?? 'Unavailable' }}</dd>
             <dt>Created</dt><dd><x-display-time :value="$tournament->created_at"/></dd>
-            <dt>Expiration</dt><dd>{{ gmdate('Y-m-d H:i:s', intdiv($tournament->expires_ms, 1000)) }} UTC</dd>
+            <dt>{{ $tournament->status === 'active' ? 'Refresh due' : 'Expiration' }}</dt><dd>{{ gmdate('Y-m-d H:i:s', intdiv($tournament->expires_ms, 1000)) }} UTC</dd>
             <dt>Training cutoff</dt><dd>{{ gmdate('Y-m-d H:i:s', intdiv($tournament->cutoff_ms, 1000)) }} UTC</dd>
             <dt>Shadow start</dt><dd>{{ $tournament->shadow_ms ? gmdate('Y-m-d H:i:s', intdiv($tournament->shadow_ms, 1000)).' UTC' : 'Not started' }}</dd>
             <dt>Comparison window</dt><dd>{{ $manifest['days'] ?? 'Unavailable' }} days</dd>

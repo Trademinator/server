@@ -75,7 +75,7 @@ function latestReadinessModel(MarketSubscription $subscription, array $overrides
     return $report;
 }
 
-it('shows the latest completed Action validation despite an expired published model', function (string $surface) {
+it('shows the latest completed Action validation while an older published model remains available', function (string $surface) {
     $this->travelTo('2026-11-26 04:00:00 UTC');
     $user = User::factory()->create();
     $subscription = latestReadinessSubscription($user);
@@ -93,7 +93,7 @@ it('shows the latest completed Action validation despite an expired published mo
     $this->actingAs($user)->get($url)->assertOk()
         ->assertSee('Action KNN: Ready via human-trained fallback')
         ->assertSee('Outcome KNN: Not ready — Tuning validation has not passed')
-        ->assertSee('Production: Unavailable');
+        ->assertSee('Production: Available');
 
     $this->assertDatabaseHas('intelligence_heads', ['model_id' => $published['model_id']]);
 })->with(['intelligence', 'dashboard', 'subscriptions']);

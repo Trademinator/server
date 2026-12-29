@@ -20,8 +20,9 @@ final class NewsShadow
         if (! NewsTournament::enabled()) {
             return;
         }
-        $runs = DB::table('news_tournaments')->whereIn('status', ['active', 'shadow'])
-            ->where('expires_ms', '>', now()->getTimestampMs())->orderBy('status')->get();
+        $runs = DB::table('news_tournaments')->where('status', 'active')
+            ->orWhere(fn ($q) => $q->where('status', 'shadow')->where('expires_ms', '>', now()->getTimestampMs()))
+            ->orderBy('status')->get();
         foreach ($runs as $run) {
             try {
                 $this->observe($run);
@@ -85,7 +86,8 @@ final class NewsShadow
                 $locked = DB::table('news_tournaments')->lockForUpdate()->find($run->id);
                 $at = now()->getTimestampMs();
                 if (! $current || ! $locked || $current->version !== $observation->version || $locked->status !== $run->status
-                    || $at >= $current->$deadline || $at >= $locked->expires_ms || ($shadow && $at >= $locked->shadow_ms + self::COLLECT)) {
+                    || $at >= $current->$deadline
+                    || ($shadow && ($at >= $locked->expires_ms || $at >= $locked->shadow_ms + self::COLLECT))) {
                     return;
                 }
                 $mode = config('news.mode');
@@ -107,7 +109,7 @@ final class NewsShadow
         }
         DB::transaction(function () use ($run, $now) {
             $run = DB::table('news_tournaments')->lockForUpdate()->find($run->id);
-            if (! $run || $run->status !== 'shadow') {
+            if (! $run || $run->status !== 'shadow' || $run->expires_ms <= $now) {
                 return;
             }
             $incumbent = DB::table('news_tournaments')->where(NewsTournament::scope($run))->where('status', 'active')->lockForUpdate()->first();

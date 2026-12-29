@@ -109,7 +109,7 @@ it('rejects a nonpositive model lifetime without publishing a model', function (
     $this->assertDatabaseCount('intelligence_models', 0);
 });
 
-it('uses the same number of days for readiness and prediction expiry', function (int $days) {
+it('serves fresh inputs with the incumbent at the refresh boundary', function (int $days) {
     $this->travelTo('2024-01-01 04:10:00 UTC');
     config(['intelligence.max_model_age_days' => $days]);
     $manifest = IntelligenceFixtures::snapshot();
@@ -120,8 +120,14 @@ it('uses the same number of days for readiness and prediction expiry', function 
     expect(ModelStore::isReadyReport($report))->toBeTrue();
     $this->travelTo($expires);
 
-    expect(ModelStore::isReadyReport($report))->toBeFalse()
-        ->and(app(MarketIntelligence::class)->predict('kraken', 'BTC/USD', '1m')['reason'])->toBe('stale_model');
+    $minute = intdiv($expires->getTimestampMs() - IntelligenceFixtures::START, 60000);
+    IntelligenceFixtures::feature($minute - 2, 0.0);
+    IntelligenceFixtures::feature($minute - 1, 0.0);
+    $signal = app(MarketIntelligence::class)->predict('kraken', 'BTC/USD', '1m');
+    expect(ModelStore::isReadyReport($report))->toBeTrue()
+        ->and(ModelStore::intelligenceReadiness($report)['action']['ready'])->toBeTrue()
+        ->and($signal['model_id'])->toBe($report['model_id'])
+        ->and($signal['action'])->toBe('buy');
 })->with([14, 366]);
 
 it('honours an explicit build range without imposing the model expiration window', function () {

@@ -87,7 +87,8 @@ class StatusController extends Controller
     {
         $ids = DB::table('intelligence_models as models')
             ->leftJoin('intelligence_heads as heads', 'heads.model_id', '=', 'models.model_id')
-            ->whereNull('heads.model_id')
+            ->leftJoin('intelligence_outcome_heads as forecasts', 'forecasts.model_id', '=', 'models.model_id')
+            ->whereNull('forecasts.model_id')->whereNull('heads.model_id')
             ->where(function ($query): void {
                 $query->whereNull('models.report->validation_version')
                     ->orWhere('models.report->validation_version', '!=', IntelligenceTrainer::VERSION);

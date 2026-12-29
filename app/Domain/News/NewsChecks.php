@@ -29,7 +29,7 @@ final class NewsChecks
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('news_dirty as d')->whereColumn('d.event_id', 'o.event_id'))
             ->whereColumn('e.revision', 'o.revision')->whereColumn('o.published_ms', 'e.published_ms')
             ->whereColumn('p.target', 'r.target')->whereColumn('r.market_id', 'o.market_id')->whereColumn('r.period', 'o.period')
-            ->where('p.predicted_ms', '<=', $now)->where('r.expires_ms', '>', $now)
+            ->where('p.predicted_ms', '<=', $now)
             ->orderByDesc('p.predicted_ms')->limit(2048)->get(['o.id', 'o.market_id', 'o.mask', 'o.c0_ms', 'o.c1_ms', 'o.c2_ms',
                 'p.target', 'p.predicted_ms', 'p.outcome', 'e.id as event_id', 'e.precision_ms', 'e.published_ms', 'e.first_seen_ms', 'e.coverage', 'e.active']);
         $times = [];

@@ -248,6 +248,7 @@ final class MarketPurge
             $delete('human_training_reviews', fn ($q) => $in($q, 'snapshot_id', $plan['snapshot_ids']));
             $delete('human_training_snapshots', fn ($q) => $in($q, 'snapshot_id', $plan['snapshot_ids']));
 
+            $delete('intelligence_outcome_heads', fn ($q) => $in($q, 'market_key', $plan['market_keys']));
             $delete('intelligence_heads', fn ($q) => $in($q, 'market_key', $plan['market_keys']));
             $delete('weekly_tournament_cycles', fn ($q) => $in($q, 'market_key', $plan['market_keys']));
             foreach (['intelligence_tournament_runs', 'tournament_comparison_cohorts'] as $table) {
@@ -699,6 +700,7 @@ final class MarketPurge
             'candle_gap_repairs' => ['market_id', $plan['market_ids']],
             'history_recovery_requests' => ['market_id', $plan['market_ids']],
             'market_signals' => ['market_id', $plan['market_ids']],
+            'intelligence_outcome_heads' => ['market_key', $plan['market_keys']],
             'intelligence_heads' => ['market_key', $plan['market_keys']],
             'intelligence_models' => ['model_id', $plan['model_ids']],
             'intelligence_tournaments' => ['dataset_id', $plan['dataset_ids']],

@@ -78,7 +78,7 @@ final class TrainMarketIntelligence implements ShouldBeUnique, ShouldQueue
                 return;
             }
             if (str_starts_with($this->week, 'expired:')) {
-                $report = app(ModelStore::class)->currentReport($this->exchange, $this->symbol, $this->period);
+                $report = app(ModelStore::class)->refreshReport($this->exchange, $this->symbol, $this->period);
                 if ($report !== null
                     && (int) ($report['trained_as_of_ms'] ?? 0) > KnowledgeWindow::fromMs(now()->getTimestampMs())) {
                     return;

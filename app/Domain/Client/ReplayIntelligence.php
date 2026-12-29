@@ -5,7 +5,6 @@ namespace App\Domain\Client;
 use App\Domain\Features\FeatureEngine;
 use App\Domain\Intelligence\AlgorithmRegistry;
 use App\Domain\Intelligence\IntelligenceTrainer;
-use App\Domain\Intelligence\KnowledgeWindow;
 use App\Domain\Intelligence\MarketIntelligence;
 use App\Domain\Intelligence\ModelStore;
 use App\Domain\Intelligence\ModelUnavailable;
@@ -96,9 +95,6 @@ final class ReplayIntelligence
             if ($historical && max((int) $model['trained_as_of_ms'], (int) $model['available_at_ms']) >= $at) {
                 throw ValidationException::withMessages(['model_id' => 'The historical model must precede the supplied decision.']);
             }
-            if ((int) $model['trained_as_of_ms'] <= KnowledgeWindow::fromMs($inferenceAt)) {
-                throw new ModelUnavailable($data['model_id'], 'stale_model');
-            }
             if (($model['lead_lag_keys'] ?? []) !== []) {
                 $result = [...SignalAbstention::action('replay_lead_lag_context_unavailable'), ...$context];
             } else {
@@ -107,7 +103,7 @@ final class ReplayIntelligence
                     $history[] = ['features' => $item['features'], 'candle' => $rows[count($rows) - count($payloads) + $i]];
                 }
                 $context['horizon_candles'] = $model['label_definition']['horizon'] ?? null;
-                $result = $this->intelligence->inferPayload($model, $payload, $history, $inferenceAt, $context);
+                $result = $this->intelligence->inferPayload($model, $payload, $history, $inferenceAt, $context, live: ! $historical);
             }
             $trained = (int) $model['trained_as_of_ms'];
         } else {
@@ -165,7 +161,8 @@ final class ReplayIntelligence
 
         return ['api_version' => 1, 'signal' => $result, 'provenance' => [
             'engine' => 'm4-replay-v1', 'source_exchange' => $data['source_exchange'], 'model_exchange' => $data['model_exchange'],
-            'intelligence' => $data['intelligence'], 'family' => $family, 'model_id' => $data['model_id'], 'model_sha256' => $record->sha256,
+            'intelligence' => $data['intelligence'], 'family' => $family, 'model_id' => $data['model_id'],
+            'outcome_model_id' => $result['outcome_model_id'] ?? null, 'model_sha256' => $record->sha256,
             'feature_version' => FeatureEngine::VERSION, 'input_sha256' => hash('sha256', json_encode($data['candles'], JSON_THROW_ON_ERROR)),
             'published_at_ms' => $published, 'trained_until_ms' => $trained,
             'out_of_sample' => $historical && $trained < $at, 'current_model_on_historical_data' => ! $historical && $trained >= $at,

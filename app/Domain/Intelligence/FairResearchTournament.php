@@ -112,6 +112,7 @@ final class FairResearchTournament
             'candidate_seconds' => self::CANDIDATE_SECONDS, 'evaluation_budget_seconds' => $budget,
             'seed_policy' => 'mt19937_fixed_by_version_target_split_role_independent_of_holdout_labels_php_tensor_only',
             'selection_policy' => TournamentBalanceComparison::selection($cohort),
+            'outcome_incumbent' => $this->incumbent->pin($cohort, 'outcome'),
             'incumbent' => $pin, 'qualification' => 'research_only_not_production_evidence',
         ];
     }
@@ -123,11 +124,11 @@ final class FairResearchTournament
         $plans = $manifest['candidates'];
         $thresholds = $manifest['thresholds'];
         $runtime = $manifest['runtime'];
-        $pin = $manifest['incumbent'];
         $id = $this->runs->begin($hash, $cohort, $manifest);
         try {
             $tasks = [];
             foreach (TournamentComparison::TARGETS as $target => $classes) {
+                $pin = $target === 'outcome' ? $manifest['outcome_incumbent'] : $manifest['incumbent'];
                 $tasks[$target] = $this->evaluateTarget($cohort, $target, $classes, $plans[$target], $thresholds[$target], $runtime, $deadline, $isolate, $pin);
             }
             $report = $this->report($id, $cohort, $manifest, $tasks);

@@ -126,7 +126,7 @@ final class FairShadowSession
         ['run' => $run, 'cohort' => $cohort, 'manifest' => $manifest, 'leader' => $leader,
             'fit' => $fit, 'pointer' => $pointer] = $this->verifiedSource($runId, $target);
         $candles ??= $this->defaultCandles($cohort['period']);
-        $pin = $this->incumbent->pin($cohort);
+        $pin = $this->incumbent->pin($cohort, $target);
         if ($cycle !== null && ($cycle->incumbent_id !== ($pin['model_id'] ?? null) || $cycle->run_id !== $runId
             || $target !== 'action' || $cycle->market_key !== $run->market_key)) {
             throw new RuntimeException('Weekly incumbent changed before publication.');
@@ -173,7 +173,7 @@ final class FairShadowSession
         }
         $deadline = $now + self::LIFETIME_MS;
         $lastClose = $this->timeframe->next($this->timeframe->next($last, $data['period']), $data['period']);
-        if ($lastClose >= $deadline || $last >= $pin['trained_as_of_ms'] + $pin['model_age_days'] * 86400000) {
+        if ($lastClose >= $deadline) {
             throw new RuntimeException('The shadow needs a valid incumbent and time for the final fill before day seven. Choose fewer candles.');
         }
         $data += ['published_at_ms' => $now, 'first_decision_ms' => $first, 'last_decision_ms' => $last,
@@ -237,18 +237,15 @@ final class FairShadowSession
                 throw new RuntimeException('Incumbent chronology is not comparable.');
             }
         }
-        if ($decision >= $pin['trained_as_of_ms'] + $pin['model_age_days'] * 86400000) {
-            throw new RuntimeException('Incumbent lifetime expired.');
-        }
         $this->assertCurrent($m);
-        $model = $this->models->forPrediction($pin['model_id']);
+        $model = $this->models->forPrediction($pin['model_id'], $m['target']);
         $definition = $model['label_definition'] ?? [];
         $challenge = $m['label_definition'];
         if (isset($m['weekly_cycle']) && $m['target'] === 'action') {
             $definition = WeeklyAction::labelContract($definition);
             $challenge = WeeklyAction::labelContract($challenge);
         }
-        if (! ModelStore::isReadyReport($model) || ($model['normalization'] ?? null) !== $m['normalization']
+        if (! ModelStore::intelligenceReadiness($model)[$m['target']]['ready'] || ($model['normalization'] ?? null) !== $m['normalization']
             || ($model['keys'] ?? null) !== $m['feature_keys'] || ($model['pattern_keys'] ?? []) !== [] || ($model['lead_lag_keys'] ?? []) !== []
             || ($model['trained_as_of_ms'] ?? null) !== $pin['trained_as_of_ms'] || ($model['available_at_ms'] ?? null) !== $pin['available_at_ms']
             || ComparisonDigest::hash($definition) !== ComparisonDigest::hash($challenge)) {
@@ -311,7 +308,7 @@ final class FairShadowSession
             || ! is_string($pin['artifact_sha256'] ?? null) || ! is_int($pin['publication_or_activation_ms'] ?? null)) {
             return false;
         }
-        $query = DB::table('intelligence_heads as h')->join('intelligence_models as m', 'm.model_id', '=', 'h.model_id')
+        $query = DB::table(ModelStore::headTable($m['target']).' as h')->join('intelligence_models as m', 'm.model_id', '=', 'h.model_id')
             ->where('h.market_key', ModelStore::marketKey($m['exchange'], $m['symbol'], $m['period']));
         if ($lock) {
             $query->lockForUpdate();
@@ -496,11 +493,32 @@ final class FairShadowSession
         foreach (TournamentComparison::TARGETS as $target => $classes) {
             $minimumProbability = $m['minimum_probability'];
             try {
-                $learner = $this->targets->forTarget($model, $target);
+                $source = $model;
+                if ($target !== $m['target']) {
+                    $other = DB::table(ModelStore::headTable($target))
+                        ->where('market_key', ModelStore::marketKey($m['exchange'], $m['symbol'], $m['period']))->first();
+                    if (! $other || strtotime($other->updated_at) * 1000 >= $decision) {
+                        $baseline[$target] = FairTournamentMetrics::prediction($classes, [], $minimumProbability);
+                        $baseline[$target]['inference_reason'] = 'no_comparable_incumbent';
+
+                        continue;
+                    }
+                    if ($other->model_id !== $model['model_id']) {
+                        $source = $this->models->forPrediction($other->model_id, $target);
+                        if ($source['keys'] !== $m['feature_keys'] || $source['available_at_ms'] >= $decision
+                            || ($source['lead_lag_keys'] ?? []) !== [] || ($source['pattern_keys'] ?? []) !== []) {
+                            $baseline[$target] = FairTournamentMetrics::prediction($classes, [], $minimumProbability);
+                            $baseline[$target]['inference_reason'] = 'incompatible_context';
+
+                            continue;
+                        }
+                    }
+                }
+                $learner = $this->targets->forTarget($source, $target);
                 if ($target !== $m['target']) {
                     $minimumProbability = $learner->minimumConfidence();
                 }
-                $p = $learner->predict($model, ['vector' => $vector, 'weights' => []], $decision);
+                $p = $learner->predict($source, ['vector' => $vector, 'weights' => []], $decision);
             } catch (Throwable $error) {
                 if ($target === 'action' || $target === $m['target']) {
                     throw $error;

@@ -50,8 +50,17 @@ K candidates below 4 are skipped. Old published model versions and old frozen se
 
 Both models retain every eligible distinct example from all available history,
 without a history-age or retained-example row cap. `INTELLIGENCE_MAX_MODEL_AGE_DAYS`
-controls model expiration only, with a default of 14 days. An hourly expiration
-check queues relearning for subscribed selected-period models. Human training checks source integrity, current trainer
+sets a refresh threshold of 14 days by default. Scheduled checks queue relearning
+for subscribed selected periods while the current model keeps serving. A failed
+or unqualified build leaves the active head in place. Market Action and Outcome
+have independent production heads and identifiers. Each selects its own fit
+from immutable training packages. They reuse stored features. Only Action
+determines the immediate decision. Outcome predicts the future horizon and
+can refresh without moving Action. A weekly Action switch leaves Outcome intact.
+News Relevance compares F1 on the same held-out articles and retains ties.
+Active News Outcome models stay available past the candidate deadline.
+Fresh inputs, signal deadlines, compatible artifacts and valid evidence are
+still required. No model is restored from discarded artifacts. Human training checks source integrity, current trainer
 authorization, consensus, annotation cutoff and horizon compatibility. Different
 technical/full schemas can join after projecting the selected technical keys from
 the verified original snapshot; missing technical features exclude that snapshot.

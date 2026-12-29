@@ -48,6 +48,7 @@ final class ClientSignalPayload
             'evidence_status' => SignalSemantics::evidenceStatus($signal->reason),
             'period' => $signal->period,
             'model_id' => $signal->model_id,
+            'outcome_model_id' => $signal->payload['outcome_model_id'] ?? null,
             'is_current_model' => $isCurrentModel,
             'is_fresh' => $isFresh,
             'expires_at_ms' => $expiresAt,

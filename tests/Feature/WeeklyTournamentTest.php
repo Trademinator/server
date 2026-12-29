@@ -192,7 +192,9 @@ it('qualifies an exact fit without a sale, switches only on Saturday and keeps i
     } finally {
         DB::rollBack();
     }
+    $forecast = DB::table('intelligence_outcome_heads')->value('outcome_id');
     $weekly->tick(4);
+    expect(DB::table('intelligence_outcome_heads')->value('outcome_id'))->toBe($forecast);
     $saved = DB::table('weekly_tournament_cycles')->where('cycle_id', $cycle->cycle_id)->first();
     expect($saved->reason)->toBe('saturday_action_switch');
     $live = $store->currentForPrediction('kraken', 'BTC/USD', '1m');
@@ -220,7 +222,7 @@ it('qualifies an exact fit without a sale, switches only on Saturday and keeps i
     $this->assertDatabaseHas('weekly_tournament_cycles', ['cycle_id' => $cycle->cycle_id, 'health' => 'verified']);
     $this->travelTo('2024-01-22 13:00:00 UTC');
     $weekly->monitor(4);
-    $this->assertDatabaseHas('weekly_tournament_cycles', ['cycle_id' => $cycle->cycle_id, 'health' => 'model_unavailable']);
+    $this->assertDatabaseHas('weekly_tournament_cycles', ['cycle_id' => $cycle->cycle_id, 'health' => 'verified']);
     $this->assertDatabaseHas('intelligence_heads', ['model_id' => $refresh['model_id']]);
 })->skip(fn () => extension_loaded('tensor'), 'Native tensor deterministic fitting is not qualified.');
 // Complete, balanced labels give both sides equal precision. Only the challenger holds inventory.

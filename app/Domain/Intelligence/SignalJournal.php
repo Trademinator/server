@@ -99,6 +99,7 @@ final class SignalJournal
                 $signal['explanation'] = self::explain($signal['reason']);
             }
             if ($previous !== null && $previous->period === $period && $previous->model_id === ($signal['model_id'] ?? null)
+                && ($previous->payload['outcome_model_id'] ?? null) === ($signal['outcome_model_id'] ?? null)
                 && $previous->decision_at_ms === ($signal['decision_at_ms'] ?? null) && $previous->reason === $signal['reason']
                 && $previous->action === $signal['action'] && ($previous->payload['regime'] ?? null) === ($signal['regime'] ?? null)
                 && ($previous->payload['reference_price'] ?? null) === ($signal['reference_price'] ?? null)

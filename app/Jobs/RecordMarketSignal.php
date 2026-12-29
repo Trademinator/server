@@ -66,6 +66,7 @@ final class RecordMarketSignal implements ShouldBeUnique, ShouldQueue
         $ready = $model && app(MarketReadiness::class)->ready($market->market_id);
 
         // A failed training run can change the waiting reason without advancing the head.
+        $forecast = DB::table('intelligence_outcome_heads')->where('market_key', $key)->value('outcome_id');
         $modelInput = $model;
         if (! $model) {
             $attempt = DB::table('intelligence_models')->where('market_key', $key)
@@ -73,7 +74,7 @@ final class RecordMarketSignal implements ShouldBeUnique, ShouldQueue
             $modelInput = $attempt ? 'candidate:'.$attempt : null;
         }
 
-        return [hash('sha256', json_encode([$period, $latest, (int) $revision, $modelInput, $ready,
+        return [hash('sha256', json_encode([$period, $latest, (int) $revision, $modelInput, $forecast, $ready,
             FeatureEngine::VERSION], JSON_THROW_ON_ERROR)), $latest];
     }
 

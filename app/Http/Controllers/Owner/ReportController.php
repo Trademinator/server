@@ -51,10 +51,18 @@ class ReportController extends Controller
                 $modelTotals['total']++;
                 $key = ModelStore::marketKey($report['exchange'] ?? '', $report['symbol'] ?? '', $report['period'] ?? '');
                 $modelTotals['coingecko'] += (int) ($contexts->get($key)['ready'] ?? false);
-                foreach (ModelStore::intelligenceReadiness($report) as $name => $state) {
-                    $modelTotals[$name] += (int) $state['ready'];
-                }
+                $modelTotals['action'] += (int) ModelStore::intelligenceReadiness($report)['action']['ready'];
             }
+        }
+        $forecasts = DB::table('intelligence_outcome_heads as f')
+            ->join('intelligence_models as m', 'm.model_id', '=', 'f.model_id')
+            ->leftJoin('intelligence_heads as a', 'a.market_key', '=', 'f.market_key')
+            ->select('a.model_id as action_id')->selectRaw(ModelStore::readinessReportSql('m.report').' as report')
+            ->orderBy('f.market_key')->lazy(100);
+        foreach ($forecasts as $forecast) {
+            $report = json_decode($forecast->report, true, flags: JSON_THROW_ON_ERROR);
+            $modelTotals['outcome'] += (int) ModelStore::intelligenceReadiness($report)['outcome']['ready'];
+            $modelTotals['total'] += (int) ($forecast->action_id === null);
         }
         $traffic = DB::table('access_daily_stats')->where('day', now('UTC')->toDateString())
             ->selectRaw('COALESCE(SUM(requests), 0) AS total, COALESCE(SUM(CASE WHEN status_code >= 500 THEN requests ELSE 0 END), 0) AS errors')->first();
