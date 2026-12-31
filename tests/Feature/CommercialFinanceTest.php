@@ -8,6 +8,7 @@ use App\Domain\Commercial\BillingCurrencies;
 use App\Domain\Commercial\CommercialMonitor;
 use App\Domain\Commercial\CreditLedger;
 use App\Domain\Commercial\CreditPackages;
+use App\Domain\Commercial\DocumentAcceptance;
 use App\Domain\Commercial\Emergency;
 use App\Domain\Commercial\Payments\PaymentProcessing;
 use App\Domain\Commercial\RecurringSubscriptions;
@@ -131,7 +132,8 @@ it('submits an approved refund once and recovers its credit note through reconci
     $state = financeFixture($purchase, $provider);
     app(Reconciliation::class)->purchase($purchase->id);
     $refunds = app(Refunds::class);
-    $request = $refunds->request($purchase->id, 'duplicate', 'Verified duplicate billing', $user->getKey(), 'refund-key');
+    config(['operations.owner_uuid' => $user->getKey()]);
+    $request = $refunds->request($purchase->id, 'confirmed_fraud', 'Verified payment fraud', $user->getKey(), 'refund-key');
     $refunds->process($request->id);
     $refunds->process($request->id);
     app(Reconciliation::class)->purchase($purchase->id);
@@ -149,7 +151,8 @@ it('does not blindly resubmit a refund after the safe retry window expires', fun
     $purchase = financePurchase($user);
     $state = financeFixture($purchase, 'stripe');
     app(Reconciliation::class)->purchase($purchase->id);
-    $request = app(Refunds::class)->request($purchase->id, 'fraudulent', 'Verified fraud', $user->getKey(), 'timeout');
+    config(['operations.owner_uuid' => $user->getKey()]);
+    $request = app(Refunds::class)->request($purchase->id, 'confirmed_fraud', 'Verified fraud', $user->getKey(), 'timeout');
     $state->timeout = true;
     expect(fn () => app(Refunds::class)->process($request->id))->toThrow(ConnectionException::class);
     $this->travelTo('2027-01-01 12:11 UTC');
@@ -227,7 +230,7 @@ it('queues incremental and comprehensive reconciliation without charging provide
     Http::assertNothingSent();
 });
 
-it('refunds other refundable purchases after a customer win and preserves unrelated suspension on seller wins', function (): void {
+it('closes a buyer-won account without refunding any other payment', function (): void {
     $this->freezeTime();
     Queue::fake([ReconcileCommercialFinance::class]);
     Notification::fake();
@@ -239,13 +242,10 @@ it('refunds other refundable purchases after a customer win and preserves unrela
     app(Reconciliation::class)->purchase($disputed->id);
     $otherState = financeFixture($other, 'stripe');
     app(Reconciliation::class)->purchase($other->id);
-    $refund = DB::table('commercial_refund_requests')->where('purchase_id', $other->id)->first();
-    expect($refund->reason)->toBe('dispute_loss');
-    app(Refunds::class)->process($refund->id);
     app(Reconciliation::class)->purchase($other->id);
-    expect($otherState->refundCalls)->toBe(1);
-    expect(app(CreditLedger::class)->balance($user))->toBe(0);
-    $this->assertDatabaseHas('commercial_refund_requests', ['id' => $refund->id, 'status' => 'completed']);
+    expect($otherState->refundCalls)->toBe(0);
+    expect(app(CreditLedger::class)->balance($user))->toBe(750);
+    $this->assertDatabaseCount('commercial_refund_requests', 0);
     expect($user->fresh()->commercial_closed_at)->not->toBeNull();
 });
 
@@ -308,8 +308,9 @@ it('does not revoke credits for a pending refund and does not allow a concurrent
     $purchase = financePurchase($user);
     $state = financeFixture($purchase, 'stripe');
     app(Reconciliation::class)->purchase($purchase->id);
-    $request = app(Refunds::class)->request($purchase->id, 'duplicate', 'Duplicate billing', $user->getKey(), 'first');
-    expect(app(Refunds::class)->request($purchase->id, 'duplicate', 'Duplicate billing', $user->getKey(), 'second'))->toBeNull();
+    config(['operations.owner_uuid' => $user->getKey()]);
+    $request = app(Refunds::class)->request($purchase->id, 'confirmed_fraud', 'Verified payment fraud', $user->getKey(), 'first');
+    expect(app(Refunds::class)->request($purchase->id, 'confirmed_fraud', 'Verified payment fraud', $user->getKey(), 'second'))->toBeNull();
     $state->refundPending = true;
     app(Refunds::class)->process($request->id);
     app(Reconciliation::class)->purchase($purchase->id);
@@ -326,7 +327,8 @@ it('recovers a refund whose successful provider response was lost without resubm
     $state = financeFixture($purchase, 'stripe');
     $reconciliation = app(Reconciliation::class);
     $reconciliation->purchase($purchase->id);
-    $request = app(Refunds::class)->request($purchase->id, 'duplicate', 'Duplicate billing', $user->getKey(), 'lost-response');
+    config(['operations.owner_uuid' => $user->getKey()]);
+    $request = app(Refunds::class)->request($purchase->id, 'confirmed_fraud', 'Verified payment fraud', $user->getKey(), 'lost-response');
     $state->timeoutAfterRefund = true;
     expect(fn () => app(Refunds::class)->process($request->id))->toThrow(ConnectionException::class);
     $this->assertDatabaseHas('commercial_refund_requests', ['id' => $request->id, 'remote_id' => null]);
@@ -467,4 +469,75 @@ it('restores a missing future renewal date from the verified paid cycle', functi
     app(CommercialMonitor::class)->run($user, 'payments');
     expect($service->current($user)->next_renewal_at)->toBe($date)->and(DB::table('commercial_credit_entries')->count())->toBe(1);
     Http::assertNotSent(fn ($request) => $request->method() !== 'GET');
+});
+
+it('limits the checkout disclosure to confirmed payment fraud and explains free evaluation', function (): void {
+    $purchase = DocumentAcceptance::DOCUMENTS['purchase'];
+    expect($purchase)->toContain('one paper market for free', 'Only confirmed payment fraud', 'Mandatory legal rights')
+        ->not->toContain('duplicate billing', 'seven days');
+});
+
+it('requires explicit owner confirmation and evidence before submitting a fraud refund', function (): void {
+    Queue::fake([ReconcileCommercialFinance::class]);
+    Notification::fake();
+    $user = financeUser();
+    $owner = User::factory()->create();
+    config(['operations.owner_uuid' => $owner->getKey()]);
+    $purchase = financePurchase($user);
+    $state = financeFixture($purchase, 'stripe');
+    $url = route('owner.commercial.billing.refund');
+    $input = ['purchase_id' => $purchase->id, 'request_id' => (string) Str::uuid7(),
+        'reason' => 'confirmed_fraud', 'details' => 'Provider case 123', 'confirm' => '1'];
+    $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()]);
+    $this->post($url, $input)->assertSessionHasErrors('fraud_confirmed');
+    $input['fraud_confirmed'] = '1';
+    $this->post($url, [...$input, 'details' => '  '])->assertSessionHasErrors('details');
+    foreach (['duplicate', 'dispute_loss', 'fraudulent', 'first_purchase'] as $reason) {
+        $this->post($url, [...$input, 'reason' => $reason])->assertSessionHasErrors('reason');
+        expect(fn () => app(Refunds::class)->request($purchase->id, $reason, 'Case', $owner->getKey(), 'invalid'))
+            ->toThrow(InvalidArgumentException::class);
+    }
+    expect(fn () => app(Refunds::class)->request($purchase->id, 'confirmed_fraud', 'Case', $user->getKey(), 'nonowner'))
+        ->toThrow(InvalidArgumentException::class);
+    $this->assertDatabaseCount('commercial_refund_requests', 0);
+    $this->post($url, $input)->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('commercial_refund_requests', ['actor_id' => $owner->getKey(), 'reason' => 'confirmed_fraud',
+        'purchase_id' => $purchase->id, 'details' => 'Provider case 123', 'status' => 'prepared']);
+    expect($state->refundCalls)->toBe(0);
+});
+
+it('holds legacy queued refunds without making a provider payment', function (string $reason): void {
+    Queue::fake([ReconcileCommercialFinance::class]);
+    Notification::fake();
+    $user = financeUser();
+    config(['operations.owner_uuid' => $user->getKey()]);
+    $purchase = financePurchase($user);
+    $state = financeFixture($purchase, 'stripe');
+    app(Reconciliation::class)->purchase($purchase->id);
+    $id = (string) Str::uuid7();
+    DB::table('commercial_refund_requests')->insert(['id' => $id, 'purchase_id' => $purchase->id,
+        'operation_key' => 'legacy', 'actor_id' => $user->getKey(), 'reason' => $reason,
+        'amount_minor' => 1000, 'details' => 'Old policy', 'status' => 'prepared']);
+    app(Refunds::class)->process($id);
+    $this->assertDatabaseHas('commercial_refund_requests', ['id' => $id, 'status' => 'review']);
+    expect($state->refundCalls)->toBe(0);
+})->with(['duplicate', 'dispute_loss', 'fraudulent']);
+
+it('tracks a legacy refund already accepted by the provider without resubmitting it', function (): void {
+    Queue::fake([ReconcileCommercialFinance::class]);
+    Notification::fake();
+    $user = financeUser();
+    $purchase = financePurchase($user);
+    $state = financeFixture($purchase, 'stripe');
+    app(Reconciliation::class)->purchase($purchase->id);
+    $id = (string) Str::uuid7();
+    DB::table('commercial_refund_requests')->insert(['id' => $id, 'purchase_id' => $purchase->id,
+        'operation_key' => 'submitted', 'remote_id' => 're_previous', 'reason' => 'duplicate',
+        'amount_minor' => 1000, 'details' => 'Old policy', 'status' => 'pending']);
+    $state->refunds[] = ['reference' => 're_previous', 'amount_minor' => 1000, 'status' => 'succeeded'];
+    app(Refunds::class)->process($id);
+    $this->assertDatabaseHas('commercial_refund_requests', ['id' => $id, 'status' => 'completed']);
+    app(Reconciliation::class)->purchase($purchase->id);
+    expect($state->refundCalls)->toBe(0);
+    expect(app(CreditLedger::class)->balance($user))->toBe(0);
 });
