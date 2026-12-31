@@ -84,7 +84,8 @@ final class BillingController extends Controller
     public function refund(Request $request, Reconciliation $reconciliation, Refunds $refunds): RedirectResponse
     {
         $data = $request->validate(['purchase_id' => ['required', 'uuid', 'exists:commercial_credit_purchases,id'],
-            'request_id' => ['required', 'uuid'], 'reason' => ['required', 'in:duplicate,fraudulent'], 'details' => ['required', 'string', 'max:1000'], 'confirm' => ['accepted']]);
+            'request_id' => ['required', 'uuid'], 'reason' => ['required', 'string', 'in:confirmed_fraud'], 'details' => ['required', 'string', 'max:1000'],
+            'fraud_confirmed' => ['required', 'accepted'], 'confirm' => ['accepted']]);
         $reconciliation->purchase($data['purchase_id']);
         try {
             $result = $refunds->request($data['purchase_id'], $data['reason'], $data['details'], $request->user()->getKey(), 'owner:'.$data['request_id']);

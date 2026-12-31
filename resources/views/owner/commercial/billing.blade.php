@@ -55,12 +55,13 @@
                 <x-form method="post" :action="route('owner.commercial.billing.reconcile')"><label>{{ __('Purchase UUID') }} <input name="purchase_id" required></label><button>{{ __('Read provider and reconcile') }}</button></x-form>
             </section>
             <section class="owner-panel">
-                <h2>{{ __('Refund exception') }}</h2>
+                <h2>{{ __('Confirmed payment fraud') }}</h2>
                 <x-form method="post" :action="route('owner.commercial.billing.refund')">
                     <input type="hidden" name="request_id" value="{{ (string) \Illuminate\Support\Str::uuid7() }}">
                     <label>{{ __('Purchase UUID') }} <input name="purchase_id" required></label>
-                    <label>{{ __('Reason') }} <select name="reason"><option value="duplicate">{{ __('Duplicate billing') }}</option><option value="fraudulent">{{ __('Fraud') }}</option></select></label>
-                    <label>{{ __('Evidence / details') }} <input name="details" required maxlength="1000"></label>
+                    <input type="hidden" name="reason" value="confirmed_fraud">
+                    <label><input type="checkbox" name="fraud_confirmed" value="1" required>{{ __('I have verified payment fraud for this purchase and documented the evidence below.') }}</label>
+                    <label>{{ __('Evidence or case reference (omit payment credentials)') }} <input name="details" required maxlength="1000"></label>
                     <label><input type="checkbox" name="confirm" value="1" required>{{ __('Refund the remaining refundable payment through its original provider') }}</label>
                     <button>{{ __('Request refund') }}</button>
                 </x-form>

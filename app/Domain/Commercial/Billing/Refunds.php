@@ -16,13 +16,13 @@ final class Refunds
 {
     public function __construct(private readonly CommercialAccounts $accounts, private readonly StripeProvider $stripe, private readonly PayPalProvider $paypal) {}
 
-    /** A full remaining refund for an approved exception; never an automatic recovery charge. */
+    /** Only an owner who has verified payment fraud can authorize a voluntary refund. */
     public function request(string $purchaseId, string $reason, string $details, ?string $actor, string $key): ?object
     {
-        if (! in_array($reason, ['duplicate', 'fraudulent', 'dispute_loss'], true) || trim($details) === '' || mb_strlen($details) > 1000) {
-            throw new InvalidArgumentException('Refunds require a duplicate-billing, fraud or customer-win closure reason.');
+        if ($reason !== 'confirmed_fraud' || trim($details) === '' || mb_strlen($details) > 1000) {
+            throw new InvalidArgumentException('Only confirmed payment fraud with documented evidence qualifies for a voluntary refund.');
         }
-        if ($reason !== 'dispute_loss' && $actor === null) {
+        if (! in_array($actor, User::ownerIds(), true)) {
             throw new InvalidArgumentException('An owner audit actor is required.');
         }
         $purchase = DB::table('commercial_credit_purchases')->where('id', $purchaseId)->firstOrFail();
@@ -40,9 +40,6 @@ final class Refunds
             $state = DB::table('commercial_money_states')->where('purchase_id', $purchase->id)->first();
             if (! $state || CarbonImmutable::parse($state->checked_at, 'UTC')->lt(now('UTC')->subMinutes(10))) {
                 throw new InvalidArgumentException('Reconcile this payment before requesting a refund.');
-            }
-            if ($reason === 'dispute_loss' && (! $user->fresh()->commercial_closed_at || ! DB::table('commercial_disputes')->where('user_id', $user->getKey())->where('status', 'buyer_won')->exists())) {
-                throw new InvalidArgumentException('Customer-win closure is required.');
             }
             if (DB::table('commercial_refund_requests')->where('purchase_id', $purchase->id)->whereIn('status', ['prepared', 'pending', 'review'])->exists()) {
                 return null;
@@ -86,7 +83,10 @@ final class Refunds
                 return;
             }
             if (! $request->remote_id) {
-                if (CarbonImmutable::parse($request->started_at, 'UTC')->addMinutes(10)->isPast()) {
+                // Never initiate an obsolete queued refund. Existing provider IDs still need reconciliation.
+                if ($request->reason !== 'confirmed_fraud' || ! in_array($request->actor_id, User::ownerIds(), true)
+                    || trim($request->details) === ''
+                    || CarbonImmutable::parse($request->started_at, 'UTC')->addMinutes(10)->isPast()) {
                     DB::table('commercial_refund_requests')->where('id', $id)->update(['status' => 'review', 'updated_at' => now('UTC')]);
                     ReconcileCommercialFinance::dispatch('purchase', $purchase->id);
 
