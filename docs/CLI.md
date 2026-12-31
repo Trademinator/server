@@ -1021,14 +1021,6 @@ The verified server owner can open /owner/tournaments (Owner → Tournaments). T
 
 Same-cohort history provides a two-attempt comparison for matching completed fair evaluation contracts. Other cohorts/evaluators/runtimes are not ranked together. Legacy projections and unpaired legacy shadows have separate views. Shadow sessions link to the original run and display the independently scored paired evidence, capture completeness and paper costs/returns/drawdown, without claiming production approval. Session detail and observation pages use bounded verified reads. Raw estimator bytes and lock tokens remain private. The UI has no write or promotion operations; use the existing CLI commands for explicit research dispatch, session publication or stopping. M5.4.7 governs production qualification. The leaderboard and run detail display current target-local shadow planning indicators: no confirmed challenger, retain ready incumbent (no additional comparison), pending/unverified evidence, replacement needs qualification, or an existing active session (no duplicate). The indicator is advisory, not proof that a newly fitted candidate or changed policy is approved. Weekly automatic tournament/qualification orchestration and verified prospective evidence reuse are specified in M5.4.7; manual publication and running sessions are unchanged.
 
-## trademinator:storage-audit
-
-Signature: `trademinator:storage-audit {--limit=1000}`
-
-Description: Read-only table sizes, disk headroom and bounded orphan checks
-
-Use the optional limit to bound the number of rows checked for orphaned data.
-
 ## trademinator:signal
 
 Signature: `trademinator:signal {exchange} {symbol} {period} {--raw : Compute a raw, unfiltered Action proposal without advancing signal memory} {--recorded : Read the latest recorded Server observation without running inference} {--expiry-at= : Explain current expiry limits for a recorded decision in Unix milliseconds (period may be auto)}`

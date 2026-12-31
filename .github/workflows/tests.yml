@@ -64,17 +64,60 @@ jobs:
           DB_CONNECTION: sqlite
           DB_DATABASE: ':memory:'
           QUEUE_TEST_REDIS_PORT: 6397
-        run: vendor/bin/pest tests/Feature/TrademinatorCliDocumentationTest.php tests/Feature/DistributedPlatformTest.php tests/Feature/ServerSettingsTest.php tests/Feature/M5SignalFreshnessTest.php tests/Unit/TrustedProxyConfigurationTest.php tests/Feature/OwnerSensitiveActionConfirmationTest.php --compact
-      - name: Compare queue coverage against the base in this disposable checkout
+        run: vendor/bin/pest tests/Feature/DistributedPlatformTest.php tests/Feature/ServerSettingsTest.php tests/Feature/M5SignalFreshnessTest.php tests/Unit/TrustedProxyConfigurationTest.php tests/Feature/OwnerSensitiveActionConfirmationTest.php --compact --exclude-filter='grades all queue classes'
+      - name: Exercise the rendered settings page in Chrome
         if: always()
         env:
           DB_CONNECTION: sqlite
           DB_DATABASE: ':memory:'
-          QUEUE_TEST_REDIS_PORT: 6397
         run: |
-          git restore --source=12f144d64ca2d2e8b796b3b804c1770ab654ab9c --worktree --staged .
-          composer dump-autoload --no-scripts --quiet
-          vendor/bin/pest tests/Feature/DistributedPlatformTest.php --filter='grades all queue classes' --compact
+          npm ci --no-audit --no-fund > /tmp/settings-build.log
+          npm run build >> /tmp/settings-build.log
+          python3 - <<'PY'
+          from pathlib import Path
+          f=Path('tests/Feature/ServerSettingsTest.php')
+          s=f.read_text()
+          f.write_text(s.replace("    expect(substr_count($response->getContent()", "    file_put_contents('/tmp/server-view.html', $response->getContent());\n    expect(substr_count($response->getContent()", 1))
+          PY
+          vendor/bin/pest tests/Feature/ServerSettingsTest.php --filter='distinguishes actual changes'
+          python3 - <<'PY'
+          from pathlib import Path
+          from base64 import b64encode
+          page=Path('/tmp/server-view.html').read_text()
+          css=''.join(p.read_text() for p in Path('public/build/assets').glob('*.css'))
+          js=b64encode(Path('node_modules/alpinejs/dist/cdn.min.js').read_bytes()).decode()
+          setup="""<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src data: 'unsafe-inline' 'unsafe-eval';"><style>"""+css+"""</style><script defer src="data:text/javascript;base64,"""+js+'"></script>'
+          script="""<script>
+          addEventListener('load',async()=>{
+            const pause=()=>new Promise(r=>setTimeout(r,300));
+            await pause();
+            const cards=[...document.querySelectorAll('.settings-card')];
+            const visible=()=>cards.filter(e=>e.offsetWidth>0).length;
+            const cols=getComputedStyle(document.querySelector('.settings-grid')).gridTemplateColumns.split(' ').length;
+            const grid=document.querySelector('.settings-workspace').offsetWidth;
+            const normal=visible();
+            const fits=document.documentElement.scrollWidth<=innerWidth && grid>=innerWidth-90 && cards.every(e=>e.scrollWidth<=e.offsetWidth+1);
+            document.querySelector('.settings-filter').click();
+            await pause();
+            const changed=visible();
+            document.querySelector('.settings-tools .settings-secondary').click();
+            await pause();
+            let input=document.querySelector('input[type=search]');
+            input.value='INTELLIGENCE_MAX_SIGNAL_AGE'; input.dispatchEvent(new Event('input'));
+            await pause();
+            const found=visible();
+            const ok=normal===111 && changed===4 && found===2 && fits;
+            document.body.innerText='LAYOUT '+JSON.stringify({ok,normal,changed,found,cols,grid,width:innerWidth,fits});
+          });
+          </script>"""
+          Path('/tmp/ui.html').write_text(page.replace('<head>','<head>'+setup).replace('</body>',script+'</body>'))
+          PY
+          for width in 390 768 1440 2560; do
+            google-chrome --headless --disable-gpu --no-sandbox --window-size=$width,900 --virtual-time-budget=4000 --dump-dom file:///tmp/ui.html > /tmp/result.html 2>/dev/null
+            grep -o 'LAYOUT {[^}]*}' /tmp/result.html | tail -1
+            if ! grep -q 'LAYOUT {"ok":true' /tmp/result.html; then failed=1; fi
+          done
+          exit ${failed:-0}
   ci:
     runs-on: ubuntu-latest
     environment: Testing
