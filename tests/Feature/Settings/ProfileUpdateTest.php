@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Commercial\DocumentAcceptance;
 use App\Models\User;
 
 test('profile page is displayed', function () {
@@ -84,8 +85,8 @@ test('correct password must be provided to delete account', function () {
 
 test('profile save records all disclosures and removes the warning after reload', function () {
     $user = User::factory()->create();
-    $accept = array_combine(\App\Domain\Commercial\DocumentAcceptance::LIVE,
-        array_map(\App\Domain\Commercial\DocumentAcceptance::digest(...), \App\Domain\Commercial\DocumentAcceptance::LIVE));
+    $accept = array_combine(DocumentAcceptance::LIVE,
+        array_map(DocumentAcceptance::digest(...), DocumentAcceptance::LIVE));
 
     $this->actingAs($user)->get('/settings/profile')
         ->assertSee('Action required: trading disclosures not accepted');
@@ -93,7 +94,7 @@ test('profile save records all disclosures and removes the warning after reload'
         ->assertSessionHasNoErrors()->assertRedirect('/settings/profile');
 
     foreach ($accept as $document => $digest) {
-        $this->assertDatabaseHas('commercial_acceptances', ['user_id' => $user->id, 'document' => $document, 'digest' => $digest]);
+        $this->assertDatabaseHas('commercial_acceptances', ['user_id' => $user->getKey(), 'document' => $document, 'digest' => $digest]);
     }
     $this->get('/settings/profile')->assertSee('All current disclosures have been accepted.')
         ->assertDontSee('Action required: trading disclosures not accepted');
@@ -101,9 +102,10 @@ test('profile save records all disclosures and removes the warning after reload'
 
 test('partial or outdated disclosure acceptance does not save profile changes', function (array $documents) {
     $user = User::factory()->create();
+    $originalName = $user->name;
     $accept = [];
     foreach ($documents as $document) {
-        $accept[$document] = \App\Domain\Commercial\DocumentAcceptance::digest($document);
+        $accept[$document] = DocumentAcceptance::digest($document);
     }
     if (count($documents) === 3) {
         $accept['risk'] = 'outdated';
@@ -113,6 +115,6 @@ test('partial or outdated disclosure acceptance does not save profile changes', 
         'name' => 'Should not be saved', 'email' => $user->email, 'accept' => $accept,
     ])->assertSessionHasErrors('accept.risk')->assertRedirect('/settings/profile');
 
-    expect($user->fresh()->name)->toBe($user->name);
-    $this->assertDatabaseMissing('commercial_acceptances', ['user_id' => $user->id]);
+    expect($user->fresh()->name)->toBe($originalName);
+    $this->assertDatabaseMissing('commercial_acceptances', ['user_id' => $user->getKey()]);
 })->with([['documents' => ['terms', 'privacy']], ['documents' => ['terms', 'privacy', 'risk']]]);
