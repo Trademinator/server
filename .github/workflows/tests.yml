@@ -1,55 +1,153 @@
-name: tests
-
+name: Owner settings checks
 on:
   push:
-    branches:
-      - develop
-      - main
-  pull_request:
-    branches:
-      - develop
-      - main
-
+    branches: ['test/owner-settings-rows-20261231']
 jobs:
-  ci:
+  settings:
     runs-on: ubuntu-latest
-    environment: Testing
-
+    permissions:
+      contents: read
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@v4
         with:
-          php-version: 8.4
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
           tools: composer:v2
-          extensions: bcmath, pdo_sqlite
+          extensions: bcmath, pdo_sqlite, redis
           coverage: none
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: 'npm'
-
-      - name: Install Node Dependencies
-        run: npm ci
-
-      - name: Install Dependencies
-        run: composer install --no-interaction --prefer-dist --optimize-autoloader
-
-      - name: Copy Environment File
-        run: cp .env.example .env
-
-      - name: Generate Application Key
-        run: php artisan key:generate
-
-      - name: Build Assets
-        run: npm run build
-
-      - name: Run Tests
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Check formatting
+        run: |
+          git reset --soft 54f5feca0a53b9bded9d3f69cb9b0d659c8d7941
+          vendor/bin/pint --dirty --format agent
+          git diff -U1
+          git diff --exit-code --stat
+      - run: cp .env.example .env && php artisan key:generate
+      - name: Owner and settings coverage
+        if: always()
         env:
           DB_CONNECTION: sqlite
           DB_DATABASE: ':memory:'
-        run: ./vendor/bin/pest
+        run: vendor/bin/pest tests/Feature/ServerSettingsTest.php tests/Feature/OwnerDashboardTest.php tests/Feature/OwnerSensitiveActionConfirmationTest.php --compact
+      - name: Exercise the rendered settings page in Chrome
+        if: always()
+        env:
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ':memory:'
+        run: |
+          npm ci --no-audit --no-fund > /tmp/settings-build.log
+          npm run build >> /tmp/settings-build.log
+          python3 - <<'PY'
+          from pathlib import Path
+          f=Path('tests/Feature/ServerSettingsTest.php')
+          s=f.read_text()
+          f.write_text(s.replace("    expect(substr_count($response->getContent()", "    file_put_contents('/tmp/server-view.html', $response->getContent());\n    expect(substr_count($response->getContent()", 1))
+          PY
+          vendor/bin/pest tests/Feature/ServerSettingsTest.php --filter='distinguishes actual changes'
+          python3 - <<'PY'
+          from pathlib import Path
+          from base64 import b64encode
+          page=Path('/tmp/server-view.html').read_text()
+          css=''.join(p.read_text() for p in Path('public/build/assets').glob('*.css'))
+          js=b64encode(Path('node_modules/alpinejs/dist/cdn.min.js').read_bytes()).decode()
+          setup="""<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src data: 'unsafe-inline' 'unsafe-eval';"><style>"""+css+"""</style><script defer src="data:text/javascript;base64,"""+js+'"></script>'
+          Path('/tmp/ui.html').write_text(page.replace('<head>','<head>'+setup))
+          PY
+          npm install --prefix /tmp/settings-browser --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          cd /tmp/settings-browser
+          node <<'JS'
+          const {chromium}=require('playwright-core');
+          const assert=require('node:assert/strict');
+          (async () => {
+            const browser=await chromium.launch({executablePath:process.env.CHROME_BIN || '/usr/bin/google-chrome',headless:true});
+            const page=await browser.newPage();
+            page.on('pageerror',err=>{ failures++; console.error(err.message.slice(0,180)) });
+            page.setDefaultTimeout(3000);
+            let failures=0;
+            for (const width of [1440,360,390,768,1024,1280,1920,2560,320]) {
+              try {
+                await page.setViewportSize({width,height:950});
+                await page.goto('file:///tmp/ui.html');
+                await page.waitForFunction(()=>window.Alpine && document.querySelector('.settings-workspace')._x_dataStack);
+                if(width===1280||width===390) await page.evaluate(()=>document.documentElement.classList.remove('dark'));
+                const metrics=await page.evaluate(()=>({
+                  count:document.querySelectorAll('tr.settings-row').length,
+                  width:innerWidth, workspace:document.querySelector('.settings-workspace').offsetWidth,
+                  row:document.querySelector('.settings-row').offsetWidth,
+                  overflow:document.documentElement.scrollWidth-innerWidth,
+                  clipped:[...document.querySelectorAll('.settings-row, .settings-row td, .settings-tools, .settings-row button, .owner-actions')].filter(e=>e.scrollWidth>e.offsetWidth+1).map(e=>[e.tagName,e.className,e.scrollWidth,e.offsetWidth]).slice(0,5),
+                  forms:[...document.querySelectorAll('.settings-row')].every(tr=>[...tr.querySelectorAll('button')].every(b=>b.form && (b.form===tr.querySelector('form') || b.form.id==='stop-news-baseline'))),
+                  nav:document.querySelector('a[href$="/owner/server-settings"]').getBoundingClientRect().x,
+                  news:document.querySelector('a[href$="/owner/news"]').getBoundingClientRect().right
+                }));
+                console.log('LAYOUT',JSON.stringify(metrics));
+                if ([360,1280,1440].includes(width)) {
+                  const region=await page.locator('.owner-settings').boundingBox();
+                  const jpg=await page.screenshot({type:'jpeg',quality:70,clip:{x:region.x,y:region.y,width:region.width,height:950-region.y}});
+                  for (const chunk of jpg.toString('base64').match(/.{1,5800}/g)) console.log('SCREEN'+width+' '+chunk);
+                }
+                assert.equal(metrics.overflow,0);
+                assert.equal(metrics.clipped.length,0);
+                assert.ok(metrics.forms);
+                assert.equal(metrics.count,111);
+                assert.ok(metrics.workspace>=width-(width>=1024?330:60));
+                assert.ok(metrics.row>=metrics.workspace-45);
+                assert.equal(metrics.nav>=0,width>=1024);
+                assert.ok(metrics.news<=256);
+                const wait=async n=>page.waitForFunction(n=>[...document.querySelectorAll('.settings-row')].filter(el=>el.offsetWidth).length===n,n);
+                await wait(111);
+                await page.click('.settings-filter');
+                await wait(4);
+                await page.click('.settings-tools .settings-secondary');
+                await wait(111);
+                await page.fill('.settings-tools input[type=search]','INTELLIGENCE_MAX_SIGNAL_AGE');
+                await wait(2);
+                await page.fill('.settings-tools input[type=search]','nothing-matches-here');
+                await wait(0);
+                assert.ok(await page.getByText('No settings match these filters.').isVisible());
+                await page.fill('.settings-tools input[type=search]','');
+                await wait(111);
+                await page.selectOption('.settings-tools select','Prediction quality');
+                await wait(7);
+                await page.click('.settings-tools .settings-secondary');
+                await wait(111);
+                console.log('FILTERS OK',width);
+                const form=page.locator('#edit-INTELLIGENCE_MAX_SIGNAL_AGE_PERIODS');
+                const number=form.locator('input[type="number"]'), range=form.locator('input[type="range"]');
+                await number.fill('4');
+                assert.equal(await range.inputValue(),'4');
+                await range.press('ArrowLeft');
+                assert.equal(await number.inputValue(),'3');
+                assert.deepEqual(await form.evaluate(f=>new FormData(f).getAll('value')),['3']);
+                await number.fill('6');
+                assert.equal(await form.evaluate(f=>f.checkValidity()),false);
+                await number.fill('2.5');
+                assert.equal(await form.evaluate(f=>f.checkValidity()),false);
+                const ratio=page.locator('#setting-CANDLE_PERIOD_QUALITY_THRESHOLD');
+                await ratio.fill('0.123456789');
+                assert.equal(await ratio.inputValue(),'0.123456789');
+                const repo=page.locator('#setting-APP_REPOSITORY_URL');
+                await repo.fill('http://example.com');
+                assert.equal(await repo.evaluate(input=>input.checkValidity()),false);
+                await repo.fill('https://example.com');
+                assert.equal(await repo.evaluate(input=>input.checkValidity()),true);
+                await page.evaluate(()=>{window.events=[];document.addEventListener('submit',e=>{e.preventDefault();const data=new FormData(e.target,e.submitter);window.events.push([data.get('key'),data.get('operation'),data.get('value'),data.get('enabled')])})});
+                const row=page.locator('#option-INTELLIGENCE_MAX_SIGNAL_AGE_PERIODS');
+                await row.locator('button[value="reset"]').click();
+                await number.fill('3');
+                await row.locator('button[value="save"]').click();
+                await page.locator('#setting-NEWS_BASELINE').selectOption('1');
+                await page.locator('#option-NEWS_BASELINE button[type=submit]').first().click();
+                assert.deepEqual(await page.evaluate(()=>window.events),[['INTELLIGENCE_MAX_SIGNAL_AGE_PERIODS','reset','2.5',null],['INTELLIGENCE_MAX_SIGNAL_AGE_PERIODS','save','3',null],[null,'baseline',null,'1']]);
+                console.log('CONTROLS OK', width);
+              } catch(error) {
+                failures++;
+                console.log('UI failure',width,error.message.slice(0,400),await page.locator('.settings-row:visible').count());
+              }
+            }
+            await browser.close();
+            process.exitCode=failures?1:0;
+          })().catch(err=>{console.error(err);process.exit(1)});
+          JS

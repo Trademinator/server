@@ -1,12 +1,11 @@
-@props(['wide' => false])
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark">
     <head>
         @include('partials.head')
     </head>
     <body class="layout sidebar min-h-screen bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300">
-        <x-sidebar :sticky="! $wide" :overlay="$wide" stashable class="border-r border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-900">
-            <x-sidebar.toggle :class="$wide ? 'w-10 p-0' : 'lg:hidden w-10 p-0'">
+        <x-sidebar sticky stashable class="border-r border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-900">
+            <x-sidebar.toggle class="lg:hidden w-10 p-0">
                 <x-phosphor-x aria-hidden="true" width="20" height="20" />
             </x-sidebar.toggle>
 
@@ -41,6 +40,11 @@
                         <x-navlist.item before="phosphor-house-line" :href="route('owner.overview')" :current="request()->routeIs('owner.overview')">
                             {{ __('Overview') }}
                         </x-navlist.item>
+                        @if (Route::has('owner.server-settings'))
+                            <x-navlist.item before="phosphor-gear-fine" :href="route('owner.server-settings')" :current="request()->routeIs('owner.server-settings', 'owner.server-settings.*')">
+                                {{ __('Settings') }}
+                            </x-navlist.item>
+                        @endif
                         @if (Route::has('owner.commercial.index'))
                             <x-navlist.item before="phosphor-storefront" :href="route('owner.commercial.index')" :current="request()->routeIs('owner.commercial.*')">
                                 {{ __('Commercial') }}
@@ -64,6 +68,11 @@
                         <x-navlist.item before="phosphor-brain" :href="route('owner.intelligence')" :current="request()->routeIs('owner.intelligence*')">
                             {{ __('Intelligence') }}
                         </x-navlist.item>
+                        @if (Route::has('owner.news'))
+                            <x-navlist.item before="phosphor-newspaper" :href="route('owner.news')" :current="request()->routeIs('owner.news', 'owner.news.*')">
+                                {{ __('News Intelligence') }}
+                            </x-navlist.item>
+                        @endif
                         <x-navlist.item before="phosphor-chart-bar" :href="route('owner.tournaments.index')" :current="request()->routeIs('owner.tournaments.*')">
                             {{ __('Tournaments') }}
                         </x-navlist.item>
@@ -129,9 +138,9 @@
         </x-sidebar>
 
         <!-- Mobile User Menu -->
-        <x-header :class="$wide ? '' : 'lg:hidden'">
+        <x-header class="lg:hidden">
             <x-container class="min-h-14 flex items-center">
-                <x-sidebar.toggle :class="$wide ? 'w-10 p-0' : 'lg:hidden w-10 p-0'">
+                <x-sidebar.toggle class="lg:hidden w-10 p-0">
                     <x-phosphor-list aria-hidden="true" width="20" height="20" />
                 </x-sidebar.toggle>
 
