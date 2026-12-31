@@ -49,9 +49,18 @@ return new class extends Migration
             'slice' => 'RESEARCH_CHECKPOINT_WORK_SECONDS', 'gzip' => 'ARCHIVE_GZIP_LEVEL', 'rows' => 'ARCHIVE_PORTABLE_PART_MAX_ROWS',
         ];
         foreach ($legacy as $key => $name) {
-            [$path] = WorkerPolicy::SETTINGS[$key];
-            if (env($name) !== null) {
-                config([$path => (int) env($name)]);
+            [$path, , $low, $high] = WorkerPolicy::SETTINGS[$key];
+            $value = env($name);
+            if ($value !== null) {
+                // Match the legacy configuration's explicit clamps before the policy validator runs.
+                $number = match ($key) {
+                    'priority' => (int) (bool) $value,
+                    'batch', 'claims', 'gzip' => min($high, max($low, (int) $value)),
+                    'candles', 'markets', 'repairs', 'scan', 'probe' => (int) $value,
+                    'overdue', 'lost' => max(1, (int) $value),
+                    default => max($low, (int) $value),
+                };
+                config([$path => $number]);
             }
         }
         foreach (config('queue_management.aging_seconds') as $pool => $default) {

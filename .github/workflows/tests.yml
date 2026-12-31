@@ -64,7 +64,7 @@ jobs:
           DB_CONNECTION: sqlite
           DB_DATABASE: ':memory:'
           QUEUE_TEST_REDIS_PORT: 6397
-        run: vendor/bin/pest tests/Feature/DistributedPlatformTest.php tests/Feature/ServerSettingsTest.php tests/Feature/M5SignalFreshnessTest.php tests/Unit/TrustedProxyConfigurationTest.php tests/Feature/OwnerSensitiveActionConfirmationTest.php --compact --exclude-filter='grades all queue classes'
+        run: vendor/bin/pest tests/Feature/IntelligenceQueueRuntimeTest.php tests/Feature/DistributedPlatformTest.php tests/Feature/ServerSettingsTest.php tests/Feature/M5SignalFreshnessTest.php tests/Unit/TrustedProxyConfigurationTest.php tests/Feature/OwnerSensitiveActionConfirmationTest.php --compact --exclude-filter='grades all queue classes'
       - name: Exercise the rendered settings page in Chrome
         if: always()
         env:
