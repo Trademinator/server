@@ -1,8 +1,12 @@
 <?php
 
+use App\Domain\Operations\ServerOptions;
+
+$option ??= new ServerOptions;
+
 return [
-    'enabled' => env('LEAD_LAG_ENABLED', true),
-    'daily_refresh' => env('LEAD_LAG_DAILY_REFRESH', true),
+    'enabled' => $option('LEAD_LAG_ENABLED', true),
+    'daily_refresh' => $option('LEAD_LAG_DAILY_REFRESH', true),
     'max_peers' => 8,
     'max_lag' => 6,
     'min_samples' => 160,

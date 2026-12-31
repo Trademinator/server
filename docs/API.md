@@ -174,7 +174,7 @@ The full secret is shown only once. The Server stores only a SHA-256 digest plus
 
 Keys may be labelled, expired, and revoked independently. By default a user may have up to:
 
-```dotenv
+```text
 CLIENT_API_MAX_KEYS=10
 ```
 
@@ -513,9 +513,9 @@ Representative response:
 
 Live signal expiry comes from intelligence freshness, not the retired live decision-response TTL.
 
-Default controls are:
+The defaults under **Owner → Server settings → Signals and model selection** are shown below.
 
-```dotenv
+```text
 INTELLIGENCE_MAX_SIGNAL_AGE_PERIODS=2
 INTELLIGENCE_MAX_SIGNAL_AGE_SECONDS=86400
 ```
@@ -1044,9 +1044,9 @@ The Risk Factor endpoint additionally returns ISO-8601 UTC timestamps such as `q
 
 # Relevant Server configuration
 
-Client API configuration:
+Manage these defaults under **Owner → Server settings → Client API and paper trading**.
 
-```dotenv
+```text
 CLIENT_API_ENABLED=true
 CLIENT_API_RESPONSE_TTL_SECONDS=30
 CLIENT_API_STATE_MAX_AGE_SECONDS=30
@@ -1062,7 +1062,7 @@ Important distinction:
 - `CLIENT_API_STATE_MAX_AGE_SECONDS` currently applies to paper request state freshness;
 - live `GET /markets/{subscription}` signal freshness comes from:
 
-```dotenv
+```text
 INTELLIGENCE_MAX_SIGNAL_AGE_PERIODS=2
 INTELLIGENCE_MAX_SIGNAL_AGE_SECONDS=86400
 ```

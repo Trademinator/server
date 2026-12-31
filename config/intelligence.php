@@ -1,23 +1,26 @@
 <?php
 
 use App\Domain\Intelligence\TrainingRuntime;
+use App\Domain\Operations\ServerOptions;
 
-$algorithmSeconds = max(60, (int) env('INTELLIGENCE_MAX_SECONDS', 1800));
+$option ??= new ServerOptions;
+
+$algorithmSeconds = 1800;
 
 $settings = [
-    'enabled' => env('INTELLIGENCE_ENABLED', true),
-    'path' => env('INTELLIGENCE_PATH', storage_path('app/private/intelligence')),
+    'enabled' => $option('INTELLIGENCE_ENABLED', true),
+    'path' => $option('INTELLIGENCE_PATH', storage_path('app/private/intelligence')),
     'queue' => 'intelligence',
-    'job_timeout' => (int) env('INTELLIGENCE_JOB_TIMEOUT', 0),
+    'job_timeout' => 0,
     'signals' => [
         'queue' => 'signals',
-        'connection' => env('QUEUE_CONNECTION', 'database') === 'redis' ? 'redis-signals' : null,
+        'connection' => ($option->queue ?? env('QUEUE_CONNECTION', 'database')) === 'redis' ? 'redis-signals' : null,
     ],
     'tournament' => [
         'queue' => 'tournament',
-        'connection' => env('QUEUE_CONNECTION', 'database') === 'redis' ? 'redis-tournament' : null,
+        'connection' => ($option->queue ?? env('QUEUE_CONNECTION', 'database')) === 'redis' ? 'redis-tournament' : null,
     ],
-    'schema' => env('INTELLIGENCE_SCHEMA', 'core'),
+    'schema' => $option('INTELLIGENCE_SCHEMA', 'core'),
     // Optional code-owned definition classes. Built-ins are always registered.
     // Registration does not grant production permission.
     'algorithm_definitions' => [],
@@ -25,12 +28,12 @@ $settings = [
     // implementation is enabled until the learner registry and tournament gates.
     // Optional settings override only the target's local evidence/K-search parameters.
     'targets' => [
-        'outcome' => ['algorithm' => env('INTELLIGENCE_OUTCOME_ALGORITHM', 'weighted_knn'), 'settings' => []],
-        'action' => ['algorithm' => env('INTELLIGENCE_ACTION_ALGORITHM', 'weighted_knn'), 'settings' => []],
+        'outcome' => ['algorithm' => $option('INTELLIGENCE_OUTCOME_ALGORITHM', 'weighted_knn'), 'settings' => []],
+        'action' => ['algorithm' => $option('INTELLIGENCE_ACTION_ALGORITHM', 'weighted_knn'), 'settings' => []],
     ],
     // Previous full-context fallback is retired: CoinGecko never enters Core/Technical KNN.
     'context_fallback' => 'none',
-    'technical_fallback' => (bool) env('INTELLIGENCE_TECHNICAL_FALLBACK', true),
+    'technical_fallback' => (bool) $option('INTELLIGENCE_TECHNICAL_FALLBACK', true),
     // Bootstrap/fallback depth only. Each dataset replaces this with H derived from Action pivot frequencies.
     'horizon' => 12,
     'lookback' => 20,
@@ -39,18 +42,18 @@ $settings = [
     // Fresh allowance for one algorithm/parameter run, not the whole pipeline.
     'max_seconds' => $algorithmSeconds,
     // Refresh interval and candidate deadline. Active models remain available. Production training retains all available eligible history.
-    'max_model_age_days' => (int) env('INTELLIGENCE_MAX_MODEL_AGE_DAYS', 14),
-    'knowledge_warning_minutes' => max(1, (int) env('INTELLIGENCE_KNOWLEDGE_WARNING_MINUTES', 30)),
-    'max_signal_age_periods' => (int) env('INTELLIGENCE_MAX_SIGNAL_AGE_PERIODS', 2),
-    'max_signal_age_seconds' => max(60, (int) env('INTELLIGENCE_MAX_SIGNAL_AGE_SECONDS', 86400)),
+    'max_model_age_days' => (int) $option('INTELLIGENCE_MAX_MODEL_AGE_DAYS', 14),
+    'knowledge_warning_minutes' => max(1, (int) $option('INTELLIGENCE_KNOWLEDGE_WARNING_MINUTES', 30)),
+    'max_signal_age_periods' => (int) $option('INTELLIGENCE_MAX_SIGNAL_AGE_PERIODS', 2),
+    'max_signal_age_seconds' => max(60, (int) $option('INTELLIGENCE_MAX_SIGNAL_AGE_SECONDS', 86400)),
     'knn' => [
         'min_train_size' => 250, // Validation warmup only; all eligible history is retained.
         'test_size' => 100,
         'gap' => 0,
         'k_cap' => 65,
-        'max_distance' => (float) env('INTELLIGENCE_KNN_MAX_DISTANCE', 0.25),
-        'min_effective_neighbors' => (float) env('INTELLIGENCE_KNN_MIN_EFFECTIVE_NEIGHBORS', 3.0),
-        'min_confidence' => (float) env('INTELLIGENCE_KNN_MIN_CONFIDENCE', 0.6),
+        'max_distance' => (float) $option('INTELLIGENCE_KNN_MAX_DISTANCE', 0.25),
+        'min_effective_neighbors' => (float) $option('INTELLIGENCE_KNN_MIN_EFFECTIVE_NEIGHBORS', 3.0),
+        'min_confidence' => (float) $option('INTELLIGENCE_KNN_MIN_CONFIDENCE', 0.6),
         'min_validation_rows' => 50,
         // An absence of opportunities/evidence is UNKNOWN, never a quality failure.
         'min_directional_opportunities' => 5,
@@ -64,22 +67,22 @@ $settings = [
     ],
     'outcome' => [
         // Five-class Outcome quality gates. These are intentionally separate from Action KNN.
-        'min_macro_f1' => min(1.0, max(0.0, (float) env('INTELLIGENCE_OUTCOME_MIN_MACRO_F1', 0.20))),
-        'min_baseline_improvement' => min(1.0, max(0.0, (float) env('INTELLIGENCE_OUTCOME_MIN_BASELINE_IMPROVEMENT', 0.02))),
-        'min_supported_predictions' => max(5, (int) env('INTELLIGENCE_OUTCOME_MIN_SUPPORTED_PREDICTIONS', 25)),
-        'min_coverage' => min(1.0, max(0.0, (float) env('INTELLIGENCE_OUTCOME_MIN_COVERAGE', 0.01))),
+        'min_macro_f1' => min(1.0, max(0.0, (float) $option('INTELLIGENCE_OUTCOME_MIN_MACRO_F1', 0.20))),
+        'min_baseline_improvement' => min(1.0, max(0.0, (float) $option('INTELLIGENCE_OUTCOME_MIN_BASELINE_IMPROVEMENT', 0.02))),
+        'min_supported_predictions' => max(5, (int) $option('INTELLIGENCE_OUTCOME_MIN_SUPPORTED_PREDICTIONS', 25)),
+        'min_coverage' => min(1.0, max(0.0, (float) $option('INTELLIGENCE_OUTCOME_MIN_COVERAGE', 0.01))),
     ],
     // Separate optional Random Forest advisor. Never appended to KNN vectors.
     'coingecko_insight' => [
-        'enabled' => env('INTELLIGENCE_COINGECKO_INSIGHT_ENABLED', false),
+        'enabled' => $option('INTELLIGENCE_COINGECKO_INSIGHT_ENABLED', false),
         // Shadow-mode by default until paired Core + advisor validation.
-        'influence_enabled' => env('INTELLIGENCE_COINGECKO_INFLUENCE_ENABLED', false),
-        'max_weight' => (float) env('INTELLIGENCE_COINGECKO_MAX_WEIGHT', 0.15),
-        'min_snapshots' => (int) env('INTELLIGENCE_COINGECKO_MIN_SNAPSHOTS', 192),
-        'min_holdout' => (int) env('INTELLIGENCE_COINGECKO_MIN_HOLDOUT', 32),
-        'min_f1_improvement' => (float) env('INTELLIGENCE_COINGECKO_MIN_F1_IMPROVEMENT', 0.02),
-        'trees' => (int) env('INTELLIGENCE_COINGECKO_TREES', 24),
-        'depth' => (int) env('INTELLIGENCE_COINGECKO_DEPTH', 6),
+        'influence_enabled' => $option('INTELLIGENCE_COINGECKO_INFLUENCE_ENABLED', false),
+        'max_weight' => (float) $option('INTELLIGENCE_COINGECKO_MAX_WEIGHT', 0.15),
+        'min_snapshots' => (int) $option('INTELLIGENCE_COINGECKO_MIN_SNAPSHOTS', 192),
+        'min_holdout' => (int) $option('INTELLIGENCE_COINGECKO_MIN_HOLDOUT', 32),
+        'min_f1_improvement' => (float) $option('INTELLIGENCE_COINGECKO_MIN_F1_IMPROVEMENT', 0.02),
+        'trees' => (int) $option('INTELLIGENCE_COINGECKO_TREES', 24),
+        'depth' => (int) $option('INTELLIGENCE_COINGECKO_DEPTH', 6),
     ],
     'patterns' => [
         'enabled' => true,

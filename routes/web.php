@@ -34,6 +34,7 @@ use App\Http\Controllers\Owner\NewsController;
 use App\Http\Controllers\Owner\PaymentProviderController;
 use App\Http\Controllers\Owner\QueueJobController;
 use App\Http\Controllers\Owner\ReportController;
+use App\Http\Controllers\Owner\ServerSettingsController;
 use App\Http\Controllers\Owner\StatusController;
 use App\Http\Controllers\Owner\TournamentController;
 use App\Http\Controllers\Owner\TournamentDashboardController;
@@ -234,6 +235,8 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'verified', 'server-
         ->whereUuid('market')->middleware('throttle:6,1,owner-knowledge-actions')->name('intelligence.action');
     Route::get('evaluations', [EvaluationController::class, 'index'])->name('evaluations.index');
     Route::get('evaluations/{model}', [EvaluationController::class, 'show'])->whereUuid('model')->name('evaluations.show');
+    Route::get('server-settings', [ServerSettingsController::class, 'index'])->middleware('password.confirm')->name('server-settings');
+    Route::put('server-settings', [ServerSettingsController::class, 'update'])->middleware(['password.confirm', 'throttle:20,1,owner-server-settings'])->name('server-settings.update');
     Route::get('status', [StatusController::class, 'index'])->name('status');
     Route::delete('status/purge', [StatusController::class, 'purge'])->middleware(['password.confirm', 'throttle:6,1,owner-status-purge'])->name('status.purge');
     Route::get('coingecko-mappings', [CoinGeckoMappingController::class, 'index'])->name('coingecko-mappings.index');

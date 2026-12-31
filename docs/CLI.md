@@ -699,6 +699,16 @@ php artisan trademinator:backtest DATASET_UUID --strategy=trend --train=500 --te
 
 Implementation: [`BacktestResearchDataset.php`](../app/Console/Commands/BacktestResearchDataset.php).
 
+## trademinator:owner-init
+
+Signature: `trademinator:owner-init {user-uuid}`
+
+Description: Set the first verified Server owner on an installation without owners
+
+On a new installation, supply the UUID of an active user with verified email. This command refuses to replace an existing owner. Manage additional owners under **Owner → Server settings**.
+
+For an upgrade, retain a private backup of the database and environment. Compare node overrides first, especially storage paths and trusted proxies. Migrate once on the authoritative host with its existing environment and shared Laravel key. The migration imports explicit Trademinator overrides even when configuration is cached. Existing worker policies and training budgets retain precedence. Rebuild configuration caches, synchronize all nodes, publish the release, check each node and restart long-running processes. Verify owner access and effective settings before retiring old variables. A rollback needs the retained environment and the previous code.
+
 ## trademinator:outcome-audit
 
 Signature: `trademinator:outcome-audit {exchange} {symbol} {period} {--dataset= : Current semantic dataset; defaults to the published model dataset} {--k= : Fixed K for all research comparisons; defaults to the published Outcome K} {--timeout=3600 : Read-only research budget in seconds}`

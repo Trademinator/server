@@ -9,7 +9,7 @@ use RuntimeException;
 
 final class PlatformRegistry
 {
-    public const KEY = 'm8:platform:registry:v3';
+    public const KEY = 'm8:platform:registry:v4';
 
     public const ROLES = ['web', 'api', 'scheduler', 'worker'];
 
@@ -44,7 +44,7 @@ final class PlatformRegistry
             }
             $training = json_decode($settings->training_limits, true, flags: JSON_THROW_ON_ERROR);
             $policy = json_decode($settings->worker_policy, true, flags: JSON_THROW_ON_ERROR);
-            $data = ['policy' => $policy, 'training' => $training, 'nodes' => $nodes, 'workers' => $workers, 'revision' => (int) $settings->revision, 'rpm' => $settings->rpm, 'api_host' => $settings->api_host];
+            $data = ['server_options' => $settings->server_options, 'policy' => $policy, 'training' => $training, 'nodes' => $nodes, 'workers' => $workers, 'revision' => (int) $settings->revision, 'rpm' => $settings->rpm, 'api_host' => $settings->api_host];
             if ($redis && ! $redis->setex(self::KEY, 3600, json_encode($data, JSON_THROW_ON_ERROR))) {
                 throw new RuntimeException('Cannot cache platform registry.');
             }
@@ -61,6 +61,7 @@ final class PlatformRegistry
             $this->register($host);
             $state = $this->snapshot();
         }
+        ServerOptions::apply($state['server_options']);
         TrainingSettings::apply($state['training']);
         WorkerPolicy::apply($state['policy'], $host);
         if (isset($state['policy']['news_baseline'])) {
@@ -149,6 +150,24 @@ final class PlatformRegistry
                 self::audit('promote', $next->hostname, $next, DB::table('platform_nodes')->where('hostname', $next->hostname)->first());
             }
             $this->invalidate($row->hostname);
+        }, 3);
+    }
+
+    public function updateServerOption(string $key, mixed $value, bool $reset, int $revision, ?string $actor): void
+    {
+        DB::transaction(function () use ($key, $value, $reset, $revision, $actor): void {
+            $row = DB::table('platform_settings')->lockForUpdate()->find(1);
+            abort_unless((int) $row->revision === $revision, 409, 'Reload the settings before saving.');
+            $before = ServerOptions::open($row->server_options);
+            $after = ServerOptionEditor::change($before, $key, $value, $reset, $actor);
+
+            if ($before === $after) {
+                return;
+            }
+            DB::table('platform_settings')->where('id', 1)->update(['server_options' => ServerOptions::seal($after)]);
+            self::audit('server_option', null, ['name' => $key, 'overridden' => array_key_exists($key, $before)],
+                ['name' => $key, 'overridden' => ! $reset]);
+            $this->invalidate();
         }, 3);
     }
 

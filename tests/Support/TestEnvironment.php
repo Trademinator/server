@@ -54,5 +54,9 @@ final class TestEnvironment
         }
         // Named connections from the deployment must not remain reachable by tests.
         $config->set('database.connections', ['sqlite' => $sqlite]);
+        $config->set('commercial.cache_store', 'array');
+        $config->set('operations.queue_backlog_connections', ['database', 'sync']);
+        $config->set('market_data.history_cache.enabled', false);
+        $config->set('market_data.history_cache.store', 'array');
     }
 }
