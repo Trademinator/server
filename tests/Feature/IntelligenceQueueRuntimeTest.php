@@ -11,16 +11,34 @@ it('loads compatible training and signal reservations even when legacy environme
 ) {
     $process = new Process([PHP_BINARY, '-d', 'memory_limit=512M', '-r', <<<'PHP'
 require 'vendor/autoload.php';
-new Illuminate\Foundation\Application(getcwd());
+$app = require 'bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+if (config('database.default') !== 'sqlite' || config('database.connections.sqlite.database') !== ':memory:' || config('database.connections.sqlite.url')) {
+    throw new RuntimeException('Expected an isolated in-memory database.');
+}
 // Queue configuration must not depend on intelligence having been loaded first.
-$queues = require 'config/queue.php';
-$intelligence = require 'config/intelligence.php';
-$leadLag = require 'config/lead_lag.php';
-$humanTraining = require 'config/human_training.php';
-$research = require 'config/research.php';
+$bootstrapQueue = require 'config/queue.php';
+foreach ([
+    '2026_12_24_034231_create_platform_settings_table',
+    '2026_12_24_160847_add_training_limits_to_platform_settings_table',
+    '2026_12_24_161729_add_worker_policy_to_platform_settings_table',
+    '2026_12_31_230000_move_server_options_to_platform_settings',
+] as $migration) {
+    (require 'database/migrations/'.$migration.'.php')->up();
+}
+$row = Illuminate\Support\Facades\DB::table('platform_settings')->find(1);
+App\Domain\Operations\ServerOptions::apply($row->server_options);
+App\Domain\Operations\TrainingSettings::apply(json_decode($row->training_limits, true, flags: JSON_THROW_ON_ERROR));
+App\Domain\Operations\WorkerPolicy::apply(json_decode($row->worker_policy, true, flags: JSON_THROW_ON_ERROR), 'test');
+$queues = config('queue');
+$intelligence = config('intelligence');
+$leadLag = config('lead_lag');
+$humanTraining = config('human_training');
+$research = config('research');
 echo json_encode([
     'configuration' => ['intelligence' => $intelligence, 'lead_lag' => $leadLag,
         'human_training' => $humanTraining, 'research' => $research],
+    'bootstrap_floor' => $bootstrapQueue['training_floors']['database'],
     'signals' => $intelligence['signals'],
     'reservations' => array_map(fn ($name) => $queues['connections'][$name]['retry_after'], ['database', 'redis', 'beanstalkd']),
     'signal_retry' => $queues['connections']['redis-signals']['retry_after'],
@@ -31,6 +49,7 @@ echo json_encode([
 ], JSON_THROW_ON_ERROR);
 PHP,
     ], base_path(), [
+        'APP_ENV' => 'testing', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:', 'DB_URL' => '',
         'QUEUE_CONNECTION' => 'redis',
         'INTELLIGENCE_MAX_SECONDS' => (string) $algorithm,
         'INTELLIGENCE_JOB_TIMEOUT' => (string) $configuredTimeout,
@@ -56,6 +75,7 @@ PHP,
     $settings = json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
     config($settings['configuration']);
 
+    expect($settings['bootstrap_floor'])->toBe($configuredRetry);
     expect(config('intelligence.job_timeout'))->toBe($expectedTimeout);
 
     foreach ([new TrainMarketIntelligence('kraken', 'BTC/USD', '1m', 'week'),

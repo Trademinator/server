@@ -16,6 +16,7 @@ return [
     */
 
     'default' => env('CACHE_STORE', 'database'),
+    'ticker_fallback' => env('CACHE_STORE', 'redis'),
 
     /*
     |--------------------------------------------------------------------------
