@@ -20,6 +20,8 @@ class ProfileController extends Controller
     {
         return view('settings.profile', [
             'user' => $request->user(),
+            'disclosuresCurrent' => DocumentAcceptance::current($request->user(), DocumentAcceptance::LIVE),
+            'preferences' => DB::table('commercial_notice_preferences')->where('user_id', $request->user()->getKey())->first(),
             'timezones' => DateTimeZone::listIdentifiers(DateTimeZone::ALL),
         ]);
     }
@@ -47,7 +49,12 @@ class ProfileController extends Controller
             $user->email_verified_at = null;
         }
 
-        $user->save();
+        DB::transaction(function () use ($request, $user): void {
+            if ($request->has('accept') && ! DocumentAcceptance::current($user, DocumentAcceptance::LIVE)) {
+                DocumentAcceptance::record($request, $user, DocumentAcceptance::LIVE);
+            }
+            $user->save();
+        });
 
         return to_route('settings.profile.edit')->with('status', 'profile-updated');
     }

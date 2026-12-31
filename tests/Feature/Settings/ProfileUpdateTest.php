@@ -81,3 +81,38 @@ test('correct password must be provided to delete account', function () {
 
     expect($user->fresh())->not->toBeNull();
 });
+
+test('profile save records all disclosures and removes the warning after reload', function () {
+    $user = User::factory()->create();
+    $accept = array_combine(\App\Domain\Commercial\DocumentAcceptance::LIVE,
+        array_map(\App\Domain\Commercial\DocumentAcceptance::digest(...), \App\Domain\Commercial\DocumentAcceptance::LIVE));
+
+    $this->actingAs($user)->get('/settings/profile')
+        ->assertSee('Action required: trading disclosures not accepted');
+    $this->put('/settings/profile', ['name' => $user->name, 'email' => $user->email, 'accept' => $accept])
+        ->assertSessionHasNoErrors()->assertRedirect('/settings/profile');
+
+    foreach ($accept as $document => $digest) {
+        $this->assertDatabaseHas('commercial_acceptances', ['user_id' => $user->id, 'document' => $document, 'digest' => $digest]);
+    }
+    $this->get('/settings/profile')->assertSee('All current disclosures have been accepted.')
+        ->assertDontSee('Action required: trading disclosures not accepted');
+});
+
+test('partial or outdated disclosure acceptance does not save profile changes', function (array $documents) {
+    $user = User::factory()->create();
+    $accept = [];
+    foreach ($documents as $document) {
+        $accept[$document] = \App\Domain\Commercial\DocumentAcceptance::digest($document);
+    }
+    if (count($documents) === 3) {
+        $accept['risk'] = 'outdated';
+    }
+
+    $this->actingAs($user)->from('/settings/profile')->put('/settings/profile', [
+        'name' => 'Should not be saved', 'email' => $user->email, 'accept' => $accept,
+    ])->assertSessionHasErrors('accept.risk')->assertRedirect('/settings/profile');
+
+    expect($user->fresh()->name)->toBe($user->name);
+    $this->assertDatabaseMissing('commercial_acceptances', ['user_id' => $user->id]);
+})->with([['documents' => ['terms', 'privacy']], ['documents' => ['terms', 'privacy', 'risk']]]);

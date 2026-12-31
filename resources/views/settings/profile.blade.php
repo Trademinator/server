@@ -2,28 +2,35 @@
 <section class="w-full">
     @include('partials.settings-heading')
 
-    <x-settings.layout :heading="__('Profile')" :subheading="__('Update your name, email address and timezone')">
-        @php($preferences = \Illuminate\Support\Facades\DB::table('commercial_notice_preferences')->where('user_id', $user->getKey())->first())
-        <x-form method="post" :action="route('settings.notices')">
-            <h3>Optional email notifications</h3>
+    <x-settings.layout :full-width="true" :heading="__('Profile')" :subheading="__('Update your name, email address and timezone')">
+        @if (session('status'))
+            <p role="status" class="mb-6 rounded-lg bg-green-100 p-4 text-green-900 dark:bg-green-950 dark:text-green-100">{{ session('status') === 'profile-updated' ? __('Profile saved.') : session('status') }}</p>
+        @endif
+        <x-form method="post" :action="route('settings.notices')" class="mb-8 space-y-4 rounded-xl border border-gray-300 p-6 dark:border-gray-600">
+            <h3 class="text-lg font-semibold">Optional email notifications</h3>
             @foreach (['grants' => 'Credit grants', 'compensation' => 'Outage compensation', 'monthly' => 'Monthly balance', 'marketing' => 'Offers from OKay Inc.'] as $key => $label)
-                <label><input type="checkbox" name="{{ $key }}" value="1" @checked($preferences?->{$key} ?? false)> {{ $label }}</label>
+                <label class="flex items-start gap-3 leading-relaxed"><input class="mt-1 size-5 shrink-0" type="checkbox" name="{{ $key }}" value="1" @checked($preferences?->{$key} ?? false)> {{ $label }}</label>
             @endforeach
             <input type="hidden" name="coverage_preferences" value="1">
             @foreach (['credit_advisory'=>'Three days of paid coverage remaining','credit_warning'=>'One day of paid coverage remaining','credit_restored'=>'Full paid coverage restored'] as $key=>$label)
-                <label><input type="checkbox" name="{{ $key }}" value="1" @checked($preferences?->{$key} ?? true)> {{ __($label) }}</label>
+                <label class="flex items-start gap-3 leading-relaxed"><input class="mt-1 size-5 shrink-0" type="checkbox" name="{{ $key }}" value="1" @checked($preferences?->{$key} ?? true)> {{ __($label) }}</label>
             @endforeach
             <p>{{ __('One-hour warnings, partial loss and exhaustion emails are always sent.') }}</p>
-            <button>Save preferences</button>
+            <x-button>Save notification preferences</x-button>
         </x-form>
-        @unless (\App\Domain\Commercial\DocumentAcceptance::current($user, \App\Domain\Commercial\DocumentAcceptance::LIVE))
-            <x-form method="post" :action="route('settings.disclosures')">
-                <h3>Live trading disclosures</h3>
-                @include('commercial.accept', ['documents' => \App\Domain\Commercial\DocumentAcceptance::LIVE])
-                <button>Accept disclosures</button>
-            </x-form>
-        @endunless
         <x-form method="put" action="{{ route('settings.profile.update') }}" class="my-6 w-full space-y-6">
+            <section id="disclosures" class="space-y-4 rounded-xl border border-gray-300 p-6 dark:border-gray-600">
+                <h3 class="text-xl font-semibold">{{ __('Trading terms, privacy and risk disclosures') }}</h3>
+                @if ($disclosuresCurrent)
+                    <p role="status" class="font-semibold text-green-700 dark:text-green-300">{{ __('All current disclosures have been accepted.') }}</p>
+                @else
+                    <p>{{ __('Read and check all three disclosures, then click Save below to record your acceptance.') }}</p>
+                @endif
+                <div class="grid gap-6 xl:grid-cols-3">
+                    @include('commercial.accept', ['documents' => \App\Domain\Commercial\DocumentAcceptance::LIVE, 'accepted' => $disclosuresCurrent, 'required' => false])
+                </div>
+            </section>
+            <h3 class="text-lg font-semibold">{{ __('Profile details') }}</h3>
             <x-input type="text" :label="__('Name')" :value="$user->name" name="name" required autofocus autocomplete="name" />
 
             <div>

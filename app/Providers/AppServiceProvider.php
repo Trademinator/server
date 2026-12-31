@@ -42,6 +42,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \Illuminate\Support\Facades\View::composer('components.layouts.app', function (View $view): void {
+            $user = auth()->user();
+            $view->with('disclosuresRequired', $user && ! \App\Domain\Commercial\DocumentAcceptance::current($user, \App\Domain\Commercial\DocumentAcceptance::LIVE));
+        });
+
         Event::listen(NotificationSent::class, function ($event) {
             if ($event->notification instanceof CommercialNotice || $event->notification instanceof CommercialInvoice) {
                 if ($event->channel === 'mail') {
