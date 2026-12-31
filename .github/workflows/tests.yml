@@ -87,37 +87,57 @@ jobs:
           css=''.join(p.read_text() for p in Path('public/build/assets').glob('*.css'))
           js=b64encode(Path('node_modules/alpinejs/dist/cdn.min.js').read_bytes()).decode()
           setup="""<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src data: 'unsafe-inline' 'unsafe-eval';"><style>"""+css+"""</style><script defer src="data:text/javascript;base64,"""+js+'"></script>'
-          script="""<script>
-          addEventListener('load',async()=>{
-            const pause=()=>new Promise(r=>setTimeout(r,300));
-            await pause();
-            const cards=[...document.querySelectorAll('.settings-card')];
-            const visible=()=>cards.filter(e=>e.offsetWidth>0).length;
-            const cols=getComputedStyle(document.querySelector('.settings-grid')).gridTemplateColumns.split(' ').length;
-            const grid=document.querySelector('.settings-workspace').offsetWidth;
-            const normal=visible();
-            const fits=document.documentElement.scrollWidth<=innerWidth && grid>=innerWidth-90 && cards.every(e=>e.scrollWidth<=e.offsetWidth+1);
-            document.querySelector('.settings-filter').click();
-            await pause();
-            const changed=visible();
-            document.querySelector('.settings-tools .settings-secondary').click();
-            await pause();
-            let input=document.querySelector('input[type=search]');
-            input.value='INTELLIGENCE_MAX_SIGNAL_AGE'; input.dispatchEvent(new Event('input'));
-            await pause();
-            const found=visible();
-            const ok=normal===111 && changed===4 && found===2 && fits;
-            document.body.innerText='LAYOUT '+JSON.stringify({ok,normal,changed,found,cols,grid,width:innerWidth,fits});
-          });
-          </script>"""
-          Path('/tmp/ui.html').write_text(page.replace('<head>','<head>'+setup).replace('</body>',script+'</body>'))
+          Path('/tmp/ui.html').write_text(page.replace('<head>','<head>'+setup))
           PY
-          for width in 390 768 1440 2560; do
-            google-chrome --headless --disable-gpu --no-sandbox --window-size=$width,900 --virtual-time-budget=4000 --dump-dom file:///tmp/ui.html > /tmp/result.html 2>/dev/null
-            grep -o 'LAYOUT {[^}]*}' /tmp/result.html | tail -1
-            if ! grep -q 'LAYOUT {"ok":true' /tmp/result.html; then failed=1; fi
-          done
-          exit ${failed:-0}
+          npm install --prefix /tmp/settings-browser --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          cd /tmp/settings-browser
+          node <<'JS'
+          const {chromium}=require('playwright-core');
+          const assert=require('node:assert/strict');
+          (async () => {
+            const browser=await chromium.launch({executablePath:process.env.CHROME_BIN || '/usr/bin/google-chrome',headless:true});
+            const page=await browser.newPage();
+            page.on('pageerror',err=>console.error(err.message.slice(0,180)));
+            page.setDefaultTimeout(3000);
+            let failures=0;
+            for (const width of [360,390,768,1440,2560]) {
+              try {
+                await page.setViewportSize({width,height:900});
+                await page.goto('file:///tmp/ui.html');
+                await page.waitForFunction(()=>window.Alpine && document.querySelector('.settings-workspace')._x_dataStack);
+                const metrics=await page.evaluate(()=>({
+                  count:document.querySelectorAll('form.settings-card').length,
+                  width:innerWidth, grid:document.querySelector('.settings-workspace').offsetWidth,
+                  cols:getComputedStyle(document.querySelector('.settings-grid')).gridTemplateColumns.split(' ').length,
+                  overflow:document.documentElement.scrollWidth-innerWidth,
+                  clipped:[...document.querySelectorAll('.settings-card')].filter(e=>e.scrollWidth>e.offsetWidth+1).length
+                }));
+                console.log('LAYOUT',JSON.stringify(metrics));
+                const wait=async n=>page.waitForFunction(n=>[...document.querySelectorAll('.settings-card')].filter(el=>el.offsetWidth).length===n,n);
+                await wait(111);
+                await page.click('.settings-filter');
+                await wait(4);
+                await page.click('.settings-tools .settings-secondary');
+                await wait(111);
+                await page.fill('.settings-tools input[type=search]','INTELLIGENCE_MAX_SIGNAL_AGE');
+                await wait(2);
+                await page.fill('.settings-tools input[type=search]','');
+                await wait(111);
+                await page.selectOption('.settings-tools select','Prediction quality');
+                await wait(7);
+                console.log('FILTERS OK',width);
+                assert.equal(metrics.overflow,0);
+                assert.equal(metrics.clipped,0);
+                assert.ok(metrics.grid>=width-90);
+              } catch(error) {
+                failures++;
+                console.log('UI failure',width,error.message.slice(0,220),await page.locator('.settings-card:visible').count());
+              }
+            }
+            await browser.close();
+            process.exitCode=failures?1:0;
+          })().catch(err=>{console.error(err);process.exit(1)});
+          JS
   ci:
     runs-on: ubuntu-latest
     environment: Testing
