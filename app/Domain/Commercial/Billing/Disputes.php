@@ -129,7 +129,7 @@ final class Disputes
             }
         });
         $this->accounts->event($user, 'account.dispute_closed', ['reason' => 'Customer won a payment dispute']);
-        $this->notice($user, 'Account permanently closed', 'The dispute was resolved in your favour. Your account is permanently closed and all refundable payments are being returned. Orders may remain open on your exchanges and may execute. Trademinator no longer controls them; you remain responsible for these orders.');
+        $this->notice($user, 'Account permanently closed', 'The dispute was resolved in your favour. Your account is permanently closed. Your payment provider handles the disputed amount. Other purchases are not automatically refunded. Orders may remain open on your exchanges and may execute. Trademinator no longer controls them; you remain responsible for these orders.');
     }
 
     private function notice(User $user, string $title, string $message): void

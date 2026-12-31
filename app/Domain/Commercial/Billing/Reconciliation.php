@@ -18,7 +18,7 @@ final class Reconciliation
 {
     public function __construct(private readonly CommercialAccounts $accounts, private readonly CreditLedger $ledger,
         private readonly RecurringSubscriptions $subscriptions, private readonly Invoices $invoices,
-        private readonly Disputes $disputes, private readonly Refunds $refunds,
+        private readonly Disputes $disputes,
         private readonly StripeProvider $stripe, private readonly PayPalProvider $paypal, private readonly Taxes $taxes) {}
 
     public function purchase(string $id): void
@@ -82,9 +82,6 @@ final class Reconciliation
             if ((int) ($purchase->total_minor ?? $purchase->amount_minor) !== $receipt['amount_minor'] || $purchase->currency !== $receipt['currency']) {
                 $this->review($id, 'captured_amount_or_currency_mismatch', ['observation_id' => $observation->id,
                     'expected_minor' => $purchase->total_minor ?? $purchase->amount_minor, 'provider_minor' => $receipt['amount_minor'], 'provider_currency' => $receipt['currency']]);
-                if ($user->fresh()->commercial_closed_at && DB::table('commercial_disputes')->where('user_id', $user->getKey())->where('status', 'buyer_won')->exists()) {
-                    $this->refunds->request($id, 'dispute_loss', 'Refund remaining eligible payment after customer-win closure', null, 'closure:'.$id);
-                }
 
                 return;
             }
@@ -117,9 +114,6 @@ final class Reconciliation
                     ->update(['status' => match ($refund['status']) {
                         'succeeded' => 'completed', 'failed', 'cancelled', 'canceled' => 'failed', default => 'pending',
                     }, 'updated_at' => now('UTC')]);
-            }
-            if ($user->fresh()->commercial_closed_at && DB::table('commercial_disputes')->where('user_id', $user->getKey())->where('status', 'buyer_won')->exists()) {
-                $this->refunds->request($id, 'dispute_loss', 'Refund remaining eligible payment after customer-win closure', null, 'closure:'.$id);
             }
         });
     }
