@@ -1,0 +1,40 @@
+name: Verify signal expiry patch
+on:
+  push:
+    branches: ['test/signal-expiry-ci-20261231']
+permissions:
+  contents: read
+jobs:
+  expiry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '73dd2be8d8fdd466535a99931119d663c6d6a69c'
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Check and apply both commits on the clean parent
+        run: |
+          git diff 79e131a088feb349d48fc07c389dbf2c1b577cc6 HEAD > "$RUNNER_TEMP/expiry.patch"
+          git checkout --detach 79e131a088feb349d48fc07c389dbf2c1b577cc6
+          git apply --check "$RUNNER_TEMP/expiry.patch"
+          git apply --index "$RUNNER_TEMP/expiry.patch"
+          git diff --exit-code --cached 73dd2be8d8fdd466535a99931119d663c6d6a69c
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath, pdo_sqlite
+          tools: composer:v2
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: cp .env.example .env && php artisan key:generate
+      - name: Run targeted unit, feature and API tests
+        env:
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ':memory:'
+        run: vendor/bin/pest tests/Unit/SignalFreshnessTest.php tests/Feature/M5SignalFreshnessTest.php tests/Feature/M2ClientSignalContractTest.php tests/Feature/SignalMemoryFilterTest.php
+      - name: Check formatting of the patched files
+        run: |
+          vendor/bin/pint --dirty --format agent
+          git diff --exit-code
