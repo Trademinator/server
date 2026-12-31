@@ -1,15 +1,17 @@
 <?php
 
-$mode = env('NEWS_MODE', 'off');
+$option ??= new \App\Domain\Operations\ServerOptions;
+
+$mode = $option('NEWS_MODE', 'off');
 
 return [
     // off, observe, shadow, paper, live. A pilot requires an explicit subscription UUID.
     'mode' => in_array($mode, ['observe', 'shadow', 'paper', 'live'], true) ? $mode : 'off',
-    'pilots' => array_values(array_filter(array_map('trim', explode(',', (string) env('NEWS_PILOTS', ''))))),
-    'downloads' => env('NEWS_DOWNLOADS', false) === true,
-    'partial_history' => env('NEWS_PARTIAL_HISTORY', false) === true,
-    'inactive' => env('NEWS_INACTIVE', false) === true,
-    'benchmark_mb' => (int) env('NEWS_BENCHMARK_MB', 512),
-    'batch' => (int) env('NEWS_BATCH', 32),
-    'baseline' => env('NEWS_BASELINE', false) === true,
+    'pilots' => array_values(array_filter(array_map('trim', explode(',', (string) $option('NEWS_PILOTS', ''))))),
+    'downloads' => $option('NEWS_DOWNLOADS', false) === true,
+    'partial_history' => $option('NEWS_PARTIAL_HISTORY', false) === true,
+    'inactive' => $option('NEWS_INACTIVE', false) === true,
+    'benchmark_mb' => (int) $option('NEWS_BENCHMARK_MB', 512),
+    'batch' => (int) $option('NEWS_BATCH', 32),
+    'baseline' => $option('NEWS_BASELINE', false) === true,
 ];

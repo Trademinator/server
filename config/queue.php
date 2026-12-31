@@ -7,7 +7,7 @@ return [
     'training_floors' => [
         'database' => (int) env('DB_QUEUE_RETRY_AFTER', 2400),
         'beanstalkd' => (int) env('BEANSTALKD_QUEUE_RETRY_AFTER', 2400),
-        'import_job' => (int) env('INTELLIGENCE_JOB_TIMEOUT', 0),
+        'import_job' => 0,
         'import_redis' => (int) env('REDIS_QUEUE_RETRY_AFTER', 2400),
     ],
 
@@ -87,7 +87,7 @@ return [
             'driver' => 'redis',
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
             'queue' => 'tournament',
-            'retry_after' => max(1200, (int) env('REDIS_TOURNAMENT_RETRY_AFTER', 1200)),
+            'retry_after' => 1200,
             'block_for' => null,
             'after_commit' => false,
         ],
@@ -96,7 +96,7 @@ return [
             'driver' => 'redis',
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
             'queue' => 'signals',
-            'retry_after' => max(1200, (int) env('REDIS_SIGNALS_RETRY_AFTER', 1200)),
+            'retry_after' => 1200,
             'block_for' => null,
             'after_commit' => false,
         ],

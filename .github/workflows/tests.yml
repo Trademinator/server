@@ -11,6 +11,54 @@ on:
       - main
 
 jobs:
+  settings:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          extensions: bcmath, pdo_sqlite
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Check formatting
+        run: |
+          git reset --soft 12f144d64ca2d2e8b796b3b804c1770ab654ab9c
+          vendor/bin/pint --dirty --format agent
+          git diff -U1
+      - name: Verify migration with cached configuration
+        env:
+          DB_CONNECTION: sqlite
+          DB_DATABASE: /tmp/verify-settings.sqlite
+          APP_ENV: local
+          QUEUE_CONNECTION: sync
+          CACHE_STORE: array
+          SESSION_DRIVER: array
+        run: |
+          cp .env.example .env
+          touch /tmp/verify-settings.sqlite
+          php artisan key:generate
+          printf '\nINTELLIGENCE_MAX_SIGNAL_AGE_PERIODS=4\nINTELLIGENCE_MAX_SIGNAL_AGE_SECONDS=123456\nCOINGECKO_API_KEY=fixture_key_1234\nNEWS_DOWNLOADS=true\n' >> .env
+          php artisan config:cache
+          ! grep -q fixture_key_1234 bootstrap/cache/config.php
+          php artisan migrate --force > /tmp/migrations.log || { tail -40 /tmp/migrations.log; exit 1; }
+          sed -i '/^INTELLIGENCE_/d; /^COINGECKO_API_KEY/d; /^NEWS_DOWNLOADS/d' .env
+          php artisan config:show intelligence.max_signal_age_periods | grep -w 4
+          php artisan config:show intelligence.max_signal_age_seconds | grep 123456
+          php artisan config:clear
+          php artisan config:show intelligence.max_signal_age_seconds | grep 123456
+          php artisan route:list --path=owner/server-settings
+      - name: Targeted tests
+        if: always()
+        env:
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ':memory:'
+        run: vendor/bin/pest tests/Feature/ServerSettingsTest.php tests/Feature/M5SignalFreshnessTest.php tests/Unit/TrustedProxyConfigurationTest.php tests/Feature/OwnerSensitiveActionConfirmationTest.php --compact
   ci:
     runs-on: ubuntu-latest
     environment: Testing

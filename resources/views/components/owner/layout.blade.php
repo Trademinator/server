@@ -5,6 +5,7 @@
             <p class="owner-eyebrow">TRADEMINATOR · SERVER OWNER</p>
             <h1>{{ $title }}</h1>
             @if (Route::has('owner.news'))<a href="{{ route('owner.news') }}">News Intelligence</a>@endif
+            @if (Route::has('owner.server-settings'))<a href="{{ route('owner.server-settings') }}">Server settings</a>@endif
             <p>Global operations and account management · Times in <x-timezone-label /></p>
         </header>
         @if(session('status'))<div class="owner-notice" role="status">{{ session('status') }}</div>@endif
