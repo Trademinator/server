@@ -11,6 +11,7 @@ use App\Domain\Operations\PlatformNode;
 use App\Domain\Operations\PlatformRegistry;
 use App\Domain\Operations\PlatformRelease;
 use App\Domain\Operations\ProviderBudget;
+use App\Domain\Operations\ServerOptions;
 use App\Domain\Operations\TrainingSettings;
 use App\Domain\Operations\WorkerCapacity;
 use App\Domain\Operations\WorkerQueueRoles;
@@ -62,6 +63,10 @@ function m8Cluster(): void
         config([$key => $dir.'/'.$key]);
         File::makeDirectory(config($key));
     }
+    DB::table('platform_settings')->where('id', 1)->update(['server_options' => ServerOptions::seal([
+        'INTELLIGENCE_PATH' => config('intelligence.path'), 'RESEARCH_PATH' => config('research.path'),
+        'ARCHIVE_PATH' => config('archive.root'), 'ARCHIVE_PORTABLE_PATH' => config('archive.portable_root'),
+    ])]);
     // Both simulated nodes share only the test suite's in-memory SQL connection.
     $sql = DB::connection('sqlite');
     DB::extend('m8-test', fn () => $sql);
@@ -116,7 +121,7 @@ it('registers only API and health routes and only local metadata on an API host'
         return $process->mustRun()->getOutput();
     };
     $run('config:cache');
-    $run('migrate', '--force', '--path=database/migrations/2026_12_24_034231_create_platform_settings_table.php', '--path=database/migrations/2026_12_24_160847_add_training_limits_to_platform_settings_table.php', '--path=database/migrations/2026_12_24_161729_add_worker_policy_to_platform_settings_table.php');
+    $run('migrate', '--force', '--path=database/migrations/2026_12_24_034231_create_platform_settings_table.php', '--path=database/migrations/2026_12_24_160847_add_training_limits_to_platform_settings_table.php', '--path=database/migrations/2026_12_24_161729_add_worker_policy_to_platform_settings_table.php', '--path=database/migrations/2026_12_31_230000_move_server_options_to_platform_settings.php');
     $pdo = new PDO('sqlite:'.$dir.'/node.sqlite');
     $pdo->prepare("insert or replace into platform_nodes(hostname,roles,registered_at) values (?,'api',CURRENT_TIMESTAMP)")->execute([app(PlatformNode::class)->hostname()]);
     $run('route:cache');
@@ -498,7 +503,7 @@ it('boots cached Artisan configuration with real Redis and ignores legacy machin
         'INTELLIGENCE_MAX_SECONDS' => '172800', 'INTELLIGENCE_JOB_TIMEOUT' => '15000', 'RESEARCH_DATASET_MAX_SECONDS' => '14400', 'REDIS_QUEUE_RETRY_AFTER' => '720'];
     $run = fn (...$args) => (new Process([PHP_BINARY, '-c', php_ini_loaded_file(), base_path('artisan'), ...$args], base_path(), $env))->mustRun()->getOutput();
     $run('config:cache');
-    $run('migrate', '--force', '--path=database/migrations/2026_12_23_220649_create_worker_queue_roles_table.php', '--path=database/migrations/2026_12_24_034231_create_platform_settings_table.php', '--path=database/migrations/2026_12_24_160847_add_training_limits_to_platform_settings_table.php', '--path=database/migrations/2026_12_24_161729_add_worker_policy_to_platform_settings_table.php');
+    $run('migrate', '--force', '--path=database/migrations/2026_12_23_220649_create_worker_queue_roles_table.php', '--path=database/migrations/2026_12_24_034231_create_platform_settings_table.php', '--path=database/migrations/2026_12_24_160847_add_training_limits_to_platform_settings_table.php', '--path=database/migrations/2026_12_24_161729_add_worker_policy_to_platform_settings_table.php', '--path=database/migrations/2026_12_31_230000_move_server_options_to_platform_settings.php');
     $env['INTELLIGENCE_MAX_SECONDS'] = '86400';
     $env['INTELLIGENCE_JOB_TIMEOUT'] = '90000000';
     $env['RESEARCH_DATASET_MAX_SECONDS'] = '540';

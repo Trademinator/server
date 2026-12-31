@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Operations\ServerOptions;
+
 return [
 
     /*
@@ -54,7 +56,7 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
-    ...(new \App\Domain\Operations\ServerOptions)->branding(),
+    ...(new ServerOptions)->branding(),
 
     /*
     |--------------------------------------------------------------------------

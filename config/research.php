@@ -1,6 +1,8 @@
 <?php
 
-$option ??= new \App\Domain\Operations\ServerOptions;
+use App\Domain\Operations\ServerOptions;
+
+$option ??= new ServerOptions;
 
 return [
     // Private, local/shared filesystem; never expose this directory under public/.

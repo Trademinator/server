@@ -23,7 +23,7 @@ jobs:
         with:
           php-version: '8.4'
           tools: composer:v2
-          extensions: bcmath, pdo_sqlite
+          extensions: bcmath, pdo_sqlite, redis
           coverage: none
       - run: composer install --no-interaction --prefer-dist --no-progress
       - name: Check formatting
@@ -43,22 +43,28 @@ jobs:
           cp .env.example .env
           touch /tmp/verify-settings.sqlite
           php artisan key:generate
-          printf '\nINTELLIGENCE_MAX_SIGNAL_AGE_PERIODS=4\nINTELLIGENCE_MAX_SIGNAL_AGE_SECONDS=123456\nCOINGECKO_API_KEY=fixture_key_1234\nNEWS_DOWNLOADS=true\n' >> .env
+          printf '\nINTELLIGENCE_MAX_SIGNAL_AGE_PERIODS=4\nINTELLIGENCE_MAX_SIGNAL_AGE_SECONDS=123456\nCOINGECKO_API_KEY=fixture_key_1234\nNEWS_DOWNLOADS=true\nQUEUE_READ_BATCH_SIZE=43\n' >> .env
           php artisan config:cache
-          ! grep -q fixture_key_1234 bootstrap/cache/config.php
+          if grep -q fixture_key_1234 bootstrap/cache/config.php; then exit 1; fi
           php artisan migrate --force > /tmp/migrations.log || { tail -40 /tmp/migrations.log; exit 1; }
           sed -i '/^INTELLIGENCE_/d; /^COINGECKO_API_KEY/d; /^NEWS_DOWNLOADS/d' .env
           php artisan config:show intelligence.max_signal_age_periods | grep -w 4
           php artisan config:show intelligence.max_signal_age_seconds | grep 123456
+          php artisan config:show queue_management.read_batch_size | grep -w 43
           php artisan config:clear
           php artisan config:show intelligence.max_signal_age_seconds | grep 123456
           php artisan route:list --path=owner/server-settings
+      - name: Start isolated Redis
+        run: |
+          if ! command -v redis-server; then sudo apt-get update -qq && sudo apt-get install -y redis-server; fi
+          redis-server --port 6397 --bind 127.0.0.1 --daemonize yes
       - name: Targeted tests
         if: always()
         env:
           DB_CONNECTION: sqlite
           DB_DATABASE: ':memory:'
-        run: vendor/bin/pest tests/Feature/ServerSettingsTest.php tests/Feature/M5SignalFreshnessTest.php tests/Unit/TrustedProxyConfigurationTest.php tests/Feature/OwnerSensitiveActionConfirmationTest.php --compact
+          QUEUE_TEST_REDIS_PORT: 6397
+        run: vendor/bin/pest tests/Feature/DistributedPlatformTest.php tests/Feature/ServerSettingsTest.php tests/Feature/M5SignalFreshnessTest.php tests/Unit/TrustedProxyConfigurationTest.php tests/Feature/OwnerSensitiveActionConfirmationTest.php --compact
   ci:
     runs-on: ubuntu-latest
     environment: Testing

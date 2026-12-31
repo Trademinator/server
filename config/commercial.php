@@ -1,6 +1,8 @@
 <?php
 
-$option ??= new \App\Domain\Operations\ServerOptions;
+use App\Domain\Operations\ServerOptions;
+
+$option ??= new ServerOptions;
 
 return [
     'fallback_switch_seconds' => 86400,

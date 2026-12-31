@@ -63,12 +63,17 @@ final class ServerOptions
         return [$config, $fields];
     }
 
-    /** Only the one-time import reads the previous environment, even with config:cache. */
-    public static function legacy(): array
+    /** Migrations run even when config:cache skipped Dotenv during bootstrap. */
+    public static function loadLegacyEnvironment(): void
     {
         if (app()->configurationIsCached()) {
             Dotenv::create(Env::getRepository(), app()->environmentPath(), app()->environmentFile())->safeLoad();
         }
+    }
+
+    public static function legacy(): array
+    {
+        self::loadLegacyEnvironment();
         [, $groups] = self::resolve([]);
         $values = [];
         foreach (array_merge(...array_values($groups)) as $key => $default) {

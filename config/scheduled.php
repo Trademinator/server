@@ -1,8 +1,9 @@
 <?php
 
 use App\Domain\News\CryptoFeeds;
+use App\Domain\Operations\ServerOptions;
 
-$option ??= new \App\Domain\Operations\ServerOptions;
+$option ??= new ServerOptions;
 
 return [
     'authorities' => [...array_keys(CryptoFeeds::STATUS), 'announcements.bybit.com', 'www.icon.foundation', 'bitcoincore.org', 'www.federalreserve.gov', 'www.bls.gov', 'www.bea.gov', 'blog.ethereum.org', 'blog.kraken.com', 'www.binance.com', 'www.coinbase.com', 'www.sec.gov', 'www.bankofcanada.ca', 'bitcoin.org', 'www.bitcoinabc.org', 'ndax.io', 'blog.bitso.com', 'crypto.com'],

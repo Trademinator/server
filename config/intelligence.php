@@ -1,8 +1,9 @@
 <?php
 
 use App\Domain\Intelligence\TrainingRuntime;
+use App\Domain\Operations\ServerOptions;
 
-$option ??= new \App\Domain\Operations\ServerOptions;
+$option ??= new ServerOptions;
 
 $algorithmSeconds = 1800;
 

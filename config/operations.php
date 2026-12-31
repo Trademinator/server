@@ -1,6 +1,8 @@
 <?php
 
-$option ??= new \App\Domain\Operations\ServerOptions;
+use App\Domain\Operations\ServerOptions;
+
+$option ??= new ServerOptions;
 
 $trustedProxies = array_values(array_filter(array_map('trim', explode(',', (string) $option('TRUSTED_PROXIES', '')))));
 $reverseProxySetting = $option('REVERSE_PROXY_ENABLED');
