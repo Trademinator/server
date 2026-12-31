@@ -1,7 +1,6 @@
 @props([
     'stashable' => null,
     'sticky' => null,
-    'overlay' => false,
 ])
 
 @php
@@ -16,16 +15,14 @@ if ($stashable) {
         'max-lg:data-mobile-cloak:hidden [[data-show-stashed-sidebar]_&]:data-mobile-cloak:block',
         'z-20 left-0 fixed! top-0 min-h-dvh max-h-dvh',
         'transition-transform -translate-x-full',
-        '[[data-show-stashed-sidebar]_&]:translate-x-0!',
-        'lg:translate-x-0!' => ! $overlay,
-        'overflow-y-auto invisible [[data-show-stashed-sidebar]_&]:visible' => $overlay,
+        '[[data-show-stashed-sidebar]_&]:translate-x-0! lg:translate-x-0!',
     ]);
 }
 @endphp
 
 <?php if($stashable) : ?>
 <div
-    @class(['z-10 fixed inset-0 bg-black/10 hidden [[data-show-stashed-sidebar]_&]:block', 'lg:[[data-show-stashed-sidebar]_&]:hidden' => ! $overlay])
+    class="z-10 fixed inset-0 bg-black/10 hidden [[data-show-stashed-sidebar]_&]:block lg:[[data-show-stashed-sidebar]_&]:hidden"
     x-init="" x-on:click="document.body.removeAttribute('data-show-stashed-sidebar')"
 ></div>
 <?php endif; ?>

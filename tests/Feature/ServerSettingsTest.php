@@ -130,6 +130,25 @@ it('bootstraps only a first verified owner and never replaces an existing one', 
     expect($owner->isOwner())->toBeTrue();
 });
 
+it('puts settings and news in the owner menu only and keeps personal settings separate', function () {
+    $owner = serverSettingsOwner();
+    $this->actingAs(User::factory()->create())->get('/settings/profile')->assertOk()
+        ->assertDontSee(route('owner.server-settings'))->assertDontSee(route('owner.news'));
+
+    $html = $this->actingAs($owner)->get('/owner')->assertOk()->getContent();
+    $document = new DOMDocument;
+    $document->loadHTML($html, LIBXML_NOERROR);
+    $xpath = new DOMXPath($document);
+    expect($xpath->query('//header[@class="owner-hero"]//a'))->toHaveCount(0)
+        ->and($xpath->query('//a[@href="/settings/profile"]'))->not->toHaveCount(0);
+
+    foreach (['owner.server-settings' => 'Settings', 'owner.news' => 'News Intelligence'] as $route => $label) {
+        $links = $xpath->query('//a[@href="'.route($route).'"]');
+        expect($links)->toHaveCount(1)->and(trim($links->item(0)->textContent))->toBe($label)
+            ->and($links->item(0)->hasAttribute('aria-current'))->toBeTrue();
+    }
+});
+
 it('distinguishes actual changes from equal imported overrides and renders every individual reset', function () {
     $owner = serverSettingsOwner();
     $values = [
@@ -146,7 +165,19 @@ it('distinguishes actual changes from equal imported overrides and renders every
         ->assertSee('Signal lifetime in candles')->assertSee('Signal lifetime in seconds')
         ->assertSee('Imported value outside the allowed range')->assertDontSee('private-token');
     expect(substr_count($response->getContent(), '>Reset to default</button>'))->toBe(111)
-        ->and(substr_count($response->getContent(), 'settings-card is-changed'))->toBe(4);
+        ->and(substr_count($response->getContent(), 'settings-row is-changed'))->toBe(4);
+
+    $document = new DOMDocument;
+    $document->loadHTML($response->getContent(), LIBXML_NOERROR);
+    $xpath = new DOMXPath($document);
+    expect($xpath->query('//a[@aria-current="page" and @href="'.route('owner.server-settings').'"]'))->toHaveCount(1)
+        ->and($xpath->query('//table/tbody/tr[@data-search]'))->toHaveCount(111)
+        ->and($xpath->query('//tr[@data-search]//button[@type="submit" and @form]'))->toHaveCount(222)
+        ->and($xpath->query('//form[@id="edit-INTELLIGENCE_MAX_SIGNAL_AGE_PERIODS"]//input[@type="range" and @min="1" and @max="5" and not(@name)]'))->toHaveCount(1)
+        ->and($xpath->query('//input[@id="setting-INTELLIGENCE_MAX_SIGNAL_AGE_SECONDS" and @value="2678400" and @type="number"]'))->toHaveCount(1)
+        ->and($xpath->query('//input[@id="setting-APP_REPOSITORY_URL" and @type="url"]'))->toHaveCount(1)
+        ->and($xpath->query('//input[@id="setting-COINGECKO_API_KEY" and @type="password" and @value=""]'))->toHaveCount(1);
+
     $this->put('/owner/server-settings', serverSettingsInput('INTELLIGENCE_MAX_SIGNAL_AGE_SECONDS', '2678400', 'reset'))
         ->assertSessionHasNoErrors();
     unset($values['INTELLIGENCE_MAX_SIGNAL_AGE_SECONDS']);
