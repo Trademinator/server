@@ -13,7 +13,7 @@
         <div class="owner-panel">
             <div class="owner-filters settings-tools">
                 <label>Find a setting
-                    <input type="search" x-model.debounce.150ms="term" placeholder="Search names, descriptions or keys">
+                    <input type="search" x-model.debounce.150ms="term" placeholder="Name, description or key">
                 </label>
                 <label>Purpose
                     <select x-model="category">
@@ -26,7 +26,7 @@
                 <button type="button" class="settings-filter" :aria-pressed="changed" @click="changed = !changed">Changed only · {{ $changedCount }} of {{ $total }}</button>
                 <button type="button" class="settings-secondary" @click="term = ''; changed = false; category = ''">Clear filters</button>
             </div>
-            <p class="owner-muted">Save or reset one setting at a time. After changes, restart long-running workers and run the platform release checks. Manage worker and training limits in <a href="{{ route('owner.queue-backlog') }}">Queue backlog</a>.</p>
+            <p class="owner-muted">After changes, restart long-running workers and run the platform release checks. Set worker and training limits in <a href="{{ route('owner.queue-backlog') }}">Queue backlog</a>.</p>
         </div>
         <p class="owner-panel" role="status" style="display:none" x-show="!hasMatches($root)">No settings match these filters.</p>
 

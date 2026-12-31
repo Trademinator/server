@@ -1,7 +1,8 @@
 .owner-page.owner-settings { width: 100%; max-width: none; min-width: 0; }
 .settings-workspace { margin-top: 18px; }
-.settings-tools label { flex: 1 1 16rem; min-width: 0; }
+.settings-tools label { flex: 1 1 14rem; min-width: 0; }
 .settings-tools label:first-child { flex-grow: 2; }
+.settings-tools button { font-size: .875rem; padding: 10px 12px; }
 .settings-tools :is(input, select), .settings-row :is(input, select) { width: 100%; }
 .settings-workspace button.settings-secondary,
 .settings-filter[aria-pressed="false"] { background: transparent; color: inherit; border: 1px solid #91a0b4; }
@@ -12,14 +13,14 @@
 .settings-table { table-layout: fixed; }
 .settings-table .settings-value { width: 29%; }
 .settings-table .settings-default { width: 14%; }
-.settings-table .settings-controls { width: 14rem; }
+.settings-table .settings-controls { width: 15.5rem; }
 .settings-table td { vertical-align: middle; overflow-wrap: anywhere; }
 .settings-table label { font-size: .95rem; margin-bottom: 3px; }
 .settings-row { scroll-margin-top: 1rem; }
 .settings-row :is(input, select) { margin-top: 0; }
 .settings-row input[type="range"] { padding: 0; margin-top: 6px; cursor: pointer; accent-color: #2875d0; }
 .settings-row .owner-actions { margin: 0; gap: 8px; }
-.settings-row button { font-size: .85rem; padding: 8px 12px; }
+.settings-row button { font-size: .85rem; padding: 8px 10px; }
 .settings-row.is-changed { background: #fff7e4; box-shadow: inset 4px 0 #d68b14; }
 .dark .settings-row.is-changed { background: #302b24; }
 .settings-row .owner-warning { background: #ffe6ad; color: #714300; }
@@ -27,6 +28,10 @@
 .settings-row .owner-badge { margin-left: 4px; padding-block: 1px; }
 .settings-default-label { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 
+@media (max-width: 40rem) {
+    .settings-tools button { flex: 1 1 auto; }
+    .settings-row button { padding-inline: 7px; font-size: .8125rem; }
+}
 @container (max-width: 51rem) {
     .settings-table, .settings-table tbody { display: block; }
     .settings-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }

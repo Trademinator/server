@@ -48,13 +48,15 @@ jobs:
           vendor/bin/pest tests/Feature/ServerSettingsTest.php --filter='distinguishes actual changes'
           python3 - <<'PY'
           from pathlib import Path
-          from base64 import b64encode
+          import json
           page=Path('/tmp/server-view.html').read_text()
-          css=''.join(p.read_text() for p in Path('public/build/assets').glob('*.css'))
-          js=b64encode(Path('node_modules/alpinejs/dist/cdn.min.js').read_bytes()).decode()
-          setup="""<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src data: 'unsafe-inline' 'unsafe-eval';"><style>"""+css+"""</style><script defer src="data:text/javascript;base64,"""+js+'"></script>'
+          manifest=json.loads(Path('public/build/manifest.json').read_text())
+          css=manifest['resources/css/app.css']['file']
+          js=manifest['resources/js/app.js']['file']
+          setup=f'<link rel="stylesheet" href="/build/{css}"><script type="module" src="/build/{js}"></script>'
           Path('/tmp/ui.html').write_text(page.replace('<head>','<head>'+setup))
           PY
+          export UI_BUILD="$PWD/public/build"
           npm install --prefix /tmp/settings-browser --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
           cd /tmp/settings-browser
           node <<'JS'
@@ -64,14 +66,21 @@ jobs:
             const browser=await chromium.launch({executablePath:process.env.CHROME_BIN || '/usr/bin/google-chrome',headless:true});
             const page=await browser.newPage();
             page.on('pageerror',err=>{ failures++; console.error(err.message.slice(0,180)) });
-            page.setDefaultTimeout(3000);
+            page.setDefaultTimeout(4500);
+            await page.route('**/*',route=>{
+              const url=new URL(route.request().url());
+              if(url.origin!=='https://owner.test') return route.abort();
+              if(url.pathname==='/owner/server-settings') return route.fulfill({path:'/tmp/ui.html',contentType:'text/html; charset=utf-8'});
+              if(/^\/build\/assets\/[A-Za-z0-9_.-]+$/.test(url.pathname)) return route.fulfill({path:process.env.UI_BUILD+url.pathname.slice(6)});
+              return route.abort();
+            });
             let failures=0;
             for (const width of [1440,360,390,768,1024,1280,1920,2560,320]) {
               try {
                 await page.setViewportSize({width,height:950});
-                await page.goto('file:///tmp/ui.html');
-                await page.waitForFunction(()=>window.Alpine && document.querySelector('.settings-workspace')._x_dataStack);
-                if(width===1280||width===390) await page.evaluate(()=>document.documentElement.classList.remove('dark'));
+                await page.goto('https://owner.test/owner/server-settings');
+                await page.waitForFunction(()=>document.querySelector('.settings-workspace')._x_dataStack);
+                await page.evaluate(dark=>window.setAppearance(dark?'dark':'light'),width===1440||width===390);
                 const metrics=await page.evaluate(()=>({
                   count:document.querySelectorAll('tr.settings-row').length,
                   width:innerWidth, workspace:document.querySelector('.settings-workspace').offsetWidth,
@@ -85,7 +94,7 @@ jobs:
                 console.log('LAYOUT',JSON.stringify(metrics));
                 if ([360,1280,1440].includes(width)) {
                   const region=await page.locator('.owner-settings').boundingBox();
-                  const jpg=await page.screenshot({type:'jpeg',quality:70,clip:{x:region.x,y:region.y,width:region.width,height:950-region.y}});
+                  const jpg=await page.screenshot({type:'jpeg',quality:70,clip:{x:region.x,y:region.y,width:region.width,height:1024}});
                   for (const chunk of jpg.toString('base64').match(/.{1,5800}/g)) console.log('SCREEN'+width+' '+chunk);
                 }
                 assert.equal(metrics.overflow,0);
@@ -96,6 +105,7 @@ jobs:
                 assert.ok(metrics.row>=metrics.workspace-45);
                 assert.equal(metrics.nav>=0,width>=1024);
                 assert.ok(metrics.news<=256);
+                if (width>=1280) assert.equal(await page.locator('.settings-row .owner-actions').first().evaluate(div=>div.children[0].offsetTop===div.children[1].offsetTop),true);
                 const wait=async n=>page.waitForFunction(n=>[...document.querySelectorAll('.settings-row')].filter(el=>el.offsetWidth).length===n,n);
                 await wait(111);
                 await page.click('.settings-filter');
