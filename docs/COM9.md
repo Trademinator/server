@@ -15,6 +15,12 @@ The informational site can display the public package catalogue. Authentication,
 5. Renew online eligible markets in priority order. Already purchased time survives a zero wallet balance. After expiry the free fallback retains paper access. Stop or explicit shutdown disables renewals. Missing presence reaches the default offline boundary at 3,600 seconds. Returning later cannot create charges for missed hours.
 6. A delayed renewal can preserve a verified continuous start for up to 60 seconds. Record actual execution separately. The [three-second permission rule](API.md#commercial-session-and-ownership) is much shorter. Neither allows an override of commercial restrictions.
 
+## Voluntary refunds
+
+One free paper market is available for evaluation. Only confirmed payment fraud qualifies for a voluntary refund. An owner must verify the purchase, document the evidence or case reference and explicitly confirm fraud in Billing. Never include payment credentials. A duplicate charge report requires investigation and reconciliation. A dispute outcome does not authorize refunds of other purchases.
+
+Restart commercial queue workers when deploying this policy. Unsubmitted legacy requests move to review. Check the provider record before taking any further action, especially after a timeout. Requests with provider references continue to be tracked. Mandatory reversals, credit notes and credit adjustments still follow verified provider records. Retain previously accepted disclosures when reviewing earlier purchases.
+
 ## Monitoring and recovery
 
 Run Laravel scheduling every minute and supervise the dedicated `commercial` queue. Keep Redis private to the Server. The SQL ledger and policy revision remain authoritative. A commercial restriction invalidates previous cached authority. When permission cannot be determined, withhold actionable intelligence.
