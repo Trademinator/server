@@ -1013,7 +1013,7 @@ Same-cohort history provides a two-attempt comparison for matching completed fai
 
 ## trademinator:signal
 
-Signature: `trademinator:signal {exchange} {symbol} {period} {--raw : Compute a raw, unfiltered Action proposal without advancing signal memory} {--recorded : Read the latest recorded Server observation without running inference}`
+Signature: `trademinator:signal {exchange} {symbol} {period} {--raw : Compute a raw, unfiltered Action proposal without advancing signal memory} {--recorded : Read the latest recorded Server observation without running inference} {--expiry-at= : Explain current expiry limits for a recorded decision in Unix milliseconds (period may be auto)}`
 
 Description: Explain the recorded Server signal, or explicitly inspect a raw Action proposal
 
@@ -1024,10 +1024,14 @@ With signal memory enabled, the command reads the latest recorded observation by
 | `exchange` | Required | Configured CCXT exchange ID, for example `bitso` or `kraken`; not an exchange UUID. |
 | `symbol` | Required | Exact exchange pair, for example `ATOM/USD`. Preserve its case and quote it in the shell. |
 | `period` | Required | Supported candle timeframe, for example `15m` or `1h`. `1m` and `1M` are different. |
+| `--expiry-at` | Optional | Decision time in Unix milliseconds. Use `auto` for the period to inspect every matching journal entry, including earlier feed periods. |
 
 ```bash
 php artisan trademinator:signal bitso 'ATOM/USD' 15m
+php artisan trademinator:signal bitso 'ATOM/USD' auto --expiry-at=1798696800000
 ```
+
+Expiry inspection reads the journal without running inference. Match the model ID and recorded period before comparing timestamps. The report recalculates expiry under the current CLI settings and under the defaults of two candles and 86,400 seconds. The earlier limit wins. The journal does not store the web process configuration in effect when it served a signal.
 
 Implementation: [`PredictMarketIntelligence.php`](../app/Console/Commands/PredictMarketIntelligence.php).
 

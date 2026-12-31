@@ -9,6 +9,7 @@ use App\Models\MarketFeed;
 use App\Models\MarketSignal;
 use App\Models\MarketSubscription;
 use App\Models\User;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -82,6 +83,49 @@ it('publishes expiry and freshness even for stale coarse-period intelligence', f
         ->assertJsonPath('market.signal.action', 'buy');
     expect($response->json('market.signal.expires_at_ms'))->toBeLessThan(now()->getTimestampMs());
     expect($response->json('market.signal'))->not->toHaveKeys(['eligible', 'sizing', 'quote_balance', 'base_balance']);
+});
+
+it('explains a recorded expiry using the same effective limits as the live API', function (int $periods, int $seconds, int $lifetime) {
+    $this->freezeTime();
+    config(['intelligence.max_signal_age_periods' => $periods, 'intelligence.max_signal_age_seconds' => $seconds]);
+    $decision = now()->subHour()->getTimestampMs();
+    [$secret, $subscription, $signal] = f6Market(User::factory()->create(), '1d', $decision);
+    $expected = $decision + $lifetime * 1000;
+
+    $this->withToken($secret)->getJson('/api/v1/client/markets/'.$subscription->getKey())
+        ->assertOk()->assertJsonPath('market.signal.expires_at_ms', $expected);
+
+    $subscription->market->feed->update(['selected_period' => '4h']);
+    $status = Artisan::call('trademinator:signal', [
+        'exchange' => 'kraken', 'symbol' => 'BTC/USD', 'period' => 'auto', '--expiry-at' => (string) $decision,
+    ]);
+    expect($status)->toBe(0);
+    $report = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
+    expect($report['selected_period_now'])->toBe('4h')
+        ->and($report['max_signal_age_seconds'])->toBe($seconds)
+        ->and($report['max_signal_age_periods'])->toBe($periods)
+        ->and($report['observations'])->toHaveCount(1)
+        ->and($report['observations'][0])->toMatchArray([
+            'signal_id' => $signal->getKey(), 'model_id' => $signal->model_id, 'period' => '1d',
+            'recalculated_expires_at_ms' => $expected, 'lifetime_seconds' => $lifetime,
+            'default_expires_at_ms' => $decision + 86400000,
+        ]);
+    $this->assertDatabaseCount('market_signals', 1);
+})->with([
+    'default wall clock cap' => [2, 86400, 86400],
+    'long clock alone still respects two candles' => [2, 2678400, 172800],
+    'both windows allow 31 days' => [31, 2678400, 2678400],
+]);
+
+it('refuses raw inference, invalid timestamps and missing history during expiry inspection', function () {
+    $this->freezeTime();
+    $decision = now()->subHour()->getTimestampMs();
+    f6Market(User::factory()->create(), '1d', $decision);
+    $args = ['exchange' => 'kraken', 'symbol' => 'BTC/USD', 'period' => 'auto'];
+    foreach ([['--raw' => true, '--expiry-at' => (string) $decision], ['--expiry-at' => 'bad'], ['--expiry-at' => (string) ($decision + 1)]] as $options) {
+        expect(Artisan::call('trademinator:signal', $args + $options))->toBe(1);
+    }
+    $this->assertDatabaseCount('market_signals', 1);
 });
 
 it('exposes independent scoring without execution state', function () {
