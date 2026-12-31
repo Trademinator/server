@@ -6,6 +6,7 @@ use App\Domain\Intelligence\MarketIntelligence;
 use App\Domain\Intelligence\SignalFreshness;
 use App\Domain\MarketData\CandleTimeframe;
 use App\Models\Market;
+use App\Models\MarketSignal;
 use Illuminate\Console\Command;
 use RuntimeException;
 use Throwable;
@@ -14,13 +15,23 @@ final class PredictMarketIntelligence extends Command
 {
     protected $signature = 'trademinator:signal {exchange} {symbol} {period}
         {--raw : Compute a raw, unfiltered Action proposal without advancing signal memory}
-        {--recorded : Read the latest recorded Server observation without running inference}';
+        {--recorded : Read the latest recorded Server observation without running inference}
+        {--expiry-at= : Explain current expiry limits for a recorded decision in Unix milliseconds (period may be auto)}';
 
     protected $description = 'Explain the recorded Server signal, or explicitly inspect a raw Action proposal';
 
     public function handle(MarketIntelligence $intelligence): int
     {
         try {
+            if ($this->option('expiry-at') !== null) {
+                if ($this->option('raw')) {
+                    throw new RuntimeException('Expiry inspection only supports recorded signals.');
+                }
+                $report = $this->expiryReport((string) $this->option('expiry-at'));
+                $this->line(json_encode($report, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT));
+
+                return self::SUCCESS;
+            }
             (new CandleTimeframe)->next(0, $this->argument('period'));
             if ($this->option('raw') && $this->option('recorded')) {
                 throw new RuntimeException('Choose --raw or --recorded, not both.');
@@ -36,6 +47,55 @@ final class PredictMarketIntelligence extends Command
 
             return self::FAILURE;
         }
+    }
+
+    /** Recalculate from the journal with today's settings. Historical configuration is not stored on a signal. */
+    private function expiryReport(string $timestamp): array
+    {
+        $decision = filter_var($timestamp, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($decision === false) {
+            throw new RuntimeException('Supply a positive decision timestamp in Unix milliseconds.');
+        }
+        $period = $this->argument('period');
+        if ($period !== 'auto') {
+            (new CandleTimeframe)->next(0, $period);
+        }
+        $market = Market::query()->with('feed')
+            ->where('symbol', $this->argument('symbol'))
+            ->whereHas('exchange', fn ($query) => $query->where('class', $this->argument('exchange')))->firstOrFail();
+        $records = MarketSignal::query()->where('market_id', $market->getKey())
+            ->where('decision_at_ms', $decision)
+            ->when($period !== 'auto', fn ($query) => $query->where('period', $period))
+            ->orderByDesc('recorded_at_ms')->orderByDesc('market_signal_id')
+            ->get(['market_signal_id', 'period', 'model_id', 'recorded_at_ms']);
+        if ($records->isEmpty()) {
+            throw new RuntimeException('No recorded signal matches this market, period and decision timestamp.');
+        }
+
+        $freshness = app(SignalFreshness::class);
+        $results = [];
+        foreach ($records as $record) {
+            $expiry = $freshness->expiresAt($decision, $record->period);
+            $results[] = [
+                'signal_id' => $record->getKey(),
+                'model_id' => $record->model_id,
+                'recorded_at_ms' => $record->recorded_at_ms,
+                'period' => $record->period,
+                'recalculated_expires_at_ms' => $expiry,
+                'lifetime_seconds' => $expiry === null ? null : intdiv($expiry - $decision, 1000),
+                'default_expires_at_ms' => $freshness->expiresAt($decision, $record->period, 2, 86400),
+            ];
+        }
+
+        return [
+            'read_only' => true,
+            'decision_at_ms' => $decision,
+            'selected_period_now' => $market->feed?->selected_period,
+            'configuration_cached' => app()->configurationIsCached(),
+            'max_signal_age_periods' => (int) config('intelligence.max_signal_age_periods'),
+            'max_signal_age_seconds' => (int) config('intelligence.max_signal_age_seconds'),
+            'observations' => $results,
+        ];
     }
 
     private function recordedSignal(): array
