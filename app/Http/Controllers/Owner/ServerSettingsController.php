@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Owner;
 
 use App\Domain\Operations\PlatformRegistry;
+use App\Domain\Operations\ServerOptionLabels;
 use App\Domain\Operations\ServerOptionRules;
 use App\Domain\Operations\ServerOptions;
 use App\Http\Controllers\Controller;
@@ -18,21 +19,30 @@ final class ServerSettingsController extends Controller
         $state = $registry->snapshot(true);
         $saved = ServerOptions::open($state['server_options']);
         [, $groups] = ServerOptions::resolve([]);
+        $defaults = array_merge(...array_values($groups));
         $sections = [];
-        foreach ($groups as $group => $fields) {
-            foreach ($fields as $key => $default) {
-                if ($key === 'NEWS_BASELINE' && isset($state['policy']['news_baseline'])) {
-                    continue;
-                }
+        $changedCount = 0;
+        if (isset($state['policy']['news_baseline'])) {
+            $saved['NEWS_BASELINE'] = $state['policy']['news_baseline']['enabled'];
+        }
+        foreach (ServerOptionLabels::SECTIONS as $group => $fields) {
+            foreach ($fields as $key => [$label, $description]) {
+                $default = $defaults[$key];
                 $private = in_array($key, ServerOptions::PRIVATE_FIELDS, true);
                 $overridden = array_key_exists($key, $saved);
                 $current = $overridden ? $saved[$key] : $default;
                 $bounds = ServerOptionRules::bounds($key, $default);
+                $choice = $this->display($key, $current);
+                $baseline = $this->display($key, $default);
+                $changed = $bounds && is_numeric($current) ? (float) $default !== (float) $current : $choice !== $baseline;
+                $changedCount += (int) $changed;
                 $sections[$group][$key] = [
-                    'label' => str($key)->replace('_', ' ')->lower()->ucfirst(),
-                    'default' => $this->display($key, $default),
+                    'label' => $label,
+                    'description' => $description,
+                    'changed' => $changed,
+                    'default' => $baseline,
                     'saved' => $overridden,
-                    'value' => $private ? '' : $this->display($key, $current),
+                    'value' => $private ? '' : $choice,
                     'private' => $private,
                     'choices' => ServerOptionRules::choices($key, $default),
                     'bounds' => $bounds,
@@ -43,11 +53,14 @@ final class ServerSettingsController extends Controller
             }
         }
 
-        return view('owner.server-settings', ['sections' => $sections, 'revision' => $state['revision']]);
+        return view('owner.server-settings', ['sections' => $sections, 'revision' => $state['revision'], 'changedCount' => $changedCount, 'total' => count($defaults)]);
     }
 
     private function display(string $key, mixed $value): string
     {
+        if ($key === 'REVERSE_PROXY_ENABLED' && $value !== null) {
+            return filter_var($value, FILTER_VALIDATE_BOOL) ? 'true' : 'false';
+        }
         if ($key === 'ACTION_SYSLOG_FACILITY' && $value === LOG_LOCAL0) {
             return 'local0';
         }
@@ -68,6 +81,6 @@ final class ServerSettingsController extends Controller
             return to_route('owner.server-settings')->withErrors($e->errors())->with('editing', $key);
         }
 
-        return to_route('owner.server-settings')->with('editing', $key)->with('status', 'Saved '.$key.'. Restart long-running workers and run the usual platform release checks.');
+        return to_route('owner.server-settings')->withFragment('option-'.$key)->with('editing', $key)->with('status', 'Saved '.$key.'. Restart long-running workers and run the usual platform release checks.');
     }
 }

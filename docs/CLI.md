@@ -699,6 +699,16 @@ php artisan trademinator:backtest DATASET_UUID --strategy=trend --train=500 --te
 
 Implementation: [`BacktestResearchDataset.php`](../app/Console/Commands/BacktestResearchDataset.php).
 
+## trademinator:owner-init
+
+Signature: `trademinator:owner-init {user-uuid}`
+
+Description: Set the first verified Server owner on an installation without owners
+
+On a new installation, supply the UUID of an active user with verified email. This command refuses to replace an existing owner. Manage additional owners under **Owner → Server settings**.
+
+For an upgrade, retain a private backup of the database and environment. Compare node overrides first, especially storage paths and trusted proxies. Migrate once on the authoritative host with its existing environment and shared Laravel key. The migration imports explicit Trademinator overrides even when configuration is cached. Existing worker policies and training budgets retain precedence. Rebuild configuration caches, synchronize all nodes, publish the release, check each node and restart long-running processes. Verify owner access and effective settings before retiring old variables. A rollback needs the retained environment and the previous code.
+
 ## trademinator:outcome-audit
 
 Signature: `trademinator:outcome-audit {exchange} {symbol} {period} {--dataset= : Current semantic dataset; defaults to the published model dataset} {--k= : Fixed K for all research comparisons; defaults to the published Outcome K} {--timeout=3600 : Read-only research budget in seconds}`
@@ -1010,6 +1020,14 @@ Each paper account starts with 10,000 quote units, the frozen taker fee and conf
 The verified server owner can open /owner/tournaments (Owner → Tournaments). The default view lists the newest fair attempt per market/candle period, with independent Outcome and Action confirmed leaders; Run history retains all attempts, including legacy snapshots. Filter by market, cohort digest, status, evaluator or search. Open an attempt to inspect frozen sample/target splits, validation-only ranking, chosen and explored parameter variants, holdout gates, fitted-artifact pointer, historical incumbent evidence and paginated distributed step/worker history. Active run progress updates every 20 seconds while visible; refresh the full page after completion.
 
 Same-cohort history provides a two-attempt comparison for matching completed fair evaluation contracts. Other cohorts/evaluators/runtimes are not ranked together. Legacy projections and unpaired legacy shadows have separate views. Shadow sessions link to the original run and display the independently scored paired evidence, capture completeness and paper costs/returns/drawdown, without claiming production approval. Session detail and observation pages use bounded verified reads. Raw estimator bytes and lock tokens remain private. The UI has no write or promotion operations; use the existing CLI commands for explicit research dispatch, session publication or stopping. M5.4.7 governs production qualification. The leaderboard and run detail display current target-local shadow planning indicators: no confirmed challenger, retain ready incumbent (no additional comparison), pending/unverified evidence, replacement needs qualification, or an existing active session (no duplicate). The indicator is advisory, not proof that a newly fitted candidate or changed policy is approved. Weekly automatic tournament/qualification orchestration and verified prospective evidence reuse are specified in M5.4.7; manual publication and running sessions are unchanged.
+
+## trademinator:storage-audit
+
+Signature: `trademinator:storage-audit {--limit=1000}`
+
+Description: Read-only table sizes, disk headroom and bounded orphan checks
+
+Use the optional limit to bound the number of rows checked for orphaned data.
 
 ## trademinator:signal
 

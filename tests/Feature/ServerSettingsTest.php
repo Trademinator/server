@@ -2,6 +2,7 @@
 
 use App\Domain\Operations\PlatformRegistry;
 use App\Domain\Operations\ServerOptionEditor;
+use App\Domain\Operations\ServerOptionLabels;
 use App\Domain\Operations\ServerOptionRules;
 use App\Domain\Operations\ServerOptions;
 use App\Models\User;
@@ -26,6 +27,13 @@ function serverSettingsInput(string $key, mixed $value, string $operation = 'sav
 it('projects every Server default through its original config without changing Laravel', function () {
     [$config, $fields] = ServerOptions::resolve([]);
     $defaults = array_merge(...array_values($fields));
+    $labels = array_merge(...array_values(ServerOptionLabels::SECTIONS));
+    expect(array_diff_key($defaults, $labels))->toBeEmpty()
+        ->and(array_diff_key($labels, $defaults))->toBeEmpty()
+        ->and(array_sum(array_map('count', ServerOptionLabels::SECTIONS)))->toBe(count($defaults));
+    foreach ($labels as [$name, $help]) {
+        expect($name)->not->toBeEmpty()->and($help)->not->toBeEmpty();
+    }
     expect($defaults)->toHaveCount(111)->not->toHaveKeys(['APP_KEY', 'DB_PASSWORD', 'QUEUE_CONNECTION', 'MAIL_MAILER', 'INTELLIGENCE_JOB_TIMEOUT'])
         ->and($config['intelligence']['max_signal_age_periods'])->toBe(2)
         ->and($config['intelligence']['max_signal_age_seconds'])->toBe(86400);
@@ -80,7 +88,7 @@ it('rejects malformed, out-of-range, inconsistent or privileged edits atomically
     $this->put('/owner/server-settings', serverSettingsInput($key, $value))->assertSessionHasErrors()->assertSessionMissing('_old_input');
     expect(DB::table('platform_settings')->first())->toEqual($before);
 })->with([
-    ['APP_KEY', 'test'], ['DB_HOST', 'invalid'], ['OWNER_UUID', (string) Str::uuid()],
+    ['NEWS_BASELINE', 'true'], ['APP_KEY', 'test'], ['DB_HOST', 'invalid'], ['OWNER_UUID', (string) Str::uuid()],
     ['INTELLIGENCE_MAX_SIGNAL_AGE_PERIODS', '60'], ['INTELLIGENCE_MAX_SIGNAL_AGE_SECONDS', '2678400'],
     ['INTELLIGENCE_MAX_SIGNAL_AGE_PERIODS', '2.5'], ['INTELLIGENCE_MAX_SIGNAL_AGE_PERIODS', '2e0'],
     ['INTELLIGENCE_MAX_SIGNAL_AGE_PERIODS', '0'], ['CANDLE_PERIOD_QUALITY_THRESHOLD', '1.01'],
@@ -100,7 +108,7 @@ it('permits boundaries, decimal quotes and valid cross-field changes', function 
         'CLIENT_PAPER_INITIAL_QUOTE' => '100.000000000000000000000001', 'COINGECKO_ENABLED' => 'false',
         'TRUSTED_PROXIES' => '10.0.0.1/24, 2001:db8::1', 'REVERSE_PROXY_ENABLED' => 'true',
         'GDELT_HTTP_CONNECT_TIMEOUT' => '30', 'CANDLE_PERIOD_SHORTER_REENTRY_FLAT_RATIO' => '0.1'] as $key => $value) {
-        $settings = ServerOptionEditor::change($settings, $key, $value, false, $actor, []);
+        $settings = ServerOptionEditor::change($settings, $key, $value, false, $actor);
     }
     expect($settings['INTELLIGENCE_MAX_SIGNAL_AGE_PERIODS'])->toBe(1)
         ->and($settings['COINGECKO_ENABLED'])->toBeFalse()
@@ -109,7 +117,7 @@ it('permits boundaries, decimal quotes and valid cross-field changes', function 
 
 it('blocks removing the last owner through a reset', function () {
     $actor = (string) Str::uuid();
-    ServerOptionEditor::change(['OWNER_UUID' => $actor], 'OWNER_UUID', null, true, $actor, []);
+    ServerOptionEditor::change(['OWNER_UUID' => $actor], 'OWNER_UUID', null, true, $actor);
 })->throws(ValidationException::class);
 
 it('bootstraps only a first verified owner and never replaces an existing one', function () {
@@ -120,4 +128,33 @@ it('bootstraps only a first verified owner and never replaces an existing one', 
     $this->artisan('trademinator:owner-init', ['user-uuid' => $invalid->user_id])->assertFailed();
     app(PlatformRegistry::class)->load();
     expect($owner->isOwner())->toBeTrue();
+});
+
+it('distinguishes actual changes from equal imported overrides and renders every individual reset', function () {
+    $owner = serverSettingsOwner();
+    $values = [
+        'OWNER_UUID' => $owner->user_id,
+        'INTELLIGENCE_MAX_SIGNAL_AGE_PERIODS' => '2',
+        'INTELLIGENCE_MAX_SIGNAL_AGE_SECONDS' => '2678400',
+        'CANDLE_PERIOD_MAX_TRUE_FLAT_RATIO' => '0.10',
+        'SCHEDULED_ETH_RPC' => 'https://example.test/private-token',
+        'COINGECKO_API_KEY' => 'private-token',
+    ];
+    DB::table('platform_settings')->where('id', 1)->update(['server_options' => ServerOptions::seal($values)]);
+    $response = $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+        ->get('/owner/server-settings')->assertOk()->assertSee('owner-settings')->assertSee('Changed only · 4 of 111')
+        ->assertSee('Signal lifetime in candles')->assertSee('Signal lifetime in seconds')
+        ->assertSee('Imported value outside the allowed range')->assertDontSee('private-token');
+    expect(substr_count($response->getContent(), '>Reset to default</button>'))->toBe(111)
+        ->and(substr_count($response->getContent(), 'settings-card is-changed'))->toBe(4);
+    $this->put('/owner/server-settings', serverSettingsInput('INTELLIGENCE_MAX_SIGNAL_AGE_SECONDS', '2678400', 'reset'))
+        ->assertSessionHasNoErrors();
+    unset($values['INTELLIGENCE_MAX_SIGNAL_AGE_SECONDS']);
+    expect(ServerOptions::open(DB::table('platform_settings')->value('server_options')))->toBe($values);
+});
+
+it('rejects writes from an owner removed since the last request', function () {
+    $this->actingAs(serverSettingsOwner())->withSession(['auth.password_confirmed_at' => time()]);
+    DB::table('platform_settings')->where('id', 1)->update(['server_options' => ServerOptions::seal([])]);
+    $this->put('/owner/server-settings', serverSettingsInput('NEWS_DOWNLOADS', 'true'))->assertForbidden();
 });

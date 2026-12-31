@@ -159,8 +159,7 @@ final class PlatformRegistry
             $row = DB::table('platform_settings')->lockForUpdate()->find(1);
             abort_unless((int) $row->revision === $revision, 409, 'Reload the settings before saving.');
             $before = ServerOptions::open($row->server_options);
-            $policy = json_decode($row->worker_policy, true, flags: JSON_THROW_ON_ERROR);
-            $after = ServerOptionEditor::change($before, $key, $value, $reset, $actor, $policy);
+            $after = ServerOptionEditor::change($before, $key, $value, $reset, $actor);
 
             if ($before === $after) {
                 return;

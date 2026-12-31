@@ -66,6 +66,8 @@ function m8Cluster(): void
     DB::table('platform_settings')->where('id', 1)->update(['server_options' => ServerOptions::seal([
         'INTELLIGENCE_PATH' => config('intelligence.path'), 'RESEARCH_PATH' => config('research.path'),
         'ARCHIVE_PATH' => config('archive.root'), 'ARCHIVE_PORTABLE_PATH' => config('archive.portable_root'),
+        'HUMAN_TREND_TRAINING_ENABLED' => config('human_training.trend_enabled'),
+        'INTELLIGENCE_COINGECKO_INSIGHT_ENABLED' => config('intelligence.coingecko_insight.enabled'),
     ])]);
     // Both simulated nodes share only the test suite's in-memory SQL connection.
     $sql = DB::connection('sqlite');

@@ -1,6 +1,6 @@
-@props(['title'])
-<x-layouts.app :title="$title">
-    <div class="owner-page">
+@props(['title', 'wide' => false])
+<x-layouts.app :title="$title" :wide="$wide">
+    <div @class(['owner-page', 'owner-settings' => $wide])>
         <header class="owner-hero">
             <p class="owner-eyebrow">TRADEMINATOR · SERVER OWNER</p>
             <h1>{{ $title }}</h1>

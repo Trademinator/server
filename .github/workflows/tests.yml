@@ -64,7 +64,17 @@ jobs:
           DB_CONNECTION: sqlite
           DB_DATABASE: ':memory:'
           QUEUE_TEST_REDIS_PORT: 6397
-        run: vendor/bin/pest tests/Feature/DistributedPlatformTest.php tests/Feature/ServerSettingsTest.php tests/Feature/M5SignalFreshnessTest.php tests/Unit/TrustedProxyConfigurationTest.php tests/Feature/OwnerSensitiveActionConfirmationTest.php --compact
+        run: vendor/bin/pest tests/Feature/TrademinatorCliDocumentationTest.php tests/Feature/DistributedPlatformTest.php tests/Feature/ServerSettingsTest.php tests/Feature/M5SignalFreshnessTest.php tests/Unit/TrustedProxyConfigurationTest.php tests/Feature/OwnerSensitiveActionConfirmationTest.php --compact
+      - name: Compare queue coverage against the base in this disposable checkout
+        if: always()
+        env:
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ':memory:'
+          QUEUE_TEST_REDIS_PORT: 6397
+        run: |
+          git restore --source=12f144d64ca2d2e8b796b3b804c1770ab654ab9c --worktree --staged .
+          composer dump-autoload --no-scripts --quiet
+          vendor/bin/pest tests/Feature/DistributedPlatformTest.php --filter='grades all queue classes' --compact
   ci:
     runs-on: ubuntu-latest
     environment: Testing

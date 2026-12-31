@@ -10,11 +10,11 @@ use RuntimeException;
 
 final class ServerOptionEditor
 {
-    public static function change(array $before, string $key, mixed $input, bool $reset, ?string $actor, array $policy): array
+    public static function change(array $before, string $key, mixed $input, bool $reset, ?string $actor): array
     {
         [, $groups] = ServerOptions::resolve([]);
         $defaults = array_merge(...array_values($groups));
-        if (! array_key_exists($key, $defaults) || ($key === 'NEWS_BASELINE' && isset($policy['news_baseline']))) {
+        if (! array_key_exists($key, $defaults) || $key === 'NEWS_BASELINE') {
             throw ValidationException::withMessages(['key' => 'Choose an editable Server setting.']);
         }
         $owners = self::owners($before);
