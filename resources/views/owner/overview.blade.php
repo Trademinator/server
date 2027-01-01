@@ -6,6 +6,10 @@
         <div class="owner-stat"><span>Requests today</span><strong>{{ \App\Helpers\Decimal::format($traffic->total) }}</strong><span>{{ \App\Helpers\Decimal::format($traffic->errors) }} server errors</span></div>
     </div>
     <section class="owner-panel">
+        <h2>Missing exchange rules</h2>
+        <p>Unresolved CCXT market-rule values: <strong>{{ \Illuminate\Support\Facades\Schema::hasTable('exchange_market_rule_fallbacks') ? \Illuminate\Support\Facades\DB::table('exchange_market_rule_fallbacks')->whereNull('value')->count() : 0 }}</strong>. <a href="{{ route('owner.market-rule-fallbacks') }}">Review and configure market-rule fallbacks</a>.</p>
+    </section>
+    <section class="owner-panel">
         <h2>Exchange availability</h2>
         @isset($exchangeAvailability['error'])
             <p role="alert">{{ $exchangeAvailability['error'] }}</p>

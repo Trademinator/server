@@ -49,6 +49,7 @@ Route::prefix('v1/client')->middleware(['client-auth'])->group(function (): void
     Route::get('coingecko-mappings', ClientCoinGeckoMappingController::class);
     Route::get('risk-factor', ClientRiskFactorController::class);
     Route::get('exchanges', ClientExchangeController::class);
+    Route::get('exchange-market-rules', \App\Http\Controllers\Api\V1\ClientMarketRulesController::class)->middleware('throttle:20,1');
     Route::get('markets', [ClientMarketController::class, 'index']);
     Route::get('markets/{subscription}', [ClientMarketController::class, 'show'])->whereUuid('subscription');
     Route::put('markets/{subscription}/settings', [ClientMarketController::class, 'updateSettings'])->whereUuid('subscription');
