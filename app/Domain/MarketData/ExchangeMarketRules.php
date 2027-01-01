@@ -7,7 +7,10 @@ namespace App\Domain\MarketData;
 use App\Domain\Operations\ProviderBudget;
 use App\Helpers\Decimal;
 use App\Models\Exchange;
+use App\Models\User;
+use App\Notifications\MissingExchangeRuleNotice;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
@@ -51,10 +54,13 @@ class ExchangeMarketRules
                 continue;
             }
 
-            DB::table('exchange_market_rule_fallbacks')->insertOrIgnore([
+            $inserted = DB::table('exchange_market_rule_fallbacks')->insertOrIgnore([
                 'exchange' => $exchange, 'symbol' => $symbol, 'rule' => $rule,
                 'value' => null, 'created_at' => now(), 'updated_at' => now(),
             ]);
+            if ($inserted === 1) {
+                $this->notifyOwners($exchange, $symbol, $rule);
+            }
             $fallback = DB::table('exchange_market_rule_fallbacks')
                 ->where('exchange', $exchange)->where('symbol', $symbol)->where('rule', $rule)->first();
             $resolved[$rule] = [
@@ -65,6 +71,24 @@ class ExchangeMarketRules
 
         return ['exchange' => $exchange, 'symbol' => $symbol, 'rules' => $resolved,
             'complete' => collect(['amount_min', 'cost_min'])->every(fn (string $key): bool => $resolved[$key]['value'] !== null)];
+    }
+
+    /**
+     * Notify only for a newly inserted NULL record. The unique database key
+     * suppresses duplicates across API calls and hosts. Mail failures must
+     * never stop market-rule resolution or alter trading permissions.
+     */
+    protected function notifyOwners(string $exchange, string $symbol, string $rule): void
+    {
+        try {
+            $owners = User::query()->whereIn('user_id', User::ownerIds())
+                ->whereNotNull('email_verified_at')->get();
+            if ($owners->isNotEmpty()) {
+                Notification::send($owners, new MissingExchangeRuleNotice($exchange, $symbol, $rule));
+            }
+        } catch (Throwable $error) {
+            report($error);
+        }
     }
 
     protected function ccxtMarkets(string $exchange): array
