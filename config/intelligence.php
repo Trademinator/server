@@ -44,6 +44,7 @@ $settings = [
     // Refresh interval and candidate deadline. Active models remain available. Production training retains all available eligible history.
     'max_model_age_days' => (int) $option('INTELLIGENCE_MAX_MODEL_AGE_DAYS', 14),
     'knowledge_warning_minutes' => max(1, (int) $option('INTELLIGENCE_KNOWLEDGE_WARNING_MINUTES', 30)),
+    'adaptive_signal_expiry' => $option('INTELLIGENCE_ADAPTIVE_SIGNAL_EXPIRY', false),
     'max_signal_age_periods' => (int) $option('INTELLIGENCE_MAX_SIGNAL_AGE_PERIODS', 2),
     'max_signal_age_seconds' => max(60, (int) $option('INTELLIGENCE_MAX_SIGNAL_AGE_SECONDS', 86400)),
     'knn' => [

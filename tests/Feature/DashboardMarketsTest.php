@@ -42,7 +42,7 @@ function dashboardModel(MarketSubscription $subscription, array $overrides = [])
     DB::table('intelligence_heads')->insert(['market_key' => $key, 'model_id' => $model, 'updated_at' => now()]);
 }
 
-it('counts current validated models across all followed markets regardless of page or search', function () {
+it('counts retained validated models regardless of age, page or search', function () {
     $this->freezeTime();
     config(['dashboard.page_size' => 1]);
     $user = User::factory()->create();
@@ -61,8 +61,8 @@ it('counts current validated models across all followed markets regardless of pa
     dashboardModel($inactive);
 
     foreach (['/dashboard', '/dashboard?page=2', '/dashboard?q=ETH', '/dashboard?q=no-match'] as $url) {
-        $this->actingAs($user)->get($url)->assertViewHas('totals', ['followed' => 5, 'outcome' => 2, 'action' => 2, 'coingecko' => 0])
-            ->assertSee('Outcome: 2 of 5 ready')->assertSee('Action: 2 of 5 ready')
+        $this->actingAs($user)->get($url)->assertViewHas('totals', ['followed' => 5, 'outcome' => 3, 'action' => 2, 'coingecko' => 0])
+            ->assertSee('Outcome: 3 of 5 ready')->assertSee('Action: 2 of 5 ready')
             ->assertSee('Across all markets you follow')->assertDontSee('For the markets on this page');
     }
 });

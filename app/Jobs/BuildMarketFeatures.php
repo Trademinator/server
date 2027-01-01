@@ -8,6 +8,7 @@ use App\Domain\Features\FeatureBuildLocked;
 use App\Domain\Features\FeatureEngine;
 use App\Domain\Features\FeatureHistoryRevisions;
 use App\Domain\Features\FeatureReplayTimeout;
+use App\Domain\Intelligence\InitialMarketTraining;
 use App\Domain\Intelligence\KnowledgeRequestJournal;
 use App\Domain\MarketData\CandleTimeframe;
 use App\Domain\Operations\ActionLog;
@@ -174,6 +175,8 @@ final class BuildMarketFeatures implements ShouldBeUnique, ShouldQueue
                     ->onConnection($this->connection)->onQueue($this->queue);
                 $next->queueRequestedAt = $this->requestedAt();
                 $this->prependToChain($next);
+            } elseif ($completed !== null) {
+                app(InitialMarketTraining::class)->dispatch($this->exchange, $this->symbol, $this->period);
             }
         }
     }

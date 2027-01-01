@@ -284,6 +284,7 @@ final class MarketPurge
             $delete('client_execution_reports', fn ($q) => $in($q, 'market_subscription_id', $plan['subscription_ids']));
             $delete('client_market_settings', fn ($q) => $in($q, 'market_subscription_id', $plan['subscription_ids']));
             $delete('dashboard_market_favorites', fn ($q) => $in($q, 'market_subscription_id', $plan['subscription_ids']));
+            $delete('signal_publication_samples', fn ($q) => $in($q, 'market_id', $plan['market_ids']));
             $delete('market_signals', fn ($q) => $in($q, 'market_id', $plan['market_ids']));
             $delete('market_subscriptions', fn ($q) => $in($q, 'market_subscription_id', $plan['subscription_ids']));
             $delete('coin_gecko_market_mappings', fn ($q) => $in($q, 'market_id', $plan['market_ids']));
@@ -699,6 +700,7 @@ final class MarketPurge
             'market_history_backfills' => ['market_id', $plan['market_ids']],
             'candle_gap_repairs' => ['market_id', $plan['market_ids']],
             'history_recovery_requests' => ['market_id', $plan['market_ids']],
+            'signal_publication_samples' => ['market_id', $plan['market_ids']],
             'market_signals' => ['market_id', $plan['market_ids']],
             'intelligence_outcome_heads' => ['market_key', $plan['market_keys']],
             'intelligence_heads' => ['market_key', $plan['market_keys']],

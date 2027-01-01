@@ -1,6 +1,9 @@
 <?php
 
+use App\Domain\Client\PaperDecisionService;
 use App\Domain\Intelligence\ModelStore;
+use App\Domain\Intelligence\SignalFreshness;
+use App\Domain\Intelligence\SignalJournal;
 use App\Models\ClientApiKey;
 use App\Models\ClientMarketSetting;
 use App\Models\Exchange;
@@ -187,4 +190,46 @@ it('does not accept private balances on the retired decision route', function ()
     $this->withToken($secret)->postJson('/api/v1/client/markets/'.$subscription->getKey().'/decision', [
         'quote_balance' => 500, 'base_balance' => 5,
     ])->assertNotFound();
+});
+
+it('uses a published two-day deadline across the API, paper decisions and diagnostics without retiring the model', function (): void {
+    $this->freezeTime();
+    config(['intelligence.adaptive_signal_expiry' => true, 'intelligence.max_signal_age_seconds' => 86400]);
+    $decision = now()->subHours(25)->getTimestampMs();
+    $expiry = $decision + 172_800_000;
+    $policy = ['basis' => 'two_candles', 'expires_at_ms' => $expiry];
+    [$secret, $subscription, $signal] = f6Market(User::factory()->create(), '1d', $decision,
+        extraPayload: ['signal_expiry' => $policy], action: 'hodl');
+    expect(app(SignalFreshness::class)->featureDeadline($decision, '1d'))->toBe($expiry);
+    $url = '/api/v1/client/markets/'.$subscription->getKey();
+    $this->withToken($secret)->getJson($url)->assertOk()->assertJsonPath('market.signal.is_fresh', true)
+        ->assertJsonPath('market.signal.expires_at_ms', $expiry);
+    $paper = app(PaperDecisionService::class);
+    expect($paper->evaluate($subscription, [])['reason'])->toBe('server_hold');
+    expect(Artisan::call('trademinator:signal', ['exchange' => 'kraken', 'symbol' => 'BTC/USD',
+        'period' => 'auto', '--expiry-at' => (string) $decision]))->toBe(0);
+    $report = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
+    expect($report['observations'][0])->toMatchArray(['signal_expiry' => $policy,
+        'recalculated_expires_at_ms' => $expiry, 'default_expires_at_ms' => $decision + 86_400_000]);
+    $this->travel(23)->hours();
+    expect($paper->evaluate($subscription, [])['reason'])->toBe('stale_signal');
+    $this->withToken($secret)->getJson($url)->assertOk()->assertJsonPath('market.signal.is_fresh', false)
+        ->assertJsonPath('market.signal.is_current_model', true);
+    $this->assertDatabaseHas('intelligence_heads', ['model_id' => $signal->model_id]);
+});
+
+it('preserves the first deadline on a changed observation for the same candle', function (): void {
+    $this->freezeTime();
+    config(['intelligence.adaptive_signal_expiry' => false, 'signal_memory.enabled' => false]);
+    $decision = now()->subSeconds(10)->getTimestampMs();
+    $policy = ['basis' => 'market', 'expires_at_ms' => $decision + 65_000];
+    [, $subscription, $original] = f6Market(User::factory()->create(), '1m', $decision,
+        extraPayload: ['signal_expiry' => $policy]);
+    DB::table('intelligence_heads')->where('model_id', $original->model_id)->delete();
+    $this->travel(1)->second();
+    $revision = app(SignalJournal::class)->record($subscription->market, $decision);
+    expect($revision->getKey())->not->toBe($original->getKey())
+        ->and($revision->payload['publication_origin'])->toBe('revision')
+        ->and($revision->payload['signal_expiry'])->toEqual($policy);
+    $this->assertDatabaseEmpty('signal_publication_samples');
 });

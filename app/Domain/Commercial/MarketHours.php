@@ -2,6 +2,7 @@
 
 namespace App\Domain\Commercial;
 
+use App\Models\MarketFeed;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -313,7 +314,11 @@ final class MarketHours
                 $sub = $subscriptions->first(fn (object $s): bool => $this->identity($user, $s->exchange_class, $s->symbol) === $row->identity_hash);
                 $paid = $row->paid_until !== null && CarbonImmutable::parse($row->paid_until, 'UTC')->gt($now);
                 $owned = $row->instance_id === $instanceId;
-                $active = ! Emergency::blocked($rules, $row->exchange_class, $row->symbol, $instanceId) && $enabled && $sub !== null && $row->state === 'active' && $owned;
+                $unavailable = in_array($sub?->feed_status, MarketFeed::UNAVAILABLE, true);
+                $preparing = $sub !== null && ! $unavailable && $row->paid_until === null
+                    && ! app(MarketReadiness::class)->ready($sub->market_id);
+                $available = $sub !== null && ! $unavailable && ! $preparing;
+                $active = ! Emergency::blocked($rules, $row->exchange_class, $row->symbol, $instanceId) && $enabled && $available && $row->state === 'active' && $owned;
                 $until = $row->paid_until === null ? null : CarbonImmutable::parse($row->paid_until, 'UTC');
                 $pending = request()->attributes->get('provisional:'.$row->id);
                 $provisional = ! $paid && $active && $pending && $pending->gt($now) && $balance > 0 && ! Emergency::blocked($rules, $row->exchange_class, $row->symbol, $instanceId, true);
@@ -322,7 +327,7 @@ final class MarketHours
                     $paid = true;
                     request()->attributes->set('provisional_deadline', $pending);
                 }
-                $free = ! $paid && $balance === 0 && $row->identity_hash === $fallback;
+                $free = $available && ! $paid && $balance === 0 && $row->identity_hash === $fallback;
                 $online = $this->presence->online($instances->get($row->instance_id), $now);
 
                 return [
@@ -330,8 +335,9 @@ final class MarketHours
                     'exchange' => $row->exchange_class, 'symbol' => $row->symbol, 'state' => $row->state,
                     'owned_by_this_instance' => $owned, 'priority' => $fallback !== null ? $index : ($row->priority === null ? null : (int) $row->priority),
                     'paid_until' => $until?->toIso8601ZuluString(), 'provisional' => (bool) $provisional,
+                    'preparing_intelligence' => $preparing,
                     'paid' => $paid, 'free_fallback' => $free, 'online' => $online,
-                    'renewal_enabled' => ! Emergency::blocked($rules, $row->exchange_class, $row->symbol, $row->instance_id, true) && $enabled && $sub !== null && $row->state === 'active' && $online,
+                    'renewal_enabled' => ! Emergency::blocked($rules, $row->exchange_class, $row->symbol, $row->instance_id, true) && $enabled && $available && $row->state === 'active' && $online,
                     'permissions' => [
                         'intelligence' => $active && ($paid || $free),
                         'paper_trading' => $active && ($paid || $free),
@@ -345,15 +351,18 @@ final class MarketHours
     private function renewable(User $user, ?string $fallback, CarbonImmutable $now, bool $lock): Collection
     {
         $subscriptions = $this->subscriptions($user)->where('s.active', true)->whereNull('r.id')->get();
-        $identities = $subscriptions->mapWithKeys(fn ($s) => [$this->identity($user, $s->exchange_class, $s->symbol) => $s->market_subscription_id])->all();
+        $identities = $subscriptions->reject(fn ($s) => in_array($s->feed_status, MarketFeed::UNAVAILABLE, true))
+            ->mapWithKeys(fn ($s) => [$this->identity($user, $s->exchange_class, $s->symbol) => $s])->all();
         $instances = DB::table('commercial_client_instances')->where('user_id', $user->getKey())->get()->keyBy('instance_id');
         $rules = Emergency::rules($user->getKey());
 
         return $this->ordered($user, $fallback, $lock)->filter(fn (object $row): bool => ! Emergency::blocked($rules, $row->exchange_class, $row->symbol, $row->instance_id, true) && $row->state === 'active'
             && isset($identities[$row->identity_hash])
             && $this->presence->online($instances->get($row->instance_id), $now)
+            // Check before allocating the balance, so a cold market cannot starve a ready one.
+            && ($row->paid_until !== null || app(MarketReadiness::class)->ready($identities[$row->identity_hash]->market_id))
         )->each(function ($row) use ($identities) {
-            $row->subscription_id = $identities[$row->identity_hash];
+            $row->subscription_id = $identities[$row->identity_hash]->market_subscription_id;
         });
 
     }
@@ -486,10 +495,11 @@ final class MarketHours
     {
         return DB::table('market_subscriptions as s')->join('markets as m', 'm.market_id', '=', 's.market_id')
             ->join('exchanges as e', 'e.exchange_id', '=', 'm.exchange_id')->where('s.user_id', $user->getKey())
+            ->leftJoin('market_feeds as f', 'f.market_id', '=', 's.market_id')
             ->leftJoin('commercial_reservations as r', function (JoinClause $join): void {
                 $join->on('r.user_id', '=', 's.user_id')->on('r.target_market_id', '=', 's.market_id');
             })
-            ->select('s.market_subscription_id', 's.market_id', 's.active', 'r.id as pending_target', 'e.class as exchange_class', 'm.symbol');
+            ->select('s.market_subscription_id', 's.market_id', 's.active', 'f.status as feed_status', 'r.id as pending_target', 'e.class as exchange_class', 'm.symbol');
     }
 
     private function identity(User $user, string $exchange, string $symbol): string

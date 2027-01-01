@@ -15,6 +15,7 @@ use App\Domain\News\NewsChart;
 use App\Domain\News\ScheduledEvents;
 use App\Models\HumanCandleLabel;
 use App\Models\Market;
+use App\Models\MarketFeed;
 use App\Models\MarketSignal;
 use App\Models\MarketSubscription;
 use App\Models\User;
@@ -256,7 +257,8 @@ final class DashboardData
 
     private function fresh(Market $market, ?MarketSignal $signal, ?array $report): bool
     {
-        if ($signal === null || $signal->period !== $market->feed?->selected_period
+        if ($signal === null || in_array($market->feed?->status, MarketFeed::UNAVAILABLE, true)
+            || $signal->period !== $market->feed?->selected_period
             || $signal->model_id !== ($report['model_id'] ?? null)) {
             return false;
         }
@@ -273,7 +275,7 @@ final class DashboardData
             return false;
         }
         $nowMs = now()->getTimestampMs();
-        $expires = $this->freshness->expiresAt($signal->decision_at_ms, $signal->period);
+        $expires = $this->freshness->forSignal($signal);
 
         return $signal->decision_at_ms <= $nowMs && $expires !== null && $nowMs < $expires;
     }

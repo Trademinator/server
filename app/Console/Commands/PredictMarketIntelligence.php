@@ -6,6 +6,7 @@ use App\Domain\Intelligence\MarketIntelligence;
 use App\Domain\Intelligence\SignalFreshness;
 use App\Domain\MarketData\CandleTimeframe;
 use App\Models\Market;
+use App\Models\MarketFeed;
 use App\Models\MarketSignal;
 use Illuminate\Console\Command;
 use RuntimeException;
@@ -49,7 +50,7 @@ final class PredictMarketIntelligence extends Command
         }
     }
 
-    /** Recalculate from the journal with today's settings. Historical configuration is not stored on a signal. */
+    /** Use the published adaptive deadline or evaluate the legacy limits for untagged rows. */
     private function expiryReport(string $timestamp): array
     {
         $decision = filter_var($timestamp, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
@@ -67,7 +68,7 @@ final class PredictMarketIntelligence extends Command
             ->where('decision_at_ms', $decision)
             ->when($period !== 'auto', fn ($query) => $query->where('period', $period))
             ->orderByDesc('recorded_at_ms')->orderByDesc('market_signal_id')
-            ->get(['market_signal_id', 'period', 'model_id', 'recorded_at_ms']);
+            ->get(['market_signal_id', 'period', 'model_id', 'recorded_at_ms', 'decision_at_ms', 'payload']);
         if ($records->isEmpty()) {
             throw new RuntimeException('No recorded signal matches this market, period and decision timestamp.');
         }
@@ -75,13 +76,17 @@ final class PredictMarketIntelligence extends Command
         $freshness = app(SignalFreshness::class);
         $results = [];
         foreach ($records as $record) {
-            $expiry = $freshness->expiresAt($decision, $record->period);
+            $expiry = $freshness->forSignal($record);
             $results[] = [
                 'signal_id' => $record->getKey(),
                 'model_id' => $record->model_id,
                 'recorded_at_ms' => $record->recorded_at_ms,
                 'period' => $record->period,
                 'recalculated_expires_at_ms' => $expiry,
+                'signal_expiry' => $record->payload['signal_expiry'] ?? null,
+                'publication_origin' => $record->payload['publication_origin'] ?? null,
+                'publication_delay_ms' => $record->recorded_at_ms - $decision,
+                'missed_next_close' => $record->recorded_at_ms >= app(CandleTimeframe::class)->next($decision, $record->period),
                 'lifetime_seconds' => $expiry === null ? null : intdiv($expiry - $decision, 1000),
                 'default_expires_at_ms' => $freshness->expiresAt($decision, $record->period, 2, 86400),
             ];
@@ -108,13 +113,14 @@ final class PredictMarketIntelligence extends Command
         if ($signal === null || $signal->period !== $period || $market->feed?->selected_period !== $period) {
             throw new RuntimeException('No recorded observation for this selected market period. Let the signal recorder run, or use --raw for an unfiltered diagnostic.');
         }
-        $expiresAt = app(SignalFreshness::class)->expiresAt($signal->decision_at_ms, $period);
+        $expiresAt = app(SignalFreshness::class)->forSignal($signal);
         $payload = $signal->payload;
         unset($payload['signal_memory_state']);
         $payload['observation'] = [
             'source' => 'journal', 'read_only' => true, 'signal_id' => $signal->getKey(),
             'recorded_at_ms' => $signal->recorded_at_ms, 'expires_at_ms' => $expiresAt,
-            'is_fresh' => $signal->decision_at_ms !== null && $signal->decision_at_ms <= now()->getTimestampMs()
+            'is_fresh' => ! in_array($market->feed->status, MarketFeed::UNAVAILABLE, true)
+                && $signal->decision_at_ms !== null && $signal->decision_at_ms <= now()->getTimestampMs()
                 && $expiresAt !== null && now()->getTimestampMs() < $expiresAt,
         ];
 

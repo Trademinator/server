@@ -63,6 +63,17 @@
                     <span>{{ __('Active markets') }}</span>
                     <strong>{{ count($active) }}</strong>
                 </div>
+                @if ($pending->isNotEmpty())
+                    <section class="guide-panel">
+                        <h2>{{ __('Preparing intelligence') }}</h2>
+                        <p>{{ __('These markets use no hourly credits during preparation. We will notify you when each market is ready.') }}</p>
+                        <ul>
+                            @foreach ($pending as $item)
+                                <li>{{ $item->class }} · {{ $item->symbol }}</li>
+                            @endforeach
+                        </ul>
+                    </section>
+                @endif
             @else
             <div class="guide-grid">
                 <div class="dashboard-stat">
@@ -107,7 +118,7 @@
                             @elseif ($item->deadline_at && now()->gte($item->deadline_at))
                                 <p>{{ __('Confirmation expired. The current market stays active.') }}</p>
                             @else
-                                <p>{{ $item->kind === 'recovery' ? __('Waiting for market intelligence to recover.') : __('Preparing market intelligence. We will notify you when it is ready.') }}</p>
+                                <p>{{ $item->kind === 'recovery' ? __('Waiting for market intelligence to recover.') : __('Preparing intelligence. We will notify you when it is ready. This market uses no hourly credits during preparation.') }}</p>
                                 @if (! $item->current_market_id && $alternatives)
                                     <x-form method="post" :action="route('subscription.temporary')" class="guide-inline">
                                         <input type="hidden" name="reservation_id" value="{{ $item->id }}">

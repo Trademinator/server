@@ -7,6 +7,7 @@ final class ServerOptionLabels
     public const SECTIONS = [
         'Signals and model selection' => [
             'INTELLIGENCE_ENABLED' => ['Market intelligence', 'Enable the Server’s intelligence pipeline for subscribed markets.'],
+            'INTELLIGENCE_ADAPTIVE_SIGNAL_EXPIRY' => ['Adaptive signal expiration', 'For new candles, allow one candle plus the 99th percentile publication delay and 10% extra, up to two candles. Use two candles while learning. Recorded adaptive deadlines stay fixed.'],
             'INTELLIGENCE_MAX_SIGNAL_AGE_PERIODS' => ['Signal lifetime in candles', 'Count this many periods from the decision candle’s close. The earlier of the two lifetime limits wins.'],
             'INTELLIGENCE_MAX_SIGNAL_AGE_SECONDS' => ['Signal lifetime in seconds', 'Set an absolute time limit from the decision close, even for long candles. One day is 86,400 seconds.'],
             'INTELLIGENCE_MAX_MODEL_AGE_DAYS' => ['Model age reference in days', 'Set the age window used by model freshness checks. This does not set a signal’s lifetime.'],

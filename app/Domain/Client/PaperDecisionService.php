@@ -7,6 +7,7 @@ use App\Domain\Intelligence\SignalFreshness;
 use App\Domain\Intelligence\SignalSemantics;
 use App\Helpers\Decimal;
 use App\Models\ClientMarketSetting;
+use App\Models\MarketFeed;
 use App\Models\MarketSignal;
 use App\Models\MarketSubscription;
 use Illuminate\Support\Facades\DB;
@@ -51,6 +52,9 @@ final class PaperDecisionService
         if ($setting === null) {
             return [...$base, 'reason' => 'client_settings_missing'];
         }
+        if (in_array($subscription->market->feed?->status, MarketFeed::UNAVAILABLE, true)) {
+            return [...$base, 'reason' => 'market_unavailable'];
+        }
         if ($subscription->market->feed?->selected_period === null) {
             return [...$base, 'reason' => 'period_pending'];
         }
@@ -58,14 +62,14 @@ final class PaperDecisionService
             return [...$base, 'reason' => 'no_recorded_signal'];
         }
 
-        $signalExpiry = $this->freshness->expiresAt($signal->decision_at_ms, $signal->period);
+        $signalExpiry = $this->freshness->forSignal($signal);
         $base['expires_at_ms'] = min($expires, $signalExpiry ?? $expires);
         if (! in_array($signal->reason, ['supported', 'degraded_action_only'], true)) {
             // No actionable signal is still an explicit HOLD to the Client.
             // The original diagnostic reason remains in server_signal.reason.
             return [...$base, 'reason' => 'server_abstention', 'action' => 'hold'];
         }
-        if ($signalExpiry === null || $now >= $signalExpiry) {
+        if ($signalExpiry === null || $signal->decision_at_ms > $now || $now >= $signalExpiry) {
             return [...$base, 'reason' => 'stale_signal'];
         }
         if (! $this->isCurrentModel($subscription, $signal)) {

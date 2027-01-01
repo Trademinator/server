@@ -34,7 +34,8 @@ it('projects every Server default through its original config without changing L
     foreach ($labels as [$name, $help]) {
         expect($name)->not->toBeEmpty()->and($help)->not->toBeEmpty();
     }
-    expect($defaults)->toHaveCount(111)->not->toHaveKeys(['APP_KEY', 'DB_PASSWORD', 'QUEUE_CONNECTION', 'MAIL_MAILER', 'INTELLIGENCE_JOB_TIMEOUT'])
+    expect($defaults)->toHaveCount(112)->not->toHaveKeys(['APP_KEY', 'DB_PASSWORD', 'QUEUE_CONNECTION', 'MAIL_MAILER', 'INTELLIGENCE_JOB_TIMEOUT'])
+        ->and($config['intelligence']['adaptive_signal_expiry'])->toBeFalse()
         ->and($config['intelligence']['max_signal_age_periods'])->toBe(2)
         ->and($config['intelligence']['max_signal_age_seconds'])->toBe(86400);
     foreach ($defaults as $key => $default) {
@@ -161,18 +162,18 @@ it('distinguishes actual changes from equal imported overrides and renders every
     ];
     DB::table('platform_settings')->where('id', 1)->update(['server_options' => ServerOptions::seal($values)]);
     $response = $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
-        ->get('/owner/server-settings')->assertOk()->assertSee('owner-settings')->assertSee('Changed only · 4 of 111')
+        ->get('/owner/server-settings')->assertOk()->assertSee('owner-settings')->assertSee('Changed only · 4 of 112')
         ->assertSee('Signal lifetime in candles')->assertSee('Signal lifetime in seconds')
         ->assertSee('Imported value outside the allowed range')->assertDontSee('private-token');
-    expect(substr_count($response->getContent(), '>Reset to default</button>'))->toBe(111)
+    expect(substr_count($response->getContent(), '>Reset to default</button>'))->toBe(112)
         ->and(substr_count($response->getContent(), 'settings-row is-changed'))->toBe(4);
 
     $document = new DOMDocument;
     $document->loadHTML($response->getContent(), LIBXML_NOERROR);
     $xpath = new DOMXPath($document);
     expect($xpath->query('//a[@aria-current="page" and @href="'.route('owner.server-settings').'"]'))->toHaveCount(1)
-        ->and($xpath->query('//table/tbody/tr[@data-search]'))->toHaveCount(111)
-        ->and($xpath->query('//tr[@data-search]//button[@type="submit" and @form]'))->toHaveCount(222)
+        ->and($xpath->query('//table/tbody/tr[@data-search]'))->toHaveCount(112)
+        ->and($xpath->query('//tr[@data-search]//button[@type="submit" and @form]'))->toHaveCount(224)
         ->and($xpath->query('//form[@id="edit-INTELLIGENCE_MAX_SIGNAL_AGE_PERIODS"]//input[@type="range" and @min="1" and @max="5" and not(@name)]'))->toHaveCount(1)
         ->and($xpath->query('//input[@id="setting-INTELLIGENCE_MAX_SIGNAL_AGE_SECONDS" and @value="2678400" and @type="number"]'))->toHaveCount(1)
         ->and($xpath->query('//input[@id="setting-APP_REPOSITORY_URL" and @type="url"]'))->toHaveCount(1)

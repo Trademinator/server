@@ -228,7 +228,7 @@ final class MarketIntelligence
         $current = $features->last();
         $timeframe = new CandleTimeframe;
         $context['decision_at_ms'] = $current->available_at_ms;
-        $staleAt = $this->freshness->expiresAt($current->available_at_ms, $period);
+        $staleAt = $this->freshness->featureDeadline($current->available_at_ms, $period);
         if ($staleAt === null || $asOfMs >= $staleAt) {
             return [...SignalAbstention::action('stale_features'), ...$context];
         }

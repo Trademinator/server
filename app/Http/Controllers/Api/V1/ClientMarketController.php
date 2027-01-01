@@ -45,6 +45,7 @@ final class ClientMarketController extends Controller
 
         $items = $subscriptions->map(fn ($subscription): array => [
             'market_id' => $subscription->market_id,
+            'preparing_intelligence' => (bool) $subscription->pending_target,
             'subscription_id' => $subscription->getKey(),
             'active' => $subscription->active && ($request->hasHeader('X-Trademinator-Instance') ? ! $subscription->pending_target : $this->visible($subscription, $ids)),
             'exchange' => ['class' => $subscription->market->exchange->class, 'name' => $subscription->market->exchange->name],
@@ -86,7 +87,7 @@ final class ClientMarketController extends Controller
 
         $visible = $this->visible($item, app(CommercialEntitlements::class)->marketIds($request->user()));
         if ($item->pending_target) {
-            return response()->json(['code' => 'MARKET_PENDING'], 202, ['Retry-After' => 60]);
+            return response()->json(['code' => 'MARKET_PENDING', 'reason' => 'preparing_intelligence'], 202, ['Retry-After' => 60]);
         }
         if (! $item->active) {
             return response()->json(['code' => 'MARKET_INACTIVE'], 409);

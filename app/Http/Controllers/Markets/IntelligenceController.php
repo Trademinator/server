@@ -12,6 +12,7 @@ use App\Domain\Intelligence\SignalJournal;
 use App\Domain\MarketData\MarketCatalog;
 use App\Http\Controllers\Controller;
 use App\Models\Market;
+use App\Models\MarketFeed;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Throwable;
@@ -42,7 +43,7 @@ final class IntelligenceController extends Controller
 
                 $recorded = $item->market->latestSignal;
                 $nowMs = now()->getTimestampMs();
-                $expiresAt = $recorded === null ? null : $freshness->expiresAt($recorded->decision_at_ms, $period);
+                $expiresAt = $recorded === null ? null : $freshness->forSignal($recorded);
                 $needsFreshDecision = $recorded !== null
                     && in_array($recorded->reason, ['supported', 'degraded_action_only'], true);
                 $decisionModelReady = $recorded !== null && match ($recorded->reason) {
@@ -51,6 +52,7 @@ final class IntelligenceController extends Controller
                     default => false,
                 };
                 if ($recorded !== null && $recorded->period === $period
+                    && ! in_array($item->market->feed?->status, MarketFeed::UNAVAILABLE, true)
                     && $recorded->model_id === ($report['model_id'] ?? null)
                     && (! $needsFreshDecision
                         || ($decisionModelReady && SignalJournal::hasDecision($recorded->action, $recorded->reason)

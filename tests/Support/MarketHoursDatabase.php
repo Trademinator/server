@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use App\Domain\Commercial\MarketReadiness;
 use Illuminate\Cache\CacheManager;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
@@ -25,6 +26,9 @@ final class MarketHoursDatabase
             'commercial' => ['cache_store' => 'array', 'heartbeat_seconds' => 900, 'offline_grace_seconds' => 3600, 'activation_bonus_window_seconds' => 86400],
         ]));
         $container->instance('cache', new CacheManager($container));
+        // This standalone locking harness contains no ML model tables.
+        $container->instance(MarketReadiness::class, \Mockery::mock(MarketReadiness::class)
+            ->shouldReceive('ready')->andReturnTrue()->getMock());
         $connection->setTransactionManager(new DatabaseTransactionsManager);
         Container::setInstance($container);
     }
@@ -53,6 +57,10 @@ final class MarketHoursDatabase
             $table->uuid('market_id')->primary();
             $table->uuid('exchange_id');
             $table->string('symbol');
+        });
+        Schema::create('market_feeds', function (Blueprint $table): void {
+            $table->uuid('market_id')->primary();
+            $table->string('status');
         });
         Schema::create('market_subscriptions', function (Blueprint $table): void {
             $table->uuid('market_subscription_id')->primary();

@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class MarketFeed extends Model
 {
+    public const UNAVAILABLE = ['blocked', 'error', 'delisted'];
+
     protected $primaryKey = 'market_id';
 
     public $incrementing = false;

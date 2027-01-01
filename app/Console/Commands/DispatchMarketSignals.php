@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Intelligence\SignalPublicationTiming;
 use App\Jobs\RecordMarketSignal;
 use App\Models\MarketFeed;
 use Illuminate\Console\Command;
@@ -13,7 +14,7 @@ final class DispatchMarketSignals extends Command
 
     protected $description = 'Queue current signal recording once per actively subscribed market';
 
-    public function handle(): int
+    public function handle(SignalPublicationTiming $timing): int
     {
         if (! config('dashboard.signals_enabled') || ! config('intelligence.enabled')) {
             return self::SUCCESS;
@@ -32,6 +33,7 @@ final class DispatchMarketSignals extends Command
             return self::SUCCESS;
         }
         try {
+            $timing->prune();
             $count = 0;
             foreach (MarketFeed::query()->with('market.exchange')->whereNotNull('selected_period')
                 ->whereHas('market.subscriptions', fn ($query) => $query->where('active', true))

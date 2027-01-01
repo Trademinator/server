@@ -72,13 +72,13 @@ final class CommercialAccountController extends Controller
             ->orderBy('e.class')->orderBy('m.symbol')->orderBy('m.market_id')
             ->get(['m.market_id', 'e.class', 'm.symbol'])
             ->mapWithKeys(fn ($item): array => [$item->market_id => $item->class.' · '.$item->symbol])->all();
-        $pending = $access['slug'] === 'credits' ? collect() : DB::table('commercial_reservations as r')->where('r.user_id', $user->user_id)
+        $pending = DB::table('commercial_reservations as r')->where('r.user_id', $user->user_id)
             ->join('markets as m', 'm.market_id', '=', 'r.target_market_id')
             ->join('exchanges as e', 'e.exchange_id', '=', 'm.exchange_id')
             ->orderBy('r.created_at')->orderBy('r.id')
             ->get(['r.id', 'r.kind', 'r.current_market_id', 'r.target_market_id', 'r.deadline_at', 'r.ready_at', 'm.symbol', 'e.class']);
         // These labels are suggestions only. Every change checks current readiness inside the slot service.
-        $ready = ! $active && $pending->isEmpty() ? [] : Cache::remember(
+        $ready = ! $active && ($access['slug'] === 'credits' || $pending->isEmpty()) ? [] : Cache::remember(
             'commercial:market-choices:v1', 30, fn (): array => $readiness->choices()
         );
         $available = array_diff_key($active, $pending->keyBy('current_market_id')->all());

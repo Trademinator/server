@@ -4,6 +4,7 @@ namespace App\Domain\Commercial;
 
 use App\Domain\Intelligence\ModelStore;
 use App\Domain\MarketData\CandleTimeframe;
+use App\Models\MarketFeed;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -18,13 +19,13 @@ class MarketReadiness
         return DB::table('market_feeds')->where('market_id', $marketId)->where('status', 'delisted')->exists();
     }
 
-    /** Use the actual published Action head, including its age and artifact checksum. */
+    /** Use the actual published Action head, including its compatibility and artifact checksum. */
     public function ready(string $marketId): bool
     {
         $feed = DB::table('market_feeds as f')
             ->join('markets as m', 'm.market_id', '=', 'f.market_id')
             ->join('exchanges as e', 'e.exchange_id', '=', 'm.exchange_id')
-            ->where('f.market_id', $marketId)->where('f.status', '<>', 'delisted')
+            ->where('f.market_id', $marketId)->whereNotIn('f.status', MarketFeed::UNAVAILABLE)
             ->first(['e.class', 'm.symbol', 'f.selected_period']);
         if ($feed === null || ! in_array($feed->selected_period, CandleTimeframe::SUPPORTED, true)) {
             return false;
@@ -41,7 +42,7 @@ class MarketReadiness
         $choices = [];
         $query = DB::table('market_feeds as f')->join('markets as m', 'f.market_id', '=', 'm.market_id')
             ->join('exchanges as e', 'm.exchange_id', '=', 'e.exchange_id')
-            ->where('f.status', '<>', 'delisted')->whereIn('f.selected_period', CandleTimeframe::SUPPORTED)
+            ->whereNotIn('f.status', MarketFeed::UNAVAILABLE)->whereIn('f.selected_period', CandleTimeframe::SUPPORTED)
             ->select('f.market_id', 'e.class', 'm.symbol', 'f.selected_period');
         $query->chunkById(40, function ($rows) use (&$choices): void {
             $markets = [];

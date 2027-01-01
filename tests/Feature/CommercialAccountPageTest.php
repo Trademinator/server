@@ -204,3 +204,17 @@ it('shows active markets without slot controls after credit cutover', function (
         ->assertDontSee('Markets in use')->assertDontSee('Market slots used')->assertDontSee('Pending markets')
         ->assertDontSee('Replace a market')->assertDontSee('Use a temporary market');
 });
+
+it('lists only the customer’s preparing markets in credit mode without legacy slot controls', function (): void {
+    $user = User::factory()->create();
+    $other = User::factory()->create();
+    DB::table('commercial_settings')->update(['credits_started_at' => now()]);
+    foreach ([[$user, 'ETH/USD'], [$other, 'XRP/CAD']] as [$customer, $symbol]) {
+        DB::table('commercial_reservations')->insert(['id' => (string) Str::uuid7(), 'user_id' => $customer->getKey(),
+            'target_market_id' => accountPageMarket($customer, $symbol, false), 'kind' => 'requested',
+            'created_at' => now(), 'updated_at' => now()]);
+    }
+    $this->actingAs($user)->get(route('subscription.index'))->assertOk()
+        ->assertSee('Preparing intelligence')->assertSee('no hourly credits')->assertSee('ETH/USD')
+        ->assertDontSee('XRP/CAD')->assertDontSee('Confirm switch')->assertDontSee('Use temporarily');
+});

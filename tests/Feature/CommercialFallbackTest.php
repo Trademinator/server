@@ -114,7 +114,9 @@ it('saves renewal priorities from the web and exposes the same ordering to the C
     $this->actingAs($user)->post(route('subscription.priority'), ['ranks' => [$id => 2, $secondId => 1]])
         ->assertRedirectToRoute('subscription.index');
     $this->assertDatabaseHas('commercial_market_access', ['id' => $secondId, 'priority' => 0]);
-    $this->mock(MarketReadiness::class)->shouldReceive('choices')->andReturn([$first->market_id => 'Ready']);
+    $readiness = $this->mock(MarketReadiness::class);
+    $readiness->shouldReceive('choices')->andReturn([$first->market_id => 'Ready']);
+    $readiness->shouldReceive('ready')->andReturnTrue();
     $this->get(route('subscription.index'))->assertOk()
         ->assertSeeInOrder(['value="'.$secondId.'"', 'value="'.$id.'"'], false)
         ->assertSee('draggable="true"', false)->assertSee('name="market_id"', false);

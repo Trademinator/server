@@ -5,6 +5,7 @@ namespace App\Domain\Client;
 use App\Domain\Intelligence\ModelStore;
 use App\Domain\Intelligence\SignalFreshness;
 use App\Domain\Intelligence\SignalSemantics;
+use App\Models\MarketFeed;
 use App\Models\MarketSubscription;
 use Illuminate\Support\Facades\DB;
 
@@ -26,7 +27,7 @@ final class ClientSignalPayload
         }
 
         $selectedPeriod = $market->feed?->selected_period;
-        $expiresAt = $this->freshness->expiresAt($signal->decision_at_ms, $signal->period);
+        $expiresAt = $this->freshness->forSignal($signal);
         $samePeriod = $selectedPeriod !== null && $selectedPeriod === $signal->period;
         $headModelId = $samePeriod
             ? DB::table('intelligence_heads')
@@ -36,7 +37,9 @@ final class ClientSignalPayload
 
         // Freshness and model provenance describe the Server evidence, not a trade authorization.
         // The Client must still check its own clock, balances, orders, fees and risk rules.
-        $isFresh = $samePeriod && $expiresAt !== null && now()->getTimestampMs() < $expiresAt;
+        $now = now()->getTimestampMs();
+        $isFresh = $samePeriod && ! in_array($market->feed->status, MarketFeed::UNAVAILABLE, true)
+            && $signal->decision_at_ms !== null && $signal->decision_at_ms <= $now && $expiresAt !== null && $now < $expiresAt;
         $isCurrentModel = $signal->model_id !== null && $headModelId !== null && $signal->model_id === $headModelId;
 
         return [

@@ -190,8 +190,10 @@ it('hides pending signal identifiers and payloads per account while allowing pro
     $url = '/api/v1/client/markets/'.$subscription->getKey();
     $this->withToken(commercialDemandToken($user));
     $this->getJson('/api/v1/client/markets')->assertOk()->assertJsonPath('markets.0.active', false)
+        ->assertJsonPath('markets.0.preparing_intelligence', true)
         ->assertJsonPath('markets.0.latest_signal_id', null);
-    $this->getJson($url)->assertStatus(202)->assertJsonPath('code', 'MARKET_PENDING')->assertJsonMissingPath('market');
+    $this->getJson($url)->assertStatus(202)->assertJsonPath('code', 'MARKET_PENDING')
+        ->assertJsonPath('reason', 'preparing_intelligence')->assertJsonMissingPath('market');
     $this->postJson($url.'/reports', [
         'signal_id' => $signal->getKey(), 'side' => 'sell', 'event' => 'fill',
         'quantity' => '1', 'price' => '50', 'occurred_at_ms' => now()->getTimestampMs(),

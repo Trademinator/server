@@ -7,11 +7,15 @@ use App\Models\Market;
 use App\Models\MarketFeature;
 use App\Models\MarketSignal;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 final class SignalJournal
 {
-    public function __construct(private MarketIntelligence $intelligence) {}
+    public function __construct(
+        private readonly MarketIntelligence $intelligence,
+        private readonly SignalPublicationTiming $timing,
+    ) {}
 
     /**
      * Process at most a few new source candles per scheduled job, oldest first.
@@ -33,10 +37,10 @@ final class SignalJournal
         $cursor = MarketSignal::query()->where('market_id', $market->getKey())
             ->where('period', $period)->whereNotNull('decision_at_ms')->max('decision_at_ms');
 
+        $latest = (clone $query)->max('available_at_ms');
         if ($cursor === null) {
             // No backfilled decisions for a market newly being followed/recorded.
-            $latest = (clone $query)->max('available_at_ms');
-            $this->record($market);
+            $this->recordObservation($market, null, $latest);
 
             return;
         }
@@ -46,7 +50,7 @@ final class SignalJournal
             ->pluck('available_at_ms')->all();
         if ($pending === []) {
             // Recheck the current candle if the model/reason changes, but dedupe repeats.
-            $this->record($market);
+            $this->recordObservation($market, null, $latest);
 
             return;
         }
@@ -54,11 +58,16 @@ final class SignalJournal
             if (! $market->subscriptions()->where('active', true)->exists()) {
                 break;
             }
-            $this->record($market, (int) $closedAt);
+            $this->recordObservation($market, (int) $closedAt, $latest);
         }
     }
 
     public function record(Market $market, ?int $asOfMs = null): ?MarketSignal
+    {
+        return $this->recordObservation($market, $asOfMs, null);
+    }
+
+    private function recordObservation(Market $market, ?int $asOfMs, ?int $latest): ?MarketSignal
     {
         $market->loadMissing('exchange', 'feed');
         $period = $market->feed?->selected_period;
@@ -78,7 +87,7 @@ final class SignalJournal
             }
             // Even abstentions are tied to the specific closed candle under review.
             // A legacy no-feature observation retains its null source timestamp.
-            $signal['decision_at_ms'] ??= $asOfMs;
+            $signal['decision_at_ms'] ??= $asOfMs ?? $latest;
             $signal['explanation'] = self::explain($signal['reason']);
             $signal['execution_status'] = 'unknown';
             if (! $market->subscriptions()->where('active', true)->exists()) {
@@ -115,11 +124,35 @@ final class SignalJournal
                 || $previous->action !== $signal['action'] || $previous->reason !== $signal['reason']
                 || ($previous->payload['regime'] ?? null) !== ($signal['regime'] ?? null);
 
-            return MarketSignal::query()->firstOrCreate(['snapshot_key' => $key], [
-                'market_id' => $market->market_id, 'period' => $period, 'model_id' => $signal['model_id'] ?? null,
-                'decision_at_ms' => $signal['decision_at_ms'] ?? null, 'recorded_at_ms' => now()->getTimestampMs(),
-                'is_change' => $changed, 'action' => $signal['action'], 'reason' => $signal['reason'], 'payload' => $signal,
-            ]);
+            $close = $signal['decision_at_ms'];
+            if ($close !== null) {
+                $first = MarketSignal::query()->where('market_id', $market->getKey())->where('period', $period)
+                    ->where('decision_at_ms', $close)->oldest('recorded_at_ms')->oldest('market_signal_id')->first();
+                if ($first !== null) {
+                    // A model switch or recovery must never restart a candle's clock.
+                    $signal['publication_origin'] = 'revision';
+                    if (isset($first->payload['signal_expiry'])) {
+                        $signal['signal_expiry'] = $first->payload['signal_expiry'];
+                    }
+                } else {
+                    $live = $asOfMs === null || $close === $latest;
+                    $signal['publication_origin'] = $this->timing->origin($market, $period, $close, $live);
+                    if (config('intelligence.adaptive_signal_expiry')) {
+                        $signal['signal_expiry'] = $this->timing->policy($market, $period, $close);
+                    }
+                }
+            }
+
+            return DB::transaction(function () use ($key, $market, $period, $signal, $changed): MarketSignal {
+                $record = MarketSignal::query()->firstOrCreate(['snapshot_key' => $key], [
+                    'market_id' => $market->market_id, 'period' => $period, 'model_id' => $signal['model_id'] ?? null,
+                    'decision_at_ms' => $signal['decision_at_ms'], 'recorded_at_ms' => now()->getTimestampMs(),
+                    'is_change' => $changed, 'action' => $signal['action'], 'reason' => $signal['reason'], 'payload' => $signal,
+                ]);
+                $this->timing->observe($record);
+
+                return $record;
+            });
         } finally {
             $lock->release();
         }
@@ -158,8 +191,8 @@ final class SignalJournal
             'degraded_action_only' => 'Only Action has sufficient evidence for this candle; Outcome cannot confirm it. Supported BUY/HOLD/SELL are retained with Action-only confidence.',
             'degraded_outcome_only' => 'Outcome has evidence, but Action cannot confirm a trade. The Server returns defensive HOLD with zero confidence.',
             'knn_abstention' => 'Action has insufficient supported evidence for a decision. An Outcome forecast cannot supply a trading recommendation.',
-            'no_model' => 'Training has not completed for this market yet.',
-            'period_pending' => 'The collector is still selecting a reliable candle period.',
+            'no_model' => 'Preparing intelligence. Training has not completed for this market yet.',
+            'period_pending' => 'Preparing intelligence. The collector is still selecting a reliable candle period.',
             'awaiting_recording' => 'A trained model is available, but no current recorded signal exists. Check the scheduled signal recorder and signal queue.',
             'no_eligible_k' => 'Historical evidence has not passed the semantic validation requirements.',
             'insufficient_action_history' => 'Training needs more finalized historical Action labels.',

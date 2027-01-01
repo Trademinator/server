@@ -2,6 +2,7 @@
 
 namespace App\Domain\Commercial;
 
+use App\Domain\MarketData\MarketFeedDispatcher;
 use App\Models\Market;
 use App\Models\MarketFeed;
 use App\Models\MarketSubscription;
@@ -157,17 +158,23 @@ final class MarketSlots
 
     private function wake(string $marketId): void
     {
-        MarketFeed::query()->firstOrCreate(['market_id' => $marketId], ['status' => 'pending', 'next_pull_at' => now()]);
-        MarketFeed::query()->whereKey($marketId)->whereNull('lease_token')->where('status', '<>', 'delisted')
+        $feed = MarketFeed::query()->firstOrCreate(['market_id' => $marketId], ['status' => 'pending', 'next_pull_at' => now()]);
+        $woken = MarketFeed::query()->whereKey($marketId)->whereNull('lease_token')->where('status', '<>', 'delisted')
             ->where(fn ($q) => $q->whereNull('next_pull_at')->orWhereIn('status', ['idle', 'error', 'blocked']))
             ->update(['next_pull_at' => now(), 'status' => 'pending']);
+        if (($feed->wasRecentlyCreated || $woken) && ! in_array(config('queue.default'), ['sync', 'null'], true)) {
+            // The existing collector checks committed demand and takes a shared feed lease.
+            // A queue failure leaves the feed due for the regular scheduler.
+            DB::afterCommit(fn () => rescue(fn () => app(MarketFeedDispatcher::class)->dispatchOne($marketId)));
+        }
     }
 
     private function activate(User $user, string $marketId): MarketSubscription
     {
+        $subscription = MarketSubscription::query()->updateOrCreate(['market_id' => $marketId, 'user_id' => $user->getKey()], ['active' => true]);
         $this->wake($marketId);
 
-        return MarketSubscription::query()->updateOrCreate(['market_id' => $marketId, 'user_id' => $user->getKey()], ['active' => true]);
+        return $subscription;
     }
 
     private function idleIfUnused(string $marketId): void
@@ -361,7 +368,7 @@ final class MarketSlots
         if (! $this->readiness->ready($id)) {
             $failed = ($checkDelistings && $this->readiness->delisted($id)) || ($slot->kind === 'requested' && ! $slot->ready_at
                 && DB::table('market_feeds')->where('market_id', $id)->where('updated_at', '>=', $slot->created_at)
-                    ->whereIn('status', ['blocked', 'error'])->exists());
+                    ->where('status', 'blocked')->exists());
             if ($failed) {
                 $this->close($user, $slot, 'failed');
                 $user->notify(new CommercialNotice('Market preparation failed', $this->label($id).' could not be prepared. Any applicable onboarding charge was reversed.'));

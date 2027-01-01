@@ -214,7 +214,7 @@ it('shows the selected candle period and keeps older periods in model history', 
         ->assertOk()->assertViewHas('models', fn ($models) => count(array_intersect($models->pluck('model_id')->all(), [$older, $current, $otherOlder])) === 3);
 });
 
-it('shows the latest validated Action component while production is unavailable', function (bool $hasHead) {
+it('keeps an older published Action model available and distinguishes markets awaiting first publication', function (bool $hasHead) {
     $this->travelTo(new CarbonImmutable('2026-11-26 00:30:00', 'UTC'));
     $owner = intelligenceTableOwner();
     $report = [
@@ -244,7 +244,7 @@ it('shows the latest validated Action component while production is unavailable'
     $response->assertOk()
         ->assertSee('Action KNN: Ready via human-trained fallback')
         ->assertSee('Outcome KNN: Not ready')
-        ->assertSee('Production: Unavailable.')
+        ->assertSee($hasHead ? 'Production: Available.' : 'Production: Unavailable.')
         ->assertSee($latest)
         ->assertDontSee('Never trained');
     if ($hasHead) {
@@ -258,7 +258,7 @@ it('shows the latest validated Action component while production is unavailable'
             ->assertViewHas('unpublished', fn ($unpublished) => $unpublished->first()->training_report['model_id'] === $latest);
         $this->assertDatabaseCount('intelligence_heads', 0);
     }
-})->with(['expired production record' => [true], 'no production record' => [false]]);
+})->with(['retained production record' => [true], 'no production record' => [false]]);
 
 it('keeps historical report selection separate from the latest training attempt', function () {
     $owner = intelligenceTableOwner();

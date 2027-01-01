@@ -4,6 +4,7 @@ use App\Domain\Commercial\CommercialAccounts;
 use App\Domain\Commercial\MarketReadiness;
 use App\Domain\Commercial\MarketSlots;
 use App\Domain\Commercial\OnboardingAllowance;
+use App\Jobs\CollectMarketFeed;
 use App\Models\Exchange;
 use App\Models\Market;
 use App\Models\MarketFeed;
@@ -11,6 +12,7 @@ use App\Models\User;
 use App\Notifications\CommercialNotice;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 
 function slotCustomer(string $slug = 'solo'): User
 {
@@ -233,4 +235,33 @@ it('checks active and preparing markets for delisting only on the half hour', fu
     expect($slots->active($user))->toBe([]);
     $this->assertDatabaseCount('commercial_reservations', 0);
     Notification::assertSentTo($user, CommercialNotice::class, fn ($notice) => $notice->title === 'Market delisted');
+});
+
+it('queues a first collection once and shares preparation until the published model is ready', function (): void {
+    config(['queue.default' => 'database']);
+    Queue::fake([CollectMarketFeed::class]);
+    $a = slotCustomer('free');
+    $b = slotCustomer('free');
+    DB::table('commercial_settings')->update(['credits_started_at' => now()]);
+    $market = slotMarket('XRP/USD');
+    $market->feed()->delete();
+    expect(assignSlot($a, $market))->toBeFalse()
+        ->and(assignSlot($b, $market))->toBeFalse();
+    Queue::assertPushed(CollectMarketFeed::class, 1);
+    $this->assertDatabaseCount('commercial_reservations', 2);
+    $this->assertDatabaseCount('market_feeds', 1);
+    $this->assertDatabaseEmpty('commercial_market_terms');
+    $slots = app(MarketSlots::class);
+    $market->feed()->update(['status' => 'error']);
+    $slots->reconcile($a);
+    $this->assertDatabaseCount('commercial_reservations', 2);
+    $market->feed()->update(['status' => 'ready']);
+    $this->readyMarkets = [$market->getKey()];
+    $slots->reconcile($a);
+    $slots->reconcile($b);
+    expect($slots->active($a))->toContain($market->getKey())
+        ->and($slots->active($b))->toContain($market->getKey());
+    $this->assertDatabaseEmpty('commercial_reservations');
+    $this->assertDatabaseEmpty('commercial_market_terms');
+    Queue::assertPushed(CollectMarketFeed::class, 1);
 });
