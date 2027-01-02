@@ -1,9 +1,11 @@
 <?php
 
+use App\Domain\MarketData\ExchangeMarketRules;
 use App\Models\ClientApiKey;
 use App\Models\Exchange;
 use App\Models\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 function exchangeInformationBearer(): string
@@ -199,4 +201,31 @@ it('filters invalid and unscoped NDAX minimums', function () {
     ]]);
     $response = $this->withToken(exchangeInformationBearer())->getJson('/api/v1/client/exchanges')->assertOk();
     expect($response->json('exchanges.0.paper_spot_minimum.verified_pairs'))->toEqual(['TEST/CAD' => $fixture]);
+});
+
+it('returns scoped minimum cost conditions only through the authenticated market rules API', function () {
+    Exchange::query()->create(['name' => 'NDAX', 'class' => 'ndax', 'config' => '{}']);
+    $this->app->instance(ExchangeMarketRules::class, new class extends ExchangeMarketRules
+    {
+        protected function ccxtMarkets(string $exchange): array
+        {
+            return ['ETH/CAD' => ['active' => true, 'spot' => true, 'limits' => ['amount' => ['min' => '0.0001']],
+                'precision' => ['amount' => '0.000001', 'price' => '0.01']]];
+        }
+    });
+    $url = '/api/v1/client/exchange-market-rules?exchange=ndax&symbol=ETH%2FCAD';
+    $this->getJson($url)->assertUnauthorized();
+    $this->assertDatabaseCount('exchange_market_rule_fallbacks', 0);
+    $this->withToken(exchangeInformationBearer())->getJson($url)->assertOk()
+        ->assertJsonPath('minimum_cost_condition', 'unknown')->assertJsonPath('complete', false);
+    $table = DB::table('exchange_market_rule_fallbacks')->where('symbol', 'ETH/CAD');
+    $table->update(['quantity_only' => true, 'source_url' => 'https://ndax.io/test-evidence']);
+    $this->getJson($url)->assertOk()->assertJsonPath('minimum_cost_condition', 'unknown');
+    $table->update(['reviewed_at' => now()]);
+    $this->getJson($url)->assertOk()->assertJsonPath('exchange', 'ndax')->assertJsonPath('symbol', 'ETH/CAD')
+        ->assertJsonPath('minimum_cost_condition', 'quantity_only')->assertJsonPath('complete', true)
+        ->assertJsonPath('rules.cost_min.value', null)->assertJsonPath('rules.cost_min.source', 'server_fallback')
+        ->assertJsonPath('rules.cost_min.reviewed_at', '2026-12-12');
+    $table->update(['value' => '5']);
+    $this->getJson($url)->assertOk()->assertJsonPath('minimum_cost_condition', 'unknown')->assertJsonPath('complete',false);
 });

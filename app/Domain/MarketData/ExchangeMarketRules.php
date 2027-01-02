@@ -19,6 +19,16 @@ class ExchangeMarketRules
 {
     public const RULES = ['amount_min', 'cost_min', 'amount_precision', 'price_precision'];
 
+    public static function validQuantitySource(string $exchange, ?string $url): bool
+    {
+        if (! $url || ! filter_var($url, FILTER_VALIDATE_URL) || parse_url($url, PHP_URL_SCHEME) !== 'https'
+            || parse_url($url, PHP_URL_USER) !== null || $exchange === 'cryptocom') {
+            return false;
+        }
+
+        return $exchange !== 'ndax' || in_array(strtolower(parse_url($url, PHP_URL_HOST)), ['ndax.io', 'apidoc.ndax.io', 'api.ndax.io', 'www.ndax.io'], true);
+    }
+
     public function resolve(string $exchange, string $symbol): array
     {
         if (! preg_match('/^[a-z][a-z0-9]{1,40}$/D', $exchange)
@@ -63,14 +73,30 @@ class ExchangeMarketRules
             }
             $fallback = DB::table('exchange_market_rule_fallbacks')
                 ->where('exchange', $exchange)->where('symbol', $symbol)->where('rule', $rule)->first();
+            $value = $fallback?->value === null ? null : self::decimal((string) $fallback->value);
+            if ($rule === 'cost_min' && ($fallback->quantity_only ?? false)) {
+                if ($candidate === null && $fallback->value === null && $fallback->reviewed_at
+                    && $fallback->reviewed_at <= now()->toDateTimeString()
+                    && self::validQuantitySource($exchange, $fallback->source_url)) {
+                    $resolved[$rule] = ['value' => null, 'source' => 'server_fallback',
+                        'source_url' => $fallback->source_url, 'reviewed_at' => substr($fallback->reviewed_at, 0, 10)];
+
+                    continue;
+                }
+                $value = null;
+            }
             $resolved[$rule] = [
-                'value' => $fallback?->value === null ? null : self::decimal((string) $fallback->value),
-                'source' => $fallback?->value === null ? 'pending_admin' : 'server_fallback',
+                'value' => $value,
+                'source' => $value === null ? 'pending_admin' : 'server_fallback',
             ];
         }
 
+        $condition = $resolved['cost_min']['value'] !== null ? 'fixed'
+            : (isset($resolved['cost_min']['reviewed_at']) ? 'quantity_only' : 'unknown');
+
         return ['exchange' => $exchange, 'symbol' => $symbol, 'rules' => $resolved,
-            'complete' => collect(['amount_min', 'cost_min'])->every(fn (string $key): bool => $resolved[$key]['value'] !== null)];
+            'minimum_cost_condition' => $condition,
+            'complete' => $condition !== 'unknown' && $resolved['amount_min']['value'] !== null];
     }
 
     /**
